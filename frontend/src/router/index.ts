@@ -1,5 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { useAuthStore } from '@/stores/auth'
+import { authGuard } from './guard'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -36,16 +36,6 @@ const router = createRouter({
   ],
 })
 
-router.beforeEach(async (to) => {
-  const auth = useAuthStore()
-  await auth.initialize()
-  if (!to.meta.public && !auth.isAuthenticated) {
-    return { name: 'login', query: { redirect: to.fullPath } }
-  }
-  if (to.name === 'login' && auth.isAuthenticated) {
-    return { name: 'dashboard' }
-  }
-  return true
-})
+router.beforeEach(authGuard)
 
 export default router
