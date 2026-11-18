@@ -74,6 +74,14 @@ Project budget 800 lines overrides skill default 400; both recorded for literal 
 
 ## Phase 5: Cleanup / Docs
 
-- [ ] 5.1 `README.md`, `docs/configuration.md`: env, scanners, TLS, rollback.
-- [ ] 5.2 `docs/license.md`: HarborGuard AGPL-3.0 functional reference only; no copied code.
-- [ ] 5.3 Remove scaffolding; verify workflow pins, least privilege.
+- [x] 5.1 `README.md`, `docs/configuration.md`: env, scanners, TLS, rollback.
+- [x] 5.2 `docs/license.md`: HarborGuard AGPL-3.0 functional reference only; no copied code.
+- [x] 5.3 Remove scaffolding; verify workflow pins, least privilege.
+
+### Cleanup verification
+
+- Removed the unused `backend/Dockerfile`; `docker/Dockerfile` and `docker/Dockerfile.native` are the only backend image definitions.
+- All `uses:` entries in `.github/workflows/*.yml` are full SHA pins with version comments.
+- Every workflow declares default `permissions:`, with only the required scopes added per job.
+- Event data is passed to scripts through `env:`; no `${{ }}` appears in a `run:` body.
+- Workflow and Compose YAML parse cleanly; `docker compose config --quiet` succeeds with required variables set.
