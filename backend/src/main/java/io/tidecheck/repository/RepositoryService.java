@@ -56,7 +56,7 @@ public class RepositoryService {
         repository.name = request.name();
         repository.url = request.url();
         repository.repositoryType = Optional.ofNullable(request.repositoryType())
-                .orElse(Repository.RepositoryType.REGISTRY);
+                .orElse(Repository.RepositoryType.GENERIC);
         if (request.credential() != null && !request.credential().isBlank()) {
             repository.credentialsEncrypted = cipher.encrypt(
                     request.credential().getBytes(StandardCharsets.UTF_8));
@@ -78,7 +78,7 @@ public class RepositoryService {
         }
         repository.url = request.url();
         repository.repositoryType = Optional.ofNullable(request.repositoryType())
-                .orElse(Repository.RepositoryType.REGISTRY);
+                .orElse(Repository.RepositoryType.GENERIC);
         if (request.credential() != null && !request.credential().isBlank()) {
             repository.credentialsEncrypted = cipher.encrypt(
                     request.credential().getBytes(StandardCharsets.UTF_8));

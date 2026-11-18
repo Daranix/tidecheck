@@ -19,7 +19,7 @@ public class Repository extends IdentityEntity {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    public RepositoryType repositoryType = RepositoryType.REGISTRY;
+    public RepositoryType repositoryType = RepositoryType.GENERIC;
 
     public byte[] credentialsEncrypted;
 
@@ -30,6 +30,6 @@ public class Repository extends IdentityEntity {
     public Instant updatedAt = Instant.now();
 
     public enum RepositoryType {
-        REGISTRY, OCI
+        DOCKER_HUB, GHCR, GITLAB, GITEA, GENERIC, NEXUS3, AZURE, GAR
     }
 }

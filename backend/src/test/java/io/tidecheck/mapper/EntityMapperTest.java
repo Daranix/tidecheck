@@ -115,7 +115,7 @@ class EntityMapperTest {
         repository.id = 5L;
         repository.name = "internal";
         repository.url = "https://registry.example.com";
-        repository.repositoryType = Repository.RepositoryType.REGISTRY;
+        repository.repositoryType = Repository.RepositoryType.DOCKER_HUB;
         repository.credentialsEncrypted =
                 cipher.encrypt("secret".getBytes(StandardCharsets.UTF_8));
 
@@ -123,7 +123,7 @@ class EntityMapperTest {
 
         assertEquals(5L, view.id());
         assertEquals("internal", view.name());
-        assertEquals(Repository.RepositoryType.REGISTRY, view.repositoryType());
+        assertEquals(Repository.RepositoryType.DOCKER_HUB, view.repositoryType());
         assertEquals(cipher.fingerprint(repository.credentialsEncrypted),
                 view.credentialFingerprint());
     }
