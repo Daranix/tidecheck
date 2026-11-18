@@ -6,16 +6,24 @@ import Card from '@/components/ui/Card.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { useTidecheckI18n } from '@/i18n'
 import { useRepositoriesStore } from '@/stores/repositories'
-import type { RepositoryInput } from '@/api/types'
+import type { RepositoryType } from '@/api/types'
 
 const repositories = useRepositoriesStore()
 const { t } = useTidecheckI18n()
 const name = shallowRef('')
 const url = shallowRef('')
-const repositoryType = shallowRef<RepositoryInput['repositoryType']>('REGISTRY')
+const repositoryType = shallowRef<RepositoryType>('GENERIC')
 const credential = shallowRef('')
 
-onMounted(() => void repositories.load())
+onMounted(() => {
+  void repositories.load()
+  void repositories.loadTypes()
+})
+
+function typeLabel(type: RepositoryType): string {
+  const translated = t(`repositories.types.${type}`)
+  return translated.startsWith('repositories.types.') ? type : translated
+}
 
 async function create(): Promise<void> {
   if (!name.value.trim() || !url.value.trim()) return
@@ -77,8 +85,9 @@ async function remove(id: number): Promise<void> {
         <label class="flex flex-col gap-1 text-sm">
           <span class="text-slate-600">{{ t('repositories.type') }}</span>
           <select v-model="repositoryType" class="rounded-md border border-slate-300 px-3 py-2 text-sm">
-            <option value="REGISTRY">{{ t('repositories.registry') }}</option>
-            <option value="OCI">{{ t('repositories.oci') }}</option>
+            <option v-for="type in repositories.types" :key="type" :value="type">
+              {{ t(`repositories.types.${type}`) }}
+            </option>
           </select>
         </label>
         <label class="flex flex-col gap-1 text-sm">
@@ -100,6 +109,7 @@ async function remove(id: number): Promise<void> {
           <tr>
             <th class="pb-2">{{ t('repositories.name') }}</th>
             <th class="pb-2">{{ t('repositories.url') }}</th>
+            <th class="pb-2">{{ t('repositories.type') }}</th>
             <th class="pb-2">{{ t('repositories.credentialColumn') }}</th>
             <th class="pb-2"></th>
           </tr>
@@ -108,6 +118,7 @@ async function remove(id: number): Promise<void> {
           <tr v-for="repository in repositories.items" :key="repository.id" class="border-t border-slate-100">
             <td class="py-2 text-slate-800">{{ repository.name }}</td>
             <td class="py-2 text-slate-600">{{ repository.url }}</td>
+            <td class="py-2 text-slate-600">{{ typeLabel(repository.repositoryType) }}</td>
             <td class="py-2 font-mono text-xs text-slate-500">
               {{ repository.credentialFingerprint ?? t('repositories.anonymous') }}
             </td>

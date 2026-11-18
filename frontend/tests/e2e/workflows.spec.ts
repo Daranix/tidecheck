@@ -59,13 +59,16 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
       return route.fulfill(json({}, 204))
     }
     if (path === '/repositories' && method === 'GET') return route.fulfill(json(repositories))
+    if (path === '/repositories/types' && method === 'GET') {
+      return route.fulfill(json(['DOCKER_HUB', 'GHCR', 'GITLAB', 'GITEA', 'GENERIC', 'NEXUS3', 'AZURE', 'GAR']))
+    }
     if (path === '/repositories' && method === 'POST') {
-      const body = request.postDataJSON() as { name: string; url: string }
+      const body = request.postDataJSON() as { name: string; url: string; repositoryType: string }
       const created = {
         id: repositories.length + 1,
         name: body.name,
         url: body.url,
-        repositoryType: 'REGISTRY',
+        repositoryType: body.repositoryType,
         credentialFingerprint: 'fp-e2e',
         createdAt: '2026-11-18T10:00:00Z',
       }
@@ -159,9 +162,11 @@ test('repository validation and removal work', async ({ page }) => {
   await page.goto('/repositories')
   await page.getByLabel('Name').fill('internal')
   await page.getByLabel('Registry URL').fill('https://registry.example.com')
+  await page.getByLabel('Type').selectOption('DOCKER_HUB')
   await page.getByRole('button', { name: 'Add repository' }).click()
 
   await expect(page.getByRole('cell', { name: 'internal' })).toBeVisible()
+  await expect(page.getByRole('cell', { name: 'Docker Hub' })).toBeVisible()
   await expect(page.getByRole('cell', { name: 'fp-e2e' }).first()).toBeVisible()
 
   await page.getByRole('button', { name: 'Validate' }).click()

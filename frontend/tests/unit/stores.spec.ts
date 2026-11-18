@@ -103,6 +103,16 @@ describe('Pinia stores', () => {
     })
   })
 
+  it('loads the registry provider types from the API', async () => {
+    mockedApiFetch.mockResolvedValue(['DOCKER_HUB', 'GHCR', 'GENERIC', 'GAR'])
+
+    const repositories = useRepositoriesStore()
+    await repositories.loadTypes()
+
+    expect(repositories.types).toEqual(['DOCKER_HUB', 'GHCR', 'GENERIC', 'GAR'])
+    expect(mockedApiFetch).toHaveBeenCalledWith('/repositories/types')
+  })
+
   it('validates repository credentials without exposing them', async () => {
     mockedApiFetch.mockResolvedValue({
       valid: true,

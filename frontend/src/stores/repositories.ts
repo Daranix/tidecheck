@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, shallowRef } from 'vue'
 import { apiFetch } from '@/api/client'
-import type { RepositoryInput, RepositoryView } from '@/api/types'
+import type { RepositoryInput, RepositoryType, RepositoryView } from '@/api/types'
 
 export interface ValidationResult {
   valid: boolean
@@ -11,6 +11,7 @@ export interface ValidationResult {
 
 export const useRepositoriesStore = defineStore('repositories', () => {
   const items = ref<RepositoryView[]>([])
+  const types = shallowRef<RepositoryType[]>([])
   const loading = shallowRef(false)
   const error = shallowRef<string | null>(null)
 
@@ -24,6 +25,10 @@ export const useRepositoriesStore = defineStore('repositories', () => {
     } finally {
       loading.value = false
     }
+  }
+
+  async function loadTypes(): Promise<void> {
+    types.value = await apiFetch<RepositoryType[]>('/repositories/types')
   }
 
   async function create(input: RepositoryInput): Promise<void> {
@@ -54,5 +59,5 @@ export const useRepositoriesStore = defineStore('repositories', () => {
     return result
   }
 
-  return { items, loading, error, load, create, update, remove, validate }
+  return { items, types, loading, error, load, loadTypes, create, update, remove, validate }
 })

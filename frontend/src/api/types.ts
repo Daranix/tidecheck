@@ -1,6 +1,15 @@
 export type Severity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'INFO' | 'UNKNOWN'
 export type FindingStatus = 'OPEN' | 'TRIAGED' | 'RESOLVED' | 'IGNORED'
 export type JobStatus = 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED'
+export type RepositoryType =
+  | 'DOCKER_HUB'
+  | 'GHCR'
+  | 'GITLAB'
+  | 'GITEA'
+  | 'GENERIC'
+  | 'NEXUS3'
+  | 'AZURE'
+  | 'GAR'
 
 export interface ImageView {
   id: number
@@ -30,7 +39,7 @@ export interface RepositoryView {
   id: number
   name: string
   url: string
-  repositoryType: 'REGISTRY' | 'OCI'
+  repositoryType: RepositoryType
   credentialFingerprint: string | null
   createdAt: string
 }
@@ -38,7 +47,7 @@ export interface RepositoryView {
 export interface RepositoryInput {
   name: string
   url: string
-  repositoryType: 'REGISTRY' | 'OCI'
+  repositoryType: RepositoryType
   credential: string
 }
 

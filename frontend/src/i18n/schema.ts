@@ -93,8 +93,16 @@ export interface MessageSchema {
     registryUrl: string
     type: string
     credential: string
-    registry: string
-    oci: string
+    types: {
+      DOCKER_HUB: string
+      GHCR: string
+      GITLAB: string
+      GITEA: string
+      GENERIC: string
+      NEXUS3: string
+      AZURE: string
+      GAR: string
+    }
     add: string
     saved: string
     removed: string
