@@ -1,6 +1,5 @@
 package io.tidecheck.domain;
 
-import io.quarkus.hibernate.orm.panache.PanacheEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -10,7 +9,7 @@ import java.time.Instant;
 
 @Entity
 @Table(name = "repositories")
-public class Repository extends PanacheEntity {
+public class Repository extends IdentityEntity {
 
     @Column(nullable = false, updatable = false)
     public String name;

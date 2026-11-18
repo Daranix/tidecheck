@@ -1,6 +1,5 @@
 package io.tidecheck.domain;
 
-import io.quarkus.hibernate.orm.panache.PanacheEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -12,7 +11,7 @@ import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "scan_jobs")
-public class ScanJob extends PanacheEntity {
+public class ScanJob extends IdentityEntity {
 
     @Column(name = "image_id", nullable = false)
     public Long imageId;

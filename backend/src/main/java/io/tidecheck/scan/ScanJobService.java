@@ -32,7 +32,8 @@ public class ScanJobService {
     @Transactional
     public List<ScanJob> claimQueued(int limit) {
         List<ScanJob> jobs = ScanJob.find(
-                        "status", ScanJob.Status.QUEUED, io.quarkus.panache.common.Sort.by("id"))
+                        "status = ?1", io.quarkus.panache.common.Sort.by("id"),
+                        ScanJob.Status.QUEUED)
                 .page(0, limit)
                 .list();
         for (ScanJob job : jobs) {

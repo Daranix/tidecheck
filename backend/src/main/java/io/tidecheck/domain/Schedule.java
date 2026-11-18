@@ -1,6 +1,5 @@
 package io.tidecheck.domain;
 
-import io.quarkus.hibernate.orm.panache.PanacheEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
@@ -10,7 +9,7 @@ import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "schedules")
-public class Schedule extends PanacheEntity {
+public class Schedule extends IdentityEntity {
 
     @Column(nullable = false, updatable = false)
     public String name;

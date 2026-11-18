@@ -27,7 +27,8 @@ public class SessionFilter implements ContainerRequestFilter {
     @Override
     public void filter(ContainerRequestContext context) {
         String path = context.getUriInfo().getPath();
-        if (!path.startsWith("api/") || isLoginRequest(path, context.getMethod())) {
+        String normalized = path.startsWith("/") ? path.substring(1) : path;
+        if (!normalized.startsWith("api/") || isLoginRequest(normalized, context.getMethod())) {
             return;
         }
 

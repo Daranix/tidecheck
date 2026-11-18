@@ -80,7 +80,7 @@ jobs:
       - name: Validate compose example
         env:
           POSTGRES_PASSWORD: ci-only
-          TIDECHECK_ADMIN_PASSWORD_HASH: pbkdf2$210000$c2FsdHNhbHRzYWx0c2FsdA==$o7UuR7j5Y8fN8j6B6ZQw0H2WpYJ7pAuuP0X0B9mZ4Sg=
+          TIDECHECK_ADMIN_PASSWORD_HASH: pbkdf2$210000$c2FsdHNhbHRzYWx0c2FsdA==$IclptZBMpOUErgp0d66WvC+1MbcGwlU/DdiVK1+1IXQ=
           TIDECHECK_SESSION_SECRET: ci-only-session-secret-at-least-thirty-two-bytes
         run: docker compose -f docker-compose.example.yml config --quiet
       - name: JVM backend image
