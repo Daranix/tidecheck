@@ -1,22 +1,26 @@
-import { fileURLToPath, URL } from 'node:url'
-import vue from '@vitejs/plugin-vue'
-import { defineConfig } from 'vitest/config'
+import { defineConfig, mergeConfig } from 'vitest/config'
+import viteConfig from './vite.config'
 
-export default defineConfig({
-  plugins: [vue()],
-  resolve: {
-    alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url)),
+export default mergeConfig(
+  viteConfig,
+  defineConfig({
+    test: {
+      environment: 'jsdom',
+      globals: true,
+      include: ['tests/unit/**/*.spec.ts'],
+      coverage: {
+        provider: 'v8',
+        reporter: ['text', 'lcov'],
+        reportsDirectory: 'coverage',
+        include: ['src/**/*.{ts,vue}'],
+        // Regression guards set at the initial suite baseline, not aspirational targets.
+        thresholds: {
+          statements: 30,
+          branches: 18,
+          functions: 24,
+          lines: 30,
+        },
+      },
     },
-  },
-  test: {
-    environment: 'jsdom',
-    globals: true,
-    include: ['tests/unit/**/*.spec.ts'],
-    coverage: {
-      provider: 'v8',
-      reporter: ['text', 'lcov'],
-      include: ['src/**/*.{ts,vue}'],
-    },
-  },
-})
+  }),
+)

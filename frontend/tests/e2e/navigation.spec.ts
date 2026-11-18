@@ -1,11 +1,24 @@
 import { expect, test } from '@playwright/test'
 
 test.beforeEach(async ({ page }) => {
-  await page.route('**/api/auth/me', async (route) => {
+  await page.route('**/api/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    const body = path === '/api/auth/me'
+      ? { username: 'admin' }
+      : path === '/api/dashboard'
+        ? {
+            activeImages: 0,
+            openFindings: 0,
+            criticalOpenFindings: 0,
+            scansLast24Hours: 0,
+            findingsBySeverity: {},
+            recentJobs: [],
+          }
+        : []
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ username: 'admin' }),
+      body: JSON.stringify(body),
     })
   })
 })

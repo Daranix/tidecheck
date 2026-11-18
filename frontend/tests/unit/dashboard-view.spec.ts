@@ -1,0 +1,79 @@
+// @vitest-environment jsdom
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { apiFetch } from '@/api/client'
+import type { DashboardView as DashboardSummary, JobView } from '@/api/types'
+import DashboardView from '@/views/DashboardView.vue'
+
+vi.mock('@/api/client', () => ({ apiFetch: vi.fn() }))
+
+const mockedApiFetch = vi.mocked(apiFetch)
+
+const job: JobView = {
+  id: 1,
+  imageId: 7,
+  scheduleId: null,
+  status: 'COMPLETED',
+  scanners: ['trivy'],
+  triggeredBy: 'manual',
+  errorMessage: null,
+  createdAt: '2026-11-18T10:00:00Z',
+  startedAt: '2026-11-18T10:00:01Z',
+  finishedAt: '2026-11-18T10:00:05Z',
+}
+
+const base: DashboardSummary = {
+  activeImages: 0,
+  openFindings: 0,
+  criticalOpenFindings: 0,
+  scansLast24Hours: 0,
+  findingsBySeverity: {},
+  recentJobs: [],
+}
+
+describe('DashboardView', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+  })
+
+  it('renders empty states when no data is available', async () => {
+    mockedApiFetch.mockResolvedValue(base)
+
+    const wrapper = mount(DashboardView)
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('No findings yet. Run a scan to populate.')
+    expect(wrapper.text()).toContain('No scans yet.')
+  })
+
+  it('renders populated KPIs, severity counts and recent scans', async () => {
+    mockedApiFetch.mockResolvedValue({
+      ...base,
+      activeImages: 4,
+      openFindings: 9,
+      criticalOpenFindings: 2,
+      scansLast24Hours: 6,
+      findingsBySeverity: { CRITICAL: 2, HIGH: 7 },
+      recentJobs: [job],
+    })
+
+    const wrapper = mount(DashboardView)
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('CRITICAL')
+    expect(wrapper.text()).toContain('7')
+    expect(wrapper.text()).toContain('COMPLETED')
+    expect(wrapper.text()).not.toContain('No scans yet.')
+  })
+
+  it('shows an API error instead of stale metrics', async () => {
+    mockedApiFetch.mockRejectedValue(new Error('service unavailable'))
+
+    const wrapper = mount(DashboardView)
+    await flushPromises()
+
+    expect(wrapper.find('[role="alert"]').text()).toBe('service unavailable')
+  })
+})

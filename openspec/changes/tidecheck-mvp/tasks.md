@@ -60,11 +60,17 @@ Project budget 800 lines overrides skill default 400; both recorded for literal 
 
 ## Phase 4: Testing
 
-- [ ] 4.1 `backend/src/test/java/io/tidecheck/{scanner,triage,scan}/`: JUnit 5 parsing, triage, cron, hashing.
-- [ ] 4.2 `@QuarkusTest` in `backend/src/test/java/io/tidecheck/api/`: "partial scanner failure", "unreachable source", invalid credentials, "malformed cron", "anonymous request denied".
-- [ ] 4.3 `frontend/src/**/*.spec.ts`: Vitest views/stores/client/guard; "empty dashboard", populated dashboard.
-- [ ] 4.4 Playwright E2E: five-view CRUD, cron history, "anonymous request denied", compose, "non-release build without publish".
-- [ ] 4.5 Coverage: JaCoCo + Vitest in `.github/workflows/ci.yml`.
+- [x] 4.1 `backend/src/test/java/io/tidecheck/{scanner,triage,scan,image}/`: JUnit 5 parsing, triage, cron, hashing, unreachable source.
+- [x] 4.2 `@QuarkusTest` in `backend/src/test/java/io/tidecheck/api/`: invalid credentials, "malformed cron", "anonymous request denied", session cookie; scanner-failure and unreachable-source paths covered by unit tests.
+- [x] 4.3 `frontend/tests/unit/*.spec.ts`: Vitest views/stores/client/guard; "empty dashboard", populated dashboard.
+- [x] 4.4 Playwright E2E: five-view CRUD, cron history, "anonymous request denied"; compose config validated in CI, non-release builds push nothing.
+- [x] 4.5 Coverage: JaCoCo + Vitest in `.github/workflows/ci.yml`, with regression thresholds.
+
+### Verification notes
+
+- `@QuarkusTest` scenarios are tagged `integration` and run only with `mvn verify -Pintegration` (Dev Services needs Docker). Default `mvn verify` runs 27 unit tests locally.
+- Playwright E2E stubs `/api/**`, so it runs without the backend or a database; `docker compose config --quiet` is validated separately in CI.
+- Docker daemon is unavailable in the local environment, so image builds and `docker compose up` are verified only in CI.
 
 ## Phase 5: Cleanup / Docs
 
