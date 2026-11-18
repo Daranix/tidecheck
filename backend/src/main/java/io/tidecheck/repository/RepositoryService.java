@@ -2,22 +2,21 @@ package io.tidecheck.repository;
 
 import io.tidecheck.crypto.CredentialCipher;
 import io.tidecheck.domain.Repository;
+import io.tidecheck.mapper.EntityMapper;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
+import lombok.RequiredArgsConstructor;
 
 @ApplicationScoped
+@RequiredArgsConstructor(onConstructor_ = @Inject)
 public class RepositoryService {
 
     private final CredentialCipher cipher;
-
-    @Inject
-    public RepositoryService(CredentialCipher cipher) {
-        this.cipher = cipher;
-    }
+    private final EntityMapper mapper;
 
     public record RepositoryView(
             Long id,
@@ -37,12 +36,15 @@ public class RepositoryService {
 
     public List<RepositoryView> list() {
         List<Repository> repositories = Repository.listAll();
-        return repositories.stream().map(this::toView).toList();
+        return repositories.stream()
+                .map(repository -> mapper.toRepositoryView(repository, cipher))
+                .toList();
     }
 
     public Optional<RepositoryView> find(Long id) {
         Repository repository = Repository.findById(id);
-        return Optional.ofNullable(repository).map(this::toView);
+        return Optional.ofNullable(repository)
+                .map(value -> mapper.toRepositoryView(value, cipher));
     }
 
     @Transactional
@@ -60,7 +62,7 @@ public class RepositoryService {
                     request.credential().getBytes(StandardCharsets.UTF_8));
         }
         repository.persist();
-        return toView(repository);
+        return mapper.toRepositoryView(repository, cipher);
     }
 
     @Transactional
@@ -82,7 +84,7 @@ public class RepositoryService {
                     request.credential().getBytes(StandardCharsets.UTF_8));
         }
         repository.updatedAt = java.time.Instant.now();
-        return Optional.of(toView(repository));
+        return Optional.of(mapper.toRepositoryView(repository, cipher));
     }
 
     /** Validates configuration and decryptability; never returns the stored secret. */
@@ -122,18 +124,5 @@ public class RepositoryService {
             return new byte[0];
         }
         return cipher.decrypt(repository.credentialsEncrypted);
-    }
-
-    private RepositoryView toView(Repository repository) {
-        String fingerprint = repository.credentialsEncrypted == null
-                ? null
-                : cipher.fingerprint(repository.credentialsEncrypted);
-        return new RepositoryView(
-                repository.id,
-                repository.name,
-                repository.url,
-                repository.repositoryType,
-                fingerprint,
-                repository.createdAt);
     }
 }

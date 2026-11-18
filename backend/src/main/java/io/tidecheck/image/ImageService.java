@@ -1,6 +1,7 @@
 package io.tidecheck.image;
 
 import io.tidecheck.domain.Image;
+import io.tidecheck.mapper.EntityMapper;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -8,16 +9,14 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import lombok.RequiredArgsConstructor;
 
 @ApplicationScoped
+@RequiredArgsConstructor(onConstructor_ = @Inject)
 public class ImageService {
 
     private final ImageFetcher fetcher;
-
-    @Inject
-    public ImageService(ImageFetcher fetcher) {
-        this.fetcher = fetcher;
-    }
+    private final EntityMapper mapper;
 
     public record ImageView(
             Long id,
@@ -37,12 +36,12 @@ public class ImageService {
         List<Image> images = Image.find(
                 "status", Image.Status.ACTIVE, io.quarkus.panache.common.Sort.by("createdAt").descending())
                 .list();
-        return images.stream().map(this::toView).toList();
+        return images.stream().map(mapper::toImageView).toList();
     }
 
     public Optional<ImageView> find(Long id) {
         Image image = Image.findById(id);
-        return Optional.ofNullable(image).map(this::toView);
+        return Optional.ofNullable(image).map(mapper::toImageView);
     }
 
     public Optional<Image> findEntity(Long id) {
@@ -61,7 +60,7 @@ public class ImageService {
         image.architecture = architecture;
         image.sizeBytes = result.sizeBytes() < 0 ? null : result.sizeBytes();
         image.persist();
-        return toView(image);
+        return mapper.toImageView(image);
     }
 
     @Transactional
@@ -75,7 +74,7 @@ public class ImageService {
         image.architecture = normalizedArchitecture;
         image.sizeBytes = result.sizeBytes();
         image.persist();
-        return toView(image);
+        return mapper.toImageView(image);
     }
 
     @Transactional
@@ -95,17 +94,5 @@ public class ImageService {
             throw new IllegalArgumentException("Unsupported architecture: " + value);
         }
         return architecture;
-    }
-
-    private ImageView toView(Image image) {
-        return new ImageView(
-                image.id,
-                image.reference,
-                image.digest,
-                image.sourceType,
-                image.architecture,
-                image.sizeBytes,
-                image.status,
-                image.createdAt);
     }
 }

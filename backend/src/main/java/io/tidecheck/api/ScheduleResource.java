@@ -1,5 +1,6 @@
 package io.tidecheck.api;
 
+import io.tidecheck.mapper.EntityMapper;
 import io.tidecheck.scan.ScanJobService;
 import io.tidecheck.scan.ScanJobService.JobView;
 import io.tidecheck.scan.ScheduleService;
@@ -20,19 +21,16 @@ import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.SecurityContext;
 import java.util.List;
 import java.util.Map;
+import lombok.RequiredArgsConstructor;
 
 @Path("/api")
 @Produces(MediaType.APPLICATION_JSON)
+@RequiredArgsConstructor(onConstructor_ = @Inject)
 public class ScheduleResource {
 
     private final ScheduleService scheduleService;
     private final ScanJobService jobService;
-
-    @Inject
-    public ScheduleResource(ScheduleService scheduleService, ScanJobService jobService) {
-        this.scheduleService = scheduleService;
-        this.jobService = jobService;
-    }
+    private final EntityMapper mapper;
 
     public record ScanRequest(Long imageId, List<String> scanners) {
     }
@@ -71,7 +69,7 @@ public class ScheduleResource {
     @Path("/schedules/{id}/runs")
     public List<JobView> runs(@PathParam("id") Long id) {
         return jobService.historyBySchedule(id).stream()
-                .map(JobView::from)
+                .map(mapper::toJobView)
                 .toList();
     }
 
@@ -82,7 +80,7 @@ public class ScheduleResource {
         String username = securityContext.getUserPrincipal() == null
                 ? "user"
                 : securityContext.getUserPrincipal().getName();
-        JobView job = JobView.from(jobService.enqueue(
+        JobView job = mapper.toJobView(jobService.enqueue(
                 request.imageId(), request.scanners(), username, null));
         return Response.status(Response.Status.ACCEPTED).entity(job).build();
     }

@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import lombok.RequiredArgsConstructor;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 /**
@@ -16,21 +17,16 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
  * download is involved.
  */
 @ApplicationScoped
+@RequiredArgsConstructor(onConstructor_ = @Inject)
 public class ProcessImageFetcher implements ImageFetcher {
 
     private static final Pattern DIGEST = Pattern.compile("sha256:[0-9a-f]{64}");
     private static final long SIZE_UNAVAILABLE = -1L;
 
     private final ScannerProcess process;
-    private final String executable;
 
-    @Inject
-    public ProcessImageFetcher(
-            ScannerProcess process,
-            @ConfigProperty(name = "tidecheck.image.fetcher") String executable) {
-        this.process = process;
-        this.executable = executable;
-    }
+    @ConfigProperty(name = "tidecheck.image.fetcher")
+    private final String executable;
 
     @Override
     public Result fetch(String reference, String architecture) {

@@ -3,6 +3,7 @@ package io.tidecheck.dashboard;
 import io.tidecheck.domain.Finding;
 import io.tidecheck.domain.Image;
 import io.tidecheck.domain.ScanJob;
+import io.tidecheck.mapper.EntityMapper;
 import io.tidecheck.scan.ScanJobService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -12,16 +13,14 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 
 @ApplicationScoped
+@RequiredArgsConstructor(onConstructor_ = @Inject)
 public class DashboardService {
 
     private final ScanJobService jobService;
-
-    @Inject
-    public DashboardService(ScanJobService jobService) {
-        this.jobService = jobService;
-    }
+    private final EntityMapper mapper;
 
     public record DashboardView(
             long activeImages,
@@ -45,6 +44,6 @@ public class DashboardService {
                         Finding.Severity.CRITICAL, Finding.Status.OPEN),
                 ScanJob.count("createdAt > ?1", Instant.now().minus(24, ChronoUnit.HOURS)),
                 bySeverity,
-                jobService.recent(5).stream().map(ScanJobService.JobView::from).toList());
+                jobService.recent(5).stream().map(mapper::toJobView).toList());
     }
 }

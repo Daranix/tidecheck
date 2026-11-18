@@ -1,21 +1,20 @@
 package io.tidecheck.triage;
 
 import io.tidecheck.domain.Finding;
+import io.tidecheck.mapper.EntityMapper;
 import io.tidecheck.scan.FindingService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.time.Instant;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 
 @ApplicationScoped
+@RequiredArgsConstructor(onConstructor_ = @Inject)
 public class TriageService {
 
     private final FindingService findingService;
-
-    @Inject
-    public TriageService(FindingService findingService) {
-        this.findingService = findingService;
-    }
+    private final EntityMapper mapper;
 
     public record FindingView(
             Long id,
@@ -28,26 +27,12 @@ public class TriageService {
             String detail,
             Finding.Status status,
             Instant createdAt) {
-
-        public static FindingView from(Finding finding) {
-            return new FindingView(
-                    finding.id,
-                    finding.scanJobId,
-                    finding.scanner,
-                    finding.vulnId,
-                    finding.severity,
-                    finding.component,
-                    finding.version,
-                    finding.detail,
-                    finding.status,
-                    finding.createdAt);
-        }
     }
 
     public List<FindingView> search(
             Finding.Severity severity, Finding.Status status, Long imageId) {
         return findingService.search(severity, status, imageId).stream()
-                .map(FindingView::from)
+                .map(mapper::toFindingView)
                 .toList();
     }
 

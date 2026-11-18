@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.tidecheck.domain.Finding;
+import io.tidecheck.mapper.EntityMapperImpl;
 import io.tidecheck.scan.FindingService;
 import java.time.Instant;
 import java.util.List;
@@ -24,7 +25,7 @@ class TriageServiceTest {
     @BeforeEach
     void setUp() {
         findingService = mock(FindingService.class);
-        service = new TriageService(findingService);
+        service = new TriageService(findingService, new EntityMapperImpl());
     }
 
     @Test

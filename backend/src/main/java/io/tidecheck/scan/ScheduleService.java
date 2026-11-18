@@ -6,15 +6,21 @@ import com.cronutils.model.definition.CronDefinitionBuilder;
 import com.cronutils.model.time.ExecutionTime;
 import com.cronutils.parser.CronParser;
 import io.tidecheck.domain.Schedule;
+import io.tidecheck.mapper.EntityMapper;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import lombok.RequiredArgsConstructor;
 
 @ApplicationScoped
+@RequiredArgsConstructor(onConstructor_ = @Inject)
 public class ScheduleService {
+
+    private final EntityMapper mapper;
 
     private static final CronParser PARSER =
             new CronParser(CronDefinitionBuilder.instanceDefinitionFor(CronType.UNIX));
@@ -36,7 +42,7 @@ public class ScheduleService {
 
     public List<ScheduleView> list() {
         List<Schedule> schedules = Schedule.listAll();
-        return schedules.stream().map(this::toView).toList();
+        return schedules.stream().map(mapper::toScheduleView).toList();
     }
 
     @Transactional
@@ -53,7 +59,7 @@ public class ScheduleService {
         schedule.enabled = !Boolean.FALSE.equals(request.enabled());
         schedule.nextRunAt = nextRun(cron);
         schedule.persist();
-        return toView(schedule);
+        return mapper.toScheduleView(schedule);
     }
 
     @Transactional
@@ -77,7 +83,7 @@ public class ScheduleService {
         schedule.enabled = !Boolean.FALSE.equals(request.enabled());
         schedule.nextRunAt = nextRun(cron);
         schedule.updatedAt = Instant.now();
-        return Optional.of(toView(schedule));
+        return Optional.of(mapper.toScheduleView(schedule));
     }
 
     public static Cron validate(String expression) {
@@ -103,17 +109,5 @@ public class ScheduleService {
     public Optional<Schedule> find(Long id) {
         Schedule schedule = Schedule.findById(id);
         return Optional.ofNullable(schedule);
-    }
-
-    private ScheduleView toView(Schedule schedule) {
-        return new ScheduleView(
-                schedule.id,
-                schedule.name,
-                schedule.imageId,
-                schedule.cron,
-                List.of(schedule.scanners),
-                schedule.enabled,
-                schedule.nextRunAt,
-                schedule.lastRunAt);
     }
 }

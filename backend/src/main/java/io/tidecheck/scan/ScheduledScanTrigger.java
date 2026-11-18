@@ -6,16 +6,13 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.time.Instant;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 
 @ApplicationScoped
+@RequiredArgsConstructor(onConstructor_ = @Inject)
 public class ScheduledScanTrigger {
 
     private final ScanJobService jobService;
-
-    @Inject
-    public ScheduledScanTrigger(ScanJobService jobService) {
-        this.jobService = jobService;
-    }
 
     @Transactional
     public int triggerDue() {

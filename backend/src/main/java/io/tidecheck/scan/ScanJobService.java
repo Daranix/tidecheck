@@ -1,13 +1,19 @@
 package io.tidecheck.scan;
 
 import io.tidecheck.domain.ScanJob;
+import io.tidecheck.mapper.EntityMapper;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.time.Instant;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 
 @ApplicationScoped
+@RequiredArgsConstructor(onConstructor_ = @Inject)
 public class ScanJobService {
+
+    private final EntityMapper mapper;
 
     @Transactional
     public ScanJob enqueue(Long imageId, List<String> scanners, String triggeredBy, Long scheduleId) {
@@ -82,19 +88,5 @@ public class ScanJobService {
             Instant createdAt,
             Instant startedAt,
             Instant finishedAt) {
-
-        public static JobView from(ScanJob job) {
-            return new JobView(
-                    job.id,
-                    job.imageId,
-                    job.scheduleId,
-                    job.status,
-                    List.of(job.scanners),
-                    job.triggeredBy,
-                    job.errorMessage,
-                    job.createdAt,
-                    job.startedAt,
-                    job.finishedAt);
-        }
     }
 }
