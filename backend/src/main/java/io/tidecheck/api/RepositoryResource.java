@@ -1,5 +1,7 @@
 package io.tidecheck.api;
 
+import io.tidecheck.domain.Repository;
+import io.tidecheck.registry.RegistryAdapters;
 import io.tidecheck.repository.RepositoryService;
 import io.tidecheck.repository.RepositoryService.CreateRepository;
 import io.tidecheck.repository.RepositoryService.RepositoryView;
@@ -22,15 +24,23 @@ import java.util.Map;
 public class RepositoryResource {
 
     private final RepositoryService repositoryService;
+    private final RegistryAdapters registryAdapters;
 
     @Inject
-    public RepositoryResource(RepositoryService repositoryService) {
+    public RepositoryResource(RepositoryService repositoryService, RegistryAdapters registryAdapters) {
         this.repositoryService = repositoryService;
+        this.registryAdapters = registryAdapters;
     }
 
     @GET
     public List<RepositoryView> list() {
         return repositoryService.list();
+    }
+
+    @GET
+    @Path("/types")
+    public List<Repository.RepositoryType> types() {
+        return registryAdapters.types();
     }
 
     @POST

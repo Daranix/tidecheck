@@ -3,6 +3,8 @@ package io.tidecheck.repository;
 import io.tidecheck.crypto.CredentialCipher;
 import io.tidecheck.domain.Repository;
 import io.tidecheck.mapper.EntityMapper;
+import io.tidecheck.registry.RegistryAdapter;
+import io.tidecheck.registry.RegistryAdapters;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -17,6 +19,7 @@ public class RepositoryService {
 
     private final CredentialCipher cipher;
     private final EntityMapper mapper;
+    private final RegistryAdapters registryAdapters;
 
     public record RepositoryView(
             Long id,
@@ -93,29 +96,24 @@ public class RepositoryService {
         if (repository == null) {
             return Optional.empty();
         }
-        String message;
+        String credential = null;
         try {
-            java.net.URI uri = java.net.URI.create(repository.url);
-            String scheme = uri.getScheme();
-            if (scheme == null || !(scheme.equals("http") || scheme.equals("https")
-                    || scheme.equals("oci"))) {
-                message = "Unsupported URL scheme: " + scheme;
-            } else {
-                if (repository.credentialsEncrypted != null) {
-                    cipher.decrypt(repository.credentialsEncrypted);
-                    message = "Configuration OK; credential available";
-                } else {
-                    message = "Configuration OK; anonymous access";
-                }
+            if (repository.credentialsEncrypted != null) {
+                credential = new String(cipher.decrypt(repository.credentialsEncrypted),
+                        StandardCharsets.UTF_8);
             }
         } catch (RuntimeException exception) {
-            message = "Invalid configuration: " + exception.getMessage();
+            return Optional.of(new ValidationView(false,
+                    "Invalid configuration: " + exception.getMessage(), null));
         }
+        RegistryAdapter adapter = registryAdapters.get(repository.repositoryType)
+                .orElseThrow(() -> new IllegalStateException(
+                        "No registry adapter for " + repository.repositoryType));
+        RegistryAdapter.Validation result = adapter.validate(repository.url, credential);
         String fingerprint = repository.credentialsEncrypted == null
                 ? null
                 : cipher.fingerprint(repository.credentialsEncrypted);
-        return Optional.of(new ValidationView(message.startsWith("Configuration OK"), message,
-                fingerprint));
+        return Optional.of(new ValidationView(result.valid(), result.message(), fingerprint));
     }
 
     public byte[] decryptedCredential(Long id) {
