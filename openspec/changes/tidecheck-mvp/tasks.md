@@ -42,13 +42,13 @@ Project budget 800 lines overrides skill default 400; both recorded for literal 
 
 ## Phase 2: Core
 
-- [ ] 2.1 `backend/src/main/java/io/tidecheck/repository/RepositoryService.java`: CRUD; encrypted secrets never returned.
-- [ ] 2.2 `backend/src/main/java/io/tidecheck/image/ImageService.java`: reference pull + archive import; no docker socket.
-- [ ] 2.3 `backend/src/main/java/io/tidecheck/scanner/{Scanner,ScanTarget,ScanReport,NormalizedFinding,Severity,ScannerRegistry}.java`: SPI.
-- [ ] 2.4 `backend/src/main/java/io/tidecheck/scanner/{Trivy,Grype,Syft,Dockle}Adapter.java`: pinned checksummed binaries; no runtime download.
-- [ ] 2.5 `backend/src/main/java/io/tidecheck/scan/{ScanJobService,ScanExecutor}.java`: DB async jobs; one findings model + raw artifact.
-- [ ] 2.6 `backend/src/main/java/io/tidecheck/triage/TriageService.java`: severity/status filter, mutable status.
-- [ ] 2.7 `backend/src/main/java/io/tidecheck/scan/ScanScheduler.java`: cron validation, triggers, run history.
+- [x] 2.1 `backend/src/main/java/io/tidecheck/repository/RepositoryService.java`: CRUD; encrypted secrets never returned.
+- [x] 2.2 `backend/src/main/java/io/tidecheck/image/ImageService.java`: reference pull + archive import; no docker socket.
+- [x] 2.3 `backend/src/main/java/io/tidecheck/scanner/{Scanner,ScanTarget,ScanReport,NormalizedFinding,Severity,ScannerRegistry}.java`: SPI.
+- [x] 2.4 `backend/src/main/java/io/tidecheck/scanner/{Trivy,Grype,Syft,Dockle}Adapter.java`: pinned binaries at build time (task 3.4); no runtime download.
+- [x] 2.5 `backend/src/main/java/io/tidecheck/scan/{ScanJobService,ScanExecutor}.java`: DB async jobs; one findings model + raw artifact.
+- [x] 2.6 `backend/src/main/java/io/tidecheck/triage/TriageService.java`: severity/status filter, mutable status.
+- [x] 2.7 `backend/src/main/java/io/tidecheck/scan/ScanScheduler.java`: cron validation, triggers, run history.
 
 ## Phase 3: Integration / Wiring
 

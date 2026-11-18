@@ -1,0 +1,57 @@
+package io.tidecheck.scanner;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.inject.Singleton;
+import jakarta.inject.Inject;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
+
+@Singleton
+public class DockleAdapter extends AbstractJsonScanner {
+
+    @Inject
+    public DockleAdapter(
+            ScannerProcess process,
+            ObjectMapper mapper,
+            @ConfigProperty(name = "tidecheck.scanners.root") String scannersRoot,
+            @ConfigProperty(name = "tidecheck.scanners.architecture") String architecture) {
+        super(process, mapper, scannersRoot, architecture);
+    }
+
+    @Override
+    public String name() {
+        return "dockle";
+    }
+
+    @Override
+    protected List<String> arguments(ScanTarget target) {
+        return List.of("--format", "json", "--exit-code", "0", target.location());
+    }
+
+    @Override
+    protected List<NormalizedFinding> extract(JsonNode root, ScanTarget target) {
+        List<NormalizedFinding> findings = new ArrayList<>();
+        JsonNode details = root.get("details");
+        if (details == null || !details.isArray()) {
+            return findings;
+        }
+        for (JsonNode detail : details) {
+            String code = Optional.ofNullable(text(detail, "code")).orElse("DOCKLE-UNKNOWN");
+            Severity severity = Severity.from(text(detail, "level"));
+            JsonNode alerts = detail.get("alerts");
+            if (alerts == null || !alerts.isArray() || alerts.isEmpty()) {
+                findings.add(new NormalizedFinding(name(), code, severity, "image", null,
+                        text(detail, "title")));
+                continue;
+            }
+            for (JsonNode alert : alerts) {
+                findings.add(new NormalizedFinding(
+                        name(), code, severity, "image", null, text(alert, "message")));
+            }
+        }
+        return findings;
+    }
+}
