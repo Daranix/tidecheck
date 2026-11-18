@@ -38,7 +38,7 @@ class ProcessImageFetcherTest {
 
         assertTrue(error.getMessage().contains("connection refused"));
         verify(process).run("skopeo", List.of(
-                "inspect", "--override-arch", "amd64", "docker://registry.invalid/app:1"));
+                "inspect", "--override-os", "linux", "--override-arch", "amd64", "docker://registry.invalid/app:1"));
     }
 
     @Test
@@ -52,7 +52,7 @@ class ProcessImageFetcherTest {
 
         assertEquals(DIGEST, fetcher.fetch("registry/app:1", "arm64").digest());
         verify(process).run("skopeo", List.of(
-                "inspect", "--override-arch", "arm64", "docker://registry/app:1"));
+                "inspect", "--override-os", "linux", "--override-arch", "arm64", "docker://registry/app:1"));
     }
 
     @Test
@@ -82,7 +82,7 @@ class ProcessImageFetcherTest {
         assertEquals(DIGEST, result.digest());
         assertEquals(128L, result.sizeBytes());
         verify(process).run("skopeo", List.of(
-                "inspect", "--override-arch", "amd64", "docker-archive:" + archive));
+                "inspect", "--override-os", "linux", "--override-arch", "amd64", "docker-archive:" + archive));
     }
 
     @Test

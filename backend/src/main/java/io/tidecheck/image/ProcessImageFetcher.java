@@ -31,7 +31,7 @@ public class ProcessImageFetcher implements ImageFetcher {
     @Override
     public Result fetch(String reference, String architecture) {
         List<String> arguments = new ArrayList<>(List.of(
-                "inspect", "--override-arch", architecture, "docker://" + reference));
+                "inspect", "--override-os", "linux", "--override-arch", architecture, "docker://" + reference));
         ScannerProcess.ProcessResult result = process.run(executable, arguments);
         if (result.exitCode() != 0) {
             throw new IllegalStateException("Unable to inspect image " + reference + ": "
@@ -48,7 +48,7 @@ public class ProcessImageFetcher implements ImageFetcher {
             throw new IllegalArgumentException("Archive does not exist: " + archive);
         }
         List<String> arguments = new ArrayList<>(List.of(
-                "inspect", "--override-arch", architecture, "docker-archive:" + archive));
+                "inspect", "--override-os", "linux", "--override-arch", architecture, "docker-archive:" + archive));
         ScannerProcess.ProcessResult result = process.run(executable, arguments);
         if (result.exitCode() != 0) {
             throw new IllegalStateException("Unable to inspect archive " + archive + ": "
