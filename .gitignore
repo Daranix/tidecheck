@@ -1,0 +1,13 @@
+**/target/
+**/node_modules/
+**/dist/
+**/.vite/
+**/.nuxt/
+**/coverage/
+**/playwright-report/
+**/test-results/
+**/.env
+*.log
+.DS_Store
+.idea/
+.vscode/

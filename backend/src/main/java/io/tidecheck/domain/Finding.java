@@ -1,0 +1,52 @@
+package io.tidecheck.domain;
+
+import io.quarkus.hibernate.orm.panache.PanacheEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Table;
+import java.time.Instant;
+
+@Entity
+@Table(name = "findings")
+public class Finding extends PanacheEntity {
+
+    @Column(name = "scan_job_id", nullable = false)
+    public Long scanJobId;
+
+    @Column(nullable = false)
+    public String scanner;
+
+    @Column(name = "vuln_id", nullable = false)
+    public String vulnId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    public Severity severity = Severity.UNKNOWN;
+
+    @Column(nullable = false)
+    public String component;
+
+    public String version;
+
+    public String detail;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    public Status status = Status.OPEN;
+
+    @Column(nullable = false, updatable = false)
+    public Instant createdAt = Instant.now();
+
+    @Column(nullable = false)
+    public Instant updatedAt = Instant.now();
+
+    public enum Severity {
+        CRITICAL, HIGH, MEDIUM, LOW, INFO, UNKNOWN
+    }
+
+    public enum Status {
+        OPEN, TRIAGED, RESOLVED, IGNORED
+    }
+}
