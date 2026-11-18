@@ -96,9 +96,9 @@ record ScanReport(List<NormalizedFinding> findings, byte[] rawReport) {}
 
 No data migration (greenfield). Phases: (1) tooling, schema, auth, compose; (2) backend images→scanners/jobs→findings→repositories→schedules; (3) five views; (4) multi-arch images + compose example; (5) release workflows last. Chained PRs under 800 lines. Rollback: pre-release delete trees/workflows; post-release revert tag/workflows, repoint `latest`, delete bad tag, restore DB.
 
-## Open Questions
+## Resolved Packaging Questions
 
-- [ ] GraalVM version and per-arch base digests?
-- [ ] Scanner versions and checksum sources?
-- [ ] Key source for stored credentials?
-- [ ] TLS: compose sidecar or external proxy?
+- [x] GraalVM version and per-arch base digests: Quarkus 3.40 default Mandrel builder `quay.io/quarkus/ubi9-quarkus-mandrel-builder-image@sha256:72543a88bcb0147e20b7ecef2a2829f1783ae5c06a88d068ecfa91d483f40517` (jdk-21, OCI index). JVM and runtime bases are pinned to multi-arch manifest digests in `docker/Dockerfile*` and `frontend/Dockerfile`.
+- [x] Scanner versions and checksum sources: `scanners/versions.env` (Trivy 0.76.2, Grype 0.122.1, Syft 1.57.2, Dockle 0.4.15) and `scanners/checksums-sha256.txt` from the official GitHub release checksum manifests; verified at image build by `scanners/download.sh`.
+- [x] Key source for stored credentials: `TIDECHECK_SESSION_SECRET` (at least 32 random bytes) is required; the AES credential key derives from it unless `TIDECHECK_CREDENTIALS_KEY` is supplied. No insecure default.
+- [x] TLS: no compose sidecar. Services bind to `127.0.0.1`; terminate TLS at an external reverse proxy and set `TIDECHECK_SECURE_COOKIE=true` for HTTPS.

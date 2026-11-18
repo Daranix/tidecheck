@@ -1,0 +1,45 @@
+# syntax=docker/dockerfile:1.7
+# Native image. The Mandrel builder runs under the TARGET platform under QEMU,
+# so the produced executable matches the image architecture. No Docker socket
+# is needed inside the build because native-image runs directly in this stage.
+ARG MAVEN_IMAGE=maven@sha256:6fdc855a6ed81d288ca7ca37ac6ff5e9308b612485c0801d70b25a858c83d237
+ARG ALPINE_IMAGE=alpine@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
+ARG BUILDER_IMAGE=quay.io/quarkus/ubi9-quarkus-mandrel-builder-image@sha256:72543a88bcb0147e20b7ecef2a2829f1783ae5c06a88d068ecfa91d483f40517
+ARG RUNTIME_IMAGE=registry.access.redhat.com/ubi9/ubi-minimal@sha256:34880b64c07f28f64d95737f82f891516de9a3b43583f39970f7bf8e4cfa48b7
+
+FROM --platform=$BUILDPLATFORM ${MAVEN_IMAGE} AS maven
+
+FROM --platform=$TARGETPLATFORM ${BUILDER_IMAGE} AS backend-build
+USER root
+WORKDIR /workspace
+COPY --from=maven /usr/share/maven /usr/share/maven
+ENV MAVEN_HOME=/usr/share/maven
+ENV PATH=/usr/share/maven/bin:$PATH
+COPY backend/pom.xml ./
+RUN --mount=type=cache,target=/root/.m2 mvn -B -q dependency:go-offline
+COPY backend/src ./src
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn -B -DskipTests -Dquarkus.native.enabled=true -Dquarkus.native.container-build=false package
+
+FROM --platform=$BUILDPLATFORM ${ALPINE_IMAGE} AS scanner-download
+ARG TARGETARCH
+RUN apk add --no-cache curl tar
+COPY scanners /opt/tidecheck/scanner-source
+RUN sh /opt/tidecheck/scanner-source/download.sh "$TARGETARCH" /opt/tidecheck/scanners \
+    && rm -rf /opt/tidecheck/scanner-source
+
+FROM --platform=$TARGETPLATFORM ${RUNTIME_IMAGE} AS runtime
+ARG TARGETARCH
+RUN mkdir -p /opt/tidecheck \
+    && microdnf install -y skopeo curl \
+    && microdnf clean all
+COPY --from=backend-build /workspace/target/*-runner /opt/tidecheck/tidecheck
+COPY --from=scanner-download /opt/tidecheck/scanners /opt/tidecheck/scanners
+RUN chown -R 10001:10001 /opt/tidecheck
+ENV TIDECHECK_SCANNERS_ROOT=/opt/tidecheck/scanners \
+    TIDECHECK_SCANNER_ARCH=${TARGETARCH} \
+    TIDECHECK_IMAGE_FETCHER=skopeo
+WORKDIR /opt/tidecheck
+USER 10001:10001
+EXPOSE 8080
+ENTRYPOINT ["/opt/tidecheck/tidecheck"]

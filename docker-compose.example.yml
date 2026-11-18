@@ -1,8 +1,10 @@
+# Tidecheck local stack. Binds to loopback only: terminate TLS at a reverse
+# proxy before exposing it. Set TIDECHECK_SECURE_COOKIE=true when using HTTPS.
 name: tidecheck
 
 services:
   db:
-    image: postgres:16-alpine
+    image: postgres@sha256:81e77a4833487b8132fe4b00bedd39dc3f74b8641e387f19312a48f7de218c2e
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-tidecheck}
@@ -20,8 +22,9 @@ services:
 
   backend:
     build:
-      context: ./backend
-    image: ghcr.io/<owner>/tidecheck-backend:latest
+      context: .
+      dockerfile: docker/Dockerfile
+    image: ${TIDECHECK_BACKEND_IMAGE:-tidecheck-backend:local}
     restart: unless-stopped
     depends_on:
       db:
@@ -33,11 +36,11 @@ services:
       TIDECHECK_ADMIN_USERNAME: ${TIDECHECK_ADMIN_USERNAME:-admin}
       TIDECHECK_ADMIN_PASSWORD_HASH: ${TIDECHECK_ADMIN_PASSWORD_HASH:?generate with tools/hash-password}
       TIDECHECK_SESSION_SECRET: ${TIDECHECK_SESSION_SECRET:?at least 32 random bytes}
-      TIDECHECK_SECURE_COOKIE: "false"
+      TIDECHECK_SECURE_COOKIE: ${TIDECHECK_SECURE_COOKIE:-false}
     ports:
       - "127.0.0.1:8080:8080"
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/q/health/ready || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/q/health/ready > /dev/null || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 10
@@ -47,12 +50,12 @@ services:
   frontend:
     build:
       context: ./frontend
-    image: ghcr.io/<owner>/tidecheck-frontend:latest
+    image: ${TIDECHECK_FRONTEND_IMAGE:-tidecheck-frontend:local}
     restart: unless-stopped
     depends_on:
       - backend
     ports:
-      - "127.0.0.1:3000:80"
+      - "127.0.0.1:3000:8080"
     networks:
       - tidecheck
 
