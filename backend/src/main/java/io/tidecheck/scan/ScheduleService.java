@@ -61,6 +61,25 @@ public class ScheduleService {
         return Schedule.deleteById(id);
     }
 
+    @Transactional
+    public Optional<ScheduleView> update(Long id, CreateSchedule request) {
+        Schedule schedule = Schedule.findById(id);
+        if (schedule == null) {
+            return Optional.empty();
+        }
+        Cron cron = validate(request.cron());
+        if (request.scanners() == null || request.scanners().isEmpty()) {
+            throw new IllegalArgumentException("At least one scanner is required");
+        }
+        schedule.imageId = request.imageId();
+        schedule.cron = request.cron();
+        schedule.scanners = request.scanners().toArray(String[]::new);
+        schedule.enabled = !Boolean.FALSE.equals(request.enabled());
+        schedule.nextRunAt = nextRun(cron);
+        schedule.updatedAt = Instant.now();
+        return Optional.of(toView(schedule));
+    }
+
     public static Cron validate(String expression) {
         if (expression == null || expression.isBlank()) {
             throw new IllegalArgumentException("Cron expression is required");

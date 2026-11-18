@@ -52,7 +52,7 @@ Project budget 800 lines overrides skill default 400; both recorded for literal 
 
 ## Phase 3: Integration / Wiring
 
-- [ ] 3.1 `backend/src/main/java/io/tidecheck/api/{Dashboard,Image,Finding,Repository,Schedule,Auth}Resource.java`: five areas + auth, session-only.
+- [x] 3.1 `backend/src/main/java/io/tidecheck/api/{Dashboard,Image,Finding,Repository,Schedule,Auth}Resource.java`: five areas + auth, session-only.
 - [ ] 3.2 `frontend/src/router/{index,guard}.ts`, `frontend/src/api/client.ts`, `frontend/src/stores/{auth,images,findings,repositories,schedules}.ts`: guard, client, Pinia.
 - [ ] 3.3 `frontend/src/views/{Dashboard,Images,Vulnerabilities,Repositories,ScheduledScans}View.vue`, `frontend/src/components/ui/`: KPIs, activity, five sidebar areas.
 - [ ] 3.4 `docker/Dockerfile`, `docker/Dockerfile.native`, `scanners/{amd64,arm64}/`: amd64/arm64, pinned; finalize compose.

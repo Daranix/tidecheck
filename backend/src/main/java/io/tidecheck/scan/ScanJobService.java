@@ -50,6 +50,19 @@ public class ScanJobService {
         job.finishedAt = Instant.now();
     }
 
+    public List<ScanJob> recent(int limit) {
+        return ScanJob.findAll(io.quarkus.panache.common.Sort.by("id").descending())
+                .page(0, limit)
+                .list();
+    }
+
+    public List<ScanJob> historyBySchedule(Long scheduleId) {
+        return ScanJob.find("scheduleId", scheduleId,
+                        io.quarkus.panache.common.Sort.by("id").descending())
+                .page(0, 100)
+                .list();
+    }
+
     public List<ScanJob> history(Long imageId) {
         var sort = io.quarkus.panache.common.Sort.by("id").descending();
         if (imageId == null) {
