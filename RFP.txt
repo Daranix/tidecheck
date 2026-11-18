@@ -1,0 +1,40 @@
+Tidecheck
+
+Se basa en harborguard (https://github.com/HarborGuard/HarborGuard/blob/main/assets/home.png) 
+
+
+
+Tidecheck es un software para analizar CVEs de contenedores. basicamente utiliza hjerramientas ocmo Trivy
+Grype
+Syft
+Dockle
+
+Para hacer todo ello
+
+Stack tecnologico
+
+Back-end:
+
+ - Java corriendo sobre GraalVM usando el framework Quarkus
+
+Front-end:
+ - Vue con shadcn tailwind
+
+Base de datos: sqlite u postgres
+
+Paquetizacion en contenedores Docker con compatibilidad con ARM y x86
+Pipeline de github actions que genere un draft version con los artefactos cuando se genere version de un tag v*.*.*
+
+Cuando la release se lance se genera el Contenedor y se sube a ghrc
+
+Crear un docker-compose.example.yml (para prod)
+
+
+
+Panel lateral:
+
+- Dashboard
+- Images
+- Vulnerabilities
+- Repositories
+- Schedules Scans

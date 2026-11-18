@@ -1,0 +1,57 @@
+# openspec/config.yaml — tidecheck SDD configuration
+schema: spec-driven
+strict_tdd: false
+
+context: |
+  Project: tidecheck — planned container CVE analysis tool; no source code exists yet.
+  Detected stack: none (no manifest, source files, CI config, or test config).
+  Planned stack (RFP.txt): Quarkus on GraalVM; Vue + shadcn + Tailwind; SQLite or PostgreSQL; multi-arch Docker (amd64/arm64); GitHub Actions release pipeline; docker-compose.example.yml.
+  Reference product: HarborGuard (Next.js 15, React 19, Tailwind 4, Prisma 6, PostgreSQL, AGPL-3.0) — functional reference only, not the detected stack.
+  Architecture: undefined; planned sidebar areas — Dashboard, Images, Vulnerabilities, Repositories, Scheduled Scans.
+  Testing: no runner detected; strict TDD disabled until test tooling exists.
+  Style: undefined; no lint, format, or type-check conventions detected.
+  Persistence: hybrid (OpenSpec files + Engram); delivery auto-forecast; review budget 800 lines.
+
+testing:
+  detected_on: "2026-11-18"
+  available: false
+  runner: none
+  strict_tdd: false
+  reason: "No test runner, build manifest, or CI configuration detected. Testing capabilities are unavailable."
+  layers:
+    unit: { available: false, tool: null }
+    integration: { available: false, tool: null }
+    e2e: { available: false, tool: null }
+  coverage: { available: false, command: null }
+  quality:
+    linter: { available: false, command: null }
+    type_checker: { available: false, command: null }
+    formatter: { available: false, command: null }
+
+delivery:
+  strategy: auto-forecast
+  review_budget_lines: 800
+
+rules:
+  proposal:
+    - Separate detected facts from planned intent; never present RFP goals as detected stack.
+    - Include a rollback plan for risky changes.
+  specs:
+    - Use Given/When/Then for scenarios.
+    - Use RFC 2119 keywords (MUST, SHALL, SHOULD, MAY).
+  design:
+    - Record architecture decisions with rationale.
+    - Treat HarborGuard as a functional reference only; verify license implications before reusing code.
+  tasks:
+    - Group by phase with hierarchical numbering.
+    - Keep tasks completable in one session.
+  apply:
+    - Follow existing code patterns once source exists.
+    tdd: false
+    test_command: ""
+  verify:
+    test_command: ""
+    build_command: ""
+    coverage_threshold: 0
+  archive:
+    - Warn before merging destructive deltas.
