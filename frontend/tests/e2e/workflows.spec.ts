@@ -212,3 +212,19 @@ test('schedule creation, run history and removal work', async ({ page }) => {
   await page.getByRole('button', { name: 'Remove' }).click()
   await expect(page.getByText('No schedules configured yet.')).toBeVisible()
 })
+
+test('language changes propagate to the UI and persist across reloads', async ({ page }) => {
+  await stubApi(page)
+  await page.goto('/')
+
+  await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible()
+  await page.getByLabel('Language').selectOption('es')
+
+  const nav = page.getByRole('navigation', { name: 'Navegación principal' })
+  await expect(nav.getByRole('link', { name: 'Panel' })).toBeVisible()
+  await expect(nav.getByRole('link', { name: 'Scans programados' })).toBeVisible()
+
+  await page.reload()
+  await expect(page.getByRole('link', { name: 'Panel' })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Idioma' })).toHaveValue('es')
+})

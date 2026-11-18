@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiFetch } from '@/api/client'
 import type { DashboardView as DashboardSummary, JobView } from '@/api/types'
+import { createTestI18n } from '../support/i18n'
 import DashboardView from '@/views/DashboardView.vue'
 
 vi.mock('@/api/client', () => ({ apiFetch: vi.fn() }))
@@ -41,7 +42,7 @@ describe('DashboardView', () => {
   it('renders empty states when no data is available', async () => {
     mockedApiFetch.mockResolvedValue(base)
 
-    const wrapper = mount(DashboardView)
+    const wrapper = mount(DashboardView, { global: { plugins: [createTestI18n()] } })
     await flushPromises()
 
     expect(wrapper.text()).toContain('No findings yet. Run a scan to populate.')
@@ -59,19 +60,19 @@ describe('DashboardView', () => {
       recentJobs: [job],
     })
 
-    const wrapper = mount(DashboardView)
+    const wrapper = mount(DashboardView, { global: { plugins: [createTestI18n()] } })
     await flushPromises()
 
     expect(wrapper.text()).toContain('CRITICAL')
     expect(wrapper.text()).toContain('7')
-    expect(wrapper.text()).toContain('COMPLETED')
+    expect(wrapper.text()).toContain('Completed')
     expect(wrapper.text()).not.toContain('No scans yet.')
   })
 
   it('shows an API error instead of stale metrics', async () => {
     mockedApiFetch.mockRejectedValue(new Error('service unavailable'))
 
-    const wrapper = mount(DashboardView)
+    const wrapper = mount(DashboardView, { global: { plugins: [createTestI18n()] } })
     await flushPromises()
 
     expect(wrapper.find('[role="alert"]').text()).toBe('service unavailable')

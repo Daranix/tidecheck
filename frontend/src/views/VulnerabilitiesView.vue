@@ -3,10 +3,14 @@ import { watch } from 'vue'
 import { toast } from 'vue-sonner'
 import Card from '@/components/ui/Card.vue'
 import PageHeader from '@/components/PageHeader.vue'
+import { useDomainLabels } from '@/i18n/domain'
+import { useTidecheckI18n } from '@/i18n'
 import { useFindingsStore } from '@/stores/findings'
 import type { FindingStatus, Severity } from '@/api/types'
 
 const findings = useFindingsStore()
+const { t } = useTidecheckI18n()
+const { severityLabels, findingStatusLabels } = useDomainLabels()
 const severities: Severity[] = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO', 'UNKNOWN']
 const statuses: FindingStatus[] = ['OPEN', 'TRIAGED', 'RESOLVED', 'IGNORED']
 
@@ -31,7 +35,7 @@ async function changeStatus(id: number, event: Event): Promise<void> {
   const next = (event.target as HTMLSelectElement).value as FindingStatus
   try {
     await findings.setStatus(id, next)
-    toast.success('Finding status updated')
+    toast.success(t('findings.statusUpdated'))
   } catch (cause) {
     toast.error(cause instanceof Error ? cause.message : String(cause))
   }
@@ -41,37 +45,44 @@ async function changeStatus(id: number, event: Event): Promise<void> {
 <template>
   <div class="p-8">
     <PageHeader
-      title="Vulnerabilities"
-      description="Normalized findings from Trivy, Grype, Syft and Dockle."
+      :title="t('findings.title')"
+      :description="t('findings.description')"
     />
     <p v-if="findings.error" role="alert" class="mb-4 text-sm text-red-600">{{ findings.error }}</p>
 
     <Card class="p-5">
       <div class="flex flex-wrap gap-4">
         <label class="flex flex-col gap-1 text-sm">
-          <span class="text-slate-600">Severity</span>
+          <span class="text-slate-600">{{ t('findings.severity') }}</span>
           <select v-model="findings.severity" class="rounded-md border border-slate-300 px-3 py-2 text-sm">
-            <option value="">All</option>
-            <option v-for="severity in severities" :key="severity" :value="severity">{{ severity }}</option>
+            <option value="">{{ t('findings.all') }}</option>
+            <option v-for="severity in severities" :key="severity" :value="severity">
+              {{ severityLabels[severity] }}
+            </option>
           </select>
         </label>
         <label class="flex flex-col gap-1 text-sm">
-          <span class="text-slate-600">Status</span>
+          <span class="text-slate-600">{{ t('findings.status') }}</span>
           <select v-model="findings.status" class="rounded-md border border-slate-300 px-3 py-2 text-sm">
-            <option value="">All</option>
-            <option v-for="status in statuses" :key="status" :value="status">{{ status }}</option>
+            <option value="">{{ t('findings.all') }}</option>
+            <option v-for="status in statuses" :key="status" :value="status">
+              {{ findingStatusLabels[status] }}
+            </option>
           </select>
         </label>
       </div>
 
       <p v-if="!findings.items.length" class="mt-6 text-sm text-slate-500">
-        No findings match these filters.
+        {{ t('findings.empty') }}
       </p>
       <table v-else class="mt-6 w-full text-left text-sm">
         <thead class="text-xs uppercase text-slate-400">
           <tr>
-            <th class="pb-2">Vulnerability</th><th class="pb-2">Severity</th>
-            <th class="pb-2">Component</th><th class="pb-2">Scanner</th><th class="pb-2">Status</th>
+            <th class="pb-2">{{ t('findings.vulnerability') }}</th>
+            <th class="pb-2">{{ t('findings.severity') }}</th>
+            <th class="pb-2">{{ t('findings.component') }}</th>
+            <th class="pb-2">{{ t('findings.scanner') }}</th>
+            <th class="pb-2">{{ t('findings.status') }}</th>
           </tr>
         </thead>
         <tbody>
@@ -79,7 +90,7 @@ async function changeStatus(id: number, event: Event): Promise<void> {
             <td class="py-2 font-mono text-xs text-slate-800">{{ finding.vulnId }}</td>
             <td class="py-2">
               <span class="rounded-full px-2 py-0.5 text-xs font-medium" :class="severityClass(finding.severity)">
-                {{ finding.severity }}
+                {{ severityLabels[finding.severity] }}
               </span>
             </td>
             <td class="py-2 text-slate-700">{{ finding.component }} {{ finding.version ?? '' }}</td>
@@ -90,7 +101,9 @@ async function changeStatus(id: number, event: Event): Promise<void> {
                 class="rounded-md border border-slate-300 px-2 py-1 text-xs"
                 @change="changeStatus(finding.id, $event)"
               >
-                <option v-for="status in statuses" :key="status" :value="status">{{ status }}</option>
+                <option v-for="status in statuses" :key="status" :value="status">
+                  {{ findingStatusLabels[status] }}
+                </option>
               </select>
             </td>
           </tr>

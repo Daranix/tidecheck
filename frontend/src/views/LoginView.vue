@@ -5,6 +5,7 @@ import { toast } from 'vue-sonner'
 import { ApiError } from '@/api/client'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
+import { useTidecheckI18n } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 
 const username = ref('')
@@ -14,6 +15,7 @@ const submitting = ref(false)
 const auth = useAuthStore()
 const router = useRouter()
 const route = useRoute()
+const { t } = useTidecheckI18n()
 
 async function submit(): Promise<void> {
   submitting.value = true
@@ -22,7 +24,7 @@ async function submit(): Promise<void> {
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
     await router.push(redirect)
   } catch (error) {
-    toast.error(error instanceof ApiError ? 'Invalid credentials' : 'Unable to sign in')
+    toast.error(t(error instanceof ApiError ? 'auth.invalidCredentials' : 'auth.signInFailed'))
   } finally {
     submitting.value = false
   }
@@ -32,11 +34,11 @@ async function submit(): Promise<void> {
 <template>
   <div class="flex min-h-full items-center justify-center px-4">
     <Card class="w-full max-w-sm p-6">
-      <h1 class="text-xl font-semibold">Sign in to Tidecheck</h1>
-      <p class="mt-1 text-sm text-slate-500">Use the local administrator credentials.</p>
+      <h1 class="text-xl font-semibold">{{ t('auth.title') }}</h1>
+      <p class="mt-1 text-sm text-slate-500">{{ t('auth.subtitle') }}</p>
 
       <form class="mt-6 space-y-4" @submit.prevent="submit">
-        <label class="block text-sm font-medium" for="username">Username</label>
+        <label class="block text-sm font-medium" for="username">{{ t('auth.username') }}</label>
         <input
           id="username"
           v-model="username"
@@ -45,7 +47,7 @@ async function submit(): Promise<void> {
           required
         />
 
-        <label class="block text-sm font-medium" for="password">Password</label>
+        <label class="block text-sm font-medium" for="password">{{ t('auth.password') }}</label>
         <input
           id="password"
           v-model="password"
@@ -56,7 +58,7 @@ async function submit(): Promise<void> {
         />
 
         <Button type="submit" class="w-full" :disabled="submitting">
-          {{ submitting ? 'Signing in…' : 'Sign in' }}
+          {{ submitting ? t('auth.signingIn') : t('auth.signIn') }}
         </Button>
       </form>
     </Card>
