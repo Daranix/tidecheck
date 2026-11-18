@@ -49,6 +49,7 @@ export interface RepositoryInput {
   url: string
   repositoryType: RepositoryType
   credential: string
+  clearCredential?: boolean
 }
 
 export interface ScheduleView {
@@ -73,6 +74,7 @@ export interface ScheduleInput {
 export interface JobView {
   id: number
   imageId: number
+  imageReference?: string | null
   scheduleId: number | null
   status: JobStatus
   scanners: string[]

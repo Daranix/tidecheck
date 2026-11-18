@@ -1,37 +1,74 @@
 import { defineStore } from 'pinia'
-import { ref, shallowRef } from 'vue'
+import { computed, shallowRef } from 'vue'
 import { apiFetch } from '@/api/client'
 import type { FindingStatus, FindingView, Severity } from '@/api/types'
+import { useAsyncData } from '@/composables/useAsyncData'
 
 export const useFindingsStore = defineStore('findings', () => {
-  const items = ref<FindingView[]>([])
   const severity = shallowRef<Severity | ''>('')
   const status = shallowRef<FindingStatus | ''>('')
-  const loading = shallowRef(false)
-  const error = shallowRef<string | null>(null)
+  const imageId = shallowRef<number | null>(null)
+  const searchQuery = shallowRef('')
 
-  async function load(): Promise<void> {
+  const queryPath = computed(() => {
     const params = new URLSearchParams()
     if (severity.value) params.set('severity', severity.value)
     if (status.value) params.set('status', status.value)
-    loading.value = true
-    error.value = null
-    try {
-      items.value = await apiFetch<FindingView[]>(`/findings?${params.toString()}`)
-    } catch (cause) {
-      error.value = cause instanceof Error ? cause.message : String(cause)
-    } finally {
-      loading.value = false
-    }
-  }
+    if (imageId.value !== null && imageId.value > 0) params.set('imageId', String(imageId.value))
+    return `/findings?${params.toString()}`
+  })
+
+  const list = useAsyncData(
+    ({ signal }) => apiFetch<FindingView[]>(queryPath.value, { signal }),
+    {
+      default: () => [] as FindingView[],
+      immediate: false,
+    },
+  )
+
+  const filteredItems = computed(() => {
+    const term = searchQuery.value.trim().toLowerCase()
+    if (!term) return list.data.value
+    return list.data.value.filter(
+      (item) =>
+        item.vulnId.toLowerCase().includes(term)
+        || item.component.toLowerCase().includes(term)
+        || (item.version ?? '').toLowerCase().includes(term)
+        || (item.detail ?? '').toLowerCase().includes(term)
+        || item.scanner.toLowerCase().includes(term),
+    )
+  })
 
   async function setStatus(id: number, next: FindingStatus): Promise<void> {
     await apiFetch<void>(`/findings/${id}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ status: next }),
     })
-    await load()
+    await list.refresh()
   }
 
-  return { items, severity, status, loading, error, load, setStatus }
+  function clearFilters(): void {
+    severity.value = ''
+    status.value = ''
+    imageId.value = null
+    searchQuery.value = ''
+  }
+
+  return {
+    items: list.data,
+    filteredItems,
+    severity,
+    status,
+    imageId,
+    searchQuery,
+    loading: list.pending,
+    ready: list.ready,
+    loadStatus: list.status,
+    error: list.error,
+    load: list.refresh,
+    refresh: list.refresh,
+    clear: list.clear,
+    setStatus,
+    clearFilters,
+  }
 })

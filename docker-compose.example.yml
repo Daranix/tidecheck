@@ -4,7 +4,7 @@ name: tidecheck
 
 services:
   db:
-    image: postgres@sha256:81e77a4833487b8132fe4b00bedd39dc3f74b8641e387f19312a48f7de218c2e
+    image: postgres@sha256:cdef2be34fbbd163d0d633177c02d228c6c47937b95fdffe1eefb91914dfd47f
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-tidecheck}
@@ -20,11 +20,11 @@ services:
     networks:
       - tidecheck
 
-  backend:
+  tidecheck:
     build:
       context: .
       dockerfile: docker/Dockerfile
-    image: ${TIDECHECK_BACKEND_IMAGE:-tidecheck-backend:local}
+    image: ${TIDECHECK_IMAGE:-tidecheck:local}
     restart: unless-stopped
     depends_on:
       db:
@@ -39,23 +39,15 @@ services:
       TIDECHECK_SECURE_COOKIE: ${TIDECHECK_SECURE_COOKIE:-false}
     ports:
       - "127.0.0.1:8080:8080"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:8080/q/health/ready > /dev/null || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 10
-    networks:
-      - tidecheck
-
-  frontend:
-    build:
-      context: ./frontend
-    image: ${TIDECHECK_FRONTEND_IMAGE:-tidecheck-frontend:local}
-    restart: unless-stopped
-    depends_on:
-      - backend
-    ports:
-      - "127.0.0.1:3000:8080"
     networks:
       - tidecheck
 

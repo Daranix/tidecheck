@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   publish:
-    name: Build native multi-arch images and publish to ghcr
+    name: Build unified native multi-arch image and publish to ghcr
     if: startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-24.04
     permissions:
@@ -41,95 +41,56 @@ jobs:
           esac
           echo "value=$TAG" >> "$GITHUB_OUTPUT"
 
-      - name: Backend linux/amd64
-        id: backend-amd64
+      - name: Unified linux/amd64
+        id: amd64
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           file: docker/Dockerfile.native
           platforms: linux/amd64
-          outputs: type=image,name=ghcr.io/${{ github.repository }}/tidecheck-backend,push-by-digest=true,name-canonical=true,push=true
-      - name: Backend linux/arm64
-        id: backend-arm64
+          outputs: type=image,name=ghcr.io/${{ github.repository }}/tidecheck,push-by-digest=true,name-canonical=true,push=true
+      - name: Unified linux/arm64
+        id: arm64
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           file: docker/Dockerfile.native
           platforms: linux/arm64
-          outputs: type=image,name=ghcr.io/${{ github.repository }}/tidecheck-backend,push-by-digest=true,name-canonical=true,push=true
-      - name: Frontend linux/amd64
-        id: frontend-amd64
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
-        with:
-          context: ./frontend
-          file: frontend/Dockerfile
-          platforms: linux/amd64
-          outputs: type=image,name=ghcr.io/${{ github.repository }}/tidecheck-frontend,push-by-digest=true,name-canonical=true,push=true
-      - name: Frontend linux/arm64
-        id: frontend-arm64
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
-        with:
-          context: ./frontend
-          file: frontend/Dockerfile
-          platforms: linux/arm64
-          outputs: type=image,name=ghcr.io/${{ github.repository }}/tidecheck-frontend,push-by-digest=true,name-canonical=true,push=true
+          outputs: type=image,name=ghcr.io/${{ github.repository }}/tidecheck,push-by-digest=true,name-canonical=true,push=true
 
-      - name: Create and push manifest lists
+      - name: Create and push manifest list
         env:
           VERSION: ${{ steps.version.outputs.value }}
           OWNER: ${{ github.repository }}
-          BACKEND_AMD64: ${{ steps.backend-amd64.outputs.digest }}
-          BACKEND_ARM64: ${{ steps.backend-arm64.outputs.digest }}
-          FRONTEND_AMD64: ${{ steps.frontend-amd64.outputs.digest }}
-          FRONTEND_ARM64: ${{ steps.frontend-arm64.outputs.digest }}
+          DIGEST_AMD64: ${{ steps.amd64.outputs.digest }}
+          DIGEST_ARM64: ${{ steps.arm64.outputs.digest }}
         run: |
           set -eu
-          backend="ghcr.io/${OWNER}/tidecheck-backend"
-          frontend="ghcr.io/${OWNER}/tidecheck-frontend"
-          for image in "$backend" "$frontend"; do
-            case "$image" in
-              "$backend") a=$BACKEND_AMD64; b=$BACKEND_ARM64 ;;
-              *) a=$FRONTEND_AMD64; b=$FRONTEND_ARM64 ;;
-            esac
-            for tag in "$VERSION" latest; do
-              docker manifest create --amend "${image}:${tag}" \
-                "${image}@${a}" "${image}@${b}"
-              docker manifest push "${image}:${tag}"
-              docker manifest inspect "${image}:${tag}" > /dev/null
-            done
+          image="ghcr.io/${OWNER}/tidecheck"
+          for tag in "$VERSION" latest; do
+            docker manifest create --amend "${image}:${tag}" \
+              "${image}@${DIGEST_AMD64}" "${image}@${DIGEST_ARM64}"
+            docker manifest push "${image}:${tag}"
+            docker manifest inspect "${image}:${tag}" > /dev/null
           done
 
-      - name: Backend SBOM
+      - name: Unified image SBOM
         uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
         with:
-          image: ghcr.io/${{ github.repository }}/tidecheck-backend:${{ steps.version.outputs.value }}
+          image: ghcr.io/${{ github.repository }}/tidecheck:${{ steps.version.outputs.value }}
           format: cyclonedx-json
-          output-file: backend.cyclonedx.json
-          upload-artifact: false
-          upload-release-assets: false
-      - name: Frontend SBOM
-        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
-        with:
-          image: ghcr.io/${{ github.repository }}/tidecheck-frontend:${{ steps.version.outputs.value }}
-          format: cyclonedx-json
-          output-file: frontend.cyclonedx.json
+          output-file: tidecheck.cyclonedx.json
           upload-artifact: false
           upload-release-assets: false
 
-      - name: Sign by digest and attest SBOMs
+      - name: Sign by digest and attest SBOM
         env:
           OWNER: ${{ github.repository }}
-          BACKEND_AMD64: ${{ steps.backend-amd64.outputs.digest }}
-          BACKEND_ARM64: ${{ steps.backend-arm64.outputs.digest }}
-          FRONTEND_AMD64: ${{ steps.frontend-amd64.outputs.digest }}
-          FRONTEND_ARM64: ${{ steps.frontend-arm64.outputs.digest }}
+          DIGEST_AMD64: ${{ steps.amd64.outputs.digest }}
+          DIGEST_ARM64: ${{ steps.arm64.outputs.digest }}
         run: |
           set -eu
-          backend="ghcr.io/${OWNER}/tidecheck-backend"
-          frontend="ghcr.io/${OWNER}/tidecheck-frontend"
-          cosign sign --yes "${backend}@${BACKEND_AMD64}" "${backend}@${BACKEND_ARM64}" \
-            "${frontend}@${FRONTEND_AMD64}" "${frontend}@${FRONTEND_ARM64}"
-          cosign attest --yes --type cyclonedx --predicate backend.cyclonedx.json \
-            "${backend}@${BACKEND_AMD64}" "${backend}@${BACKEND_ARM64}"
-          cosign attest --yes --type cyclonedx --predicate frontend.cyclonedx.json \
-            "${frontend}@${FRONTEND_AMD64}" "${frontend}@${FRONTEND_ARM64}"
+          image="ghcr.io/${OWNER}/tidecheck"
+          cosign sign --yes "${image}@${DIGEST_AMD64}" "${image}@${DIGEST_ARM64}"
+          cosign attest --yes --type cyclonedx --predicate tidecheck.cyclonedx.json \
+            "${image}@${DIGEST_AMD64}" "${image}@${DIGEST_ARM64}"

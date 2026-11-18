@@ -1,40 +1,30 @@
 <script setup lang="ts">
-import {
-  CalendarClock,
-  Container,
-  LayoutDashboard,
-  LogOut,
-  ScanSearch,
-  ServerCog,
-  ShieldAlert,
-} from '@lucide/vue'
-import { RouterLink, RouterView, useRouter } from 'vue-router'
+import { Menu, ScanSearch } from '@lucide/vue'
+import { shallowRef } from 'vue'
+import { RouterView, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
-import { useLocale } from '@/composables/useLocale'
-import { isAppLocale, useTidecheckI18n } from '@/i18n'
+import SidebarContent from '@/components/layout/SidebarContent.vue'
+import { Button } from '@/components/ui/button'
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet'
+import { useTidecheckI18n } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
 const router = useRouter()
 const { t } = useTidecheckI18n()
-const { locale, locales, localeNames, setLocale } = useLocale()
 
-const navigation = [
-  { key: 'dashboard', to: '/', icon: LayoutDashboard },
-  { key: 'images', to: '/images', icon: Container },
-  { key: 'vulnerabilities', to: '/vulnerabilities', icon: ShieldAlert },
-  { key: 'repositories', to: '/repositories', icon: ServerCog },
-  { key: 'scheduledScans', to: '/scheduled-scans', icon: CalendarClock },
-] as const
+const mobileMenuOpen = shallowRef(false)
 
-function onLocaleChange(event: Event): void {
-  const next = (event.target as HTMLSelectElement).value
-  if (isAppLocale(next)) setLocale(next)
-}
-
-async function logout(): Promise<void> {
+async function handleSignOut(): Promise<void> {
   try {
     await auth.logout()
+    mobileMenuOpen.value = false
     await router.push({ name: 'login' })
   } catch {
     toast.error(t('shell.signOutFailed'))
@@ -43,49 +33,49 @@ async function logout(): Promise<void> {
 </script>
 
 <template>
-  <div class="flex h-full">
-    <aside class="flex w-64 flex-col bg-slate-900 px-3 py-5 text-slate-200">
-      <div class="mb-8 flex items-center gap-2 px-3 text-lg font-semibold text-white">
-        <ScanSearch class="h-5 w-5 text-teal-400" />
-        {{ t('app.name') }}
+  <div class="flex min-h-full flex-col lg:flex-row">
+    <header class="flex items-center justify-between border-b border-border bg-sidebar px-4 py-3 text-sidebar-foreground lg:hidden">
+      <div class="flex items-center gap-2">
+        <div class="flex size-7 items-center justify-center rounded-md bg-primary/15 text-primary">
+          <ScanSearch class="size-4" aria-hidden="true" />
+        </div>
+        <span class="font-semibold tracking-tight">{{ t('app.name') }}</span>
       </div>
-      <nav class="flex flex-1 flex-col gap-1" :aria-label="t('shell.navigation')">
-        <RouterLink
-          v-for="item in navigation"
-          :key="item.key"
-          :to="item.to"
-          class="flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-slate-300 transition-colors hover:bg-slate-800 hover:text-white"
-          active-class="bg-slate-800 text-white"
-        >
-          <component :is="item.icon" class="h-4 w-4" />
-          {{ t(`nav.${item.key}`) }}
-        </RouterLink>
-      </nav>
-      <div class="mt-auto border-t border-slate-800 px-3 pt-4">
-        <div class="mb-2 text-xs text-slate-400">{{ auth.username }}</div>
-        <label class="sr-only" for="tidecheck-locale">{{ t('shell.language') }}</label>
-        <select
-          id="tidecheck-locale"
-          class="mb-2 w-full rounded-md bg-slate-800 px-2 py-1 text-sm text-slate-200"
-          :value="locale"
-          :aria-label="t('shell.language')"
-          @change="onLocaleChange"
-        >
-          <option v-for="code in locales" :key="code" :value="code">
-            {{ localeNames[code] }}
-          </option>
-        </select>
-        <button
-          class="flex items-center gap-2 rounded-md px-2 py-1 text-sm text-slate-300 hover:bg-slate-800 hover:text-white"
-          @click="logout"
-        >
-          <LogOut class="h-4 w-4" />
-          {{ t('shell.signOut') }}
-        </button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        :aria-label="t('shell.openMenu')"
+        @click="mobileMenuOpen = true"
+      >
+        <Menu aria-hidden="true" />
+      </Button>
+    </header>
+
+    <Sheet v-model:open="mobileMenuOpen">
+      <SheetContent side="left" class="w-64 p-0">
+        <SheetHeader class="sr-only">
+          <SheetTitle>{{ t('shell.navigation') }}</SheetTitle>
+          <SheetDescription>{{ t('app.name') }}</SheetDescription>
+        </SheetHeader>
+        <SidebarContent
+          :username="auth.username"
+          @navigate="mobileMenuOpen = false"
+          @sign-out="handleSignOut"
+        />
+      </SheetContent>
+    </Sheet>
+
+    <aside class="hidden w-64 shrink-0 border-r border-sidebar-border lg:block">
+      <div class="sticky top-0 h-dvh">
+        <SidebarContent
+          :username="auth.username"
+          @sign-out="handleSignOut"
+        />
       </div>
     </aside>
 
-    <main class="flex-1 overflow-y-auto">
+    <main class="min-w-0 flex-1 overflow-y-auto">
       <RouterView />
     </main>
   </div>

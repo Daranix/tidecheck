@@ -1,7 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiFetch } from '@/api/client'
-import type { DashboardView } from '@/api/types'
+import type { DashboardView, FindingView } from '@/api/types'
 import { useDashboardStore } from '@/stores/dashboard'
 import { useFindingsStore } from '@/stores/findings'
 import { useImagesStore } from '@/stores/images'
@@ -27,15 +27,23 @@ describe('Pinia stores', () => {
     vi.clearAllMocks()
   })
 
-  it('loads an empty dashboard without error', async () => {
+  it('loads an empty dashboard and clears state reactively', async () => {
     mockedApiFetch.mockResolvedValue(emptyDashboard)
 
     const dashboard = useDashboardStore()
+    expect(dashboard.status).toBe('idle')
+
     await dashboard.load()
 
     expect(dashboard.error).toBeNull()
     expect(dashboard.loading).toBe(false)
+    expect(dashboard.ready).toBe(true)
+    expect(dashboard.status).toBe('success')
     expect(dashboard.summary).toEqual(emptyDashboard)
+
+    dashboard.clear()
+    expect(dashboard.status).toBe('idle')
+    expect(dashboard.summary).toBeNull()
   })
 
   it('loads a populated dashboard', async () => {
@@ -66,10 +74,14 @@ describe('Pinia stores', () => {
     expect(dashboard.loading).toBe(false)
   })
 
-  it('registers and removes images', async () => {
+  it('registers, imports archives, scans, and removes images', async () => {
+    const file = new File(['archive-bytes'], 'offline.tar', { type: 'application/x-tar' })
     mockedApiFetch
       .mockResolvedValueOnce({ id: 1 })
       .mockResolvedValueOnce([])
+      .mockResolvedValueOnce({ id: 2, reference: 'app/offline:1.0' })
+      .mockResolvedValueOnce([{ id: 2 }])
+      .mockResolvedValueOnce({ id: 12, status: 'QUEUED' })
       .mockResolvedValueOnce(undefined)
       .mockResolvedValueOnce([])
 
@@ -80,62 +92,149 @@ describe('Pinia stores', () => {
       body: JSON.stringify({ reference: 'registry/app:1', architecture: 'arm64' }),
     })
 
+    const imported = await images.importArchive(file, 'app/offline:1.0', 'amd64')
+    expect(imported.id).toBe(2)
+    expect(mockedApiFetch).toHaveBeenCalledWith(
+      '/images/import?architecture=amd64&reference=app%2Foffline%3A1.0',
+      expect.objectContaining({
+        method: 'POST',
+        headers: { 'Content-Type': 'application/octet-stream' },
+        body: file,
+      }),
+    )
+
+    const job = await images.triggerScan(2, ['trivy', 'grype'])
+    expect(job.id).toBe(12)
+    expect(mockedApiFetch).toHaveBeenCalledWith('/scans', {
+      method: 'POST',
+      body: JSON.stringify({ imageId: 2, scanners: ['trivy', 'grype'] }),
+    })
+
     await images.remove(1)
     expect(mockedApiFetch).toHaveBeenCalledWith('/images/1', { method: 'DELETE' })
   })
 
-  it('filters findings and updates status', async () => {
+  it('filters findings across API params and local searchQuery', async () => {
+    const sampleFindings: FindingView[] = [
+      {
+        id: 5,
+        scanJobId: 1,
+        scanner: 'trivy',
+        vulnId: 'CVE-2026-0001',
+        severity: 'CRITICAL',
+        component: 'openssl',
+        version: '3.0.1',
+        detail: 'Buffer overflow',
+        status: 'OPEN',
+        createdAt: '2026-11-18T10:00:00Z',
+      },
+      {
+        id: 6,
+        scanJobId: 1,
+        scanner: 'grype',
+        vulnId: 'CVE-2026-0002',
+        severity: 'CRITICAL',
+        component: 'curl',
+        version: '8.4.0',
+        detail: 'HTTP header injection',
+        status: 'OPEN',
+        createdAt: '2026-11-18T10:00:00Z',
+      },
+    ]
     mockedApiFetch
-      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce(sampleFindings)
       .mockResolvedValueOnce(undefined)
-      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce(sampleFindings)
 
     const findings = useFindingsStore()
     findings.severity = 'CRITICAL'
     findings.status = 'OPEN'
+    findings.imageId = 9
     await findings.load()
 
-    expect(mockedApiFetch).toHaveBeenCalledWith('/findings?severity=CRITICAL&status=OPEN')
+    expect(mockedApiFetch).toHaveBeenCalledWith('/findings?severity=CRITICAL&status=OPEN&imageId=9', {
+      signal: expect.any(AbortSignal),
+    })
+    expect(findings.loadStatus).toBe('success')
+    findings.searchQuery = 'openssl'
+    expect(findings.filteredItems).toHaveLength(1)
+    expect(findings.filteredItems[0].vulnId).toBe('CVE-2026-0001')
+
     await findings.setStatus(5, 'IGNORED')
     expect(mockedApiFetch).toHaveBeenCalledWith('/findings/5/status', {
       method: 'PATCH',
       body: JSON.stringify({ status: 'IGNORED' }),
     })
+
+    findings.clearFilters()
+    expect(findings.severity).toBe('')
+    expect(findings.status).toBe('')
+    expect(findings.imageId).toBeNull()
+    expect(findings.searchQuery).toBe('')
   })
 
-  it('loads the registry provider types from the API', async () => {
-    mockedApiFetch.mockResolvedValue(['DOCKER_HUB', 'GHCR', 'GENERIC', 'GAR'])
+  it('loads registry types, saves validation results, and clears on update/remove', async () => {
+    mockedApiFetch
+      .mockResolvedValueOnce(['DOCKER_HUB', 'GHCR', 'GENERIC', 'GAR'])
+      .mockResolvedValueOnce({
+        valid: true,
+        message: 'ok',
+        credentialFingerprint: 'fp-1',
+      })
+      .mockResolvedValueOnce({ id: 3 })
+      .mockResolvedValueOnce([])
 
     const repositories = useRepositoriesStore()
     await repositories.loadTypes()
-
     expect(repositories.types).toEqual(['DOCKER_HUB', 'GHCR', 'GENERIC', 'GAR'])
-    expect(mockedApiFetch).toHaveBeenCalledWith('/repositories/types')
-  })
-
-  it('validates repository credentials without exposing them', async () => {
-    mockedApiFetch.mockResolvedValue({
-      valid: true,
-      message: 'ok',
-      credentialFingerprint: 'fp-1',
+    expect(mockedApiFetch).toHaveBeenCalledWith('/repositories/types', {
+      signal: expect.any(AbortSignal),
     })
 
-    const repositories = useRepositoriesStore()
     const result = await repositories.validate(3)
-
     expect(result.credentialFingerprint).toBe('fp-1')
-    expect(mockedApiFetch).toHaveBeenCalledWith('/repositories/3/validate', { method: 'POST' })
+    expect(repositories.validationResults[3]).toEqual(result)
+
+    await repositories.update(3, {
+      name: 'prod',
+      url: 'https://ghcr.io',
+      repositoryType: 'GHCR',
+      credential: '',
+      clearCredential: true,
+    })
+    expect(repositories.validationResults[3]).toBeUndefined()
   })
 
-  it('loads schedule runs and enqueues a scan', async () => {
+  it('loads schedule runs, updates schedules, and enqueues a scan', async () => {
     mockedApiFetch
       .mockResolvedValueOnce([{ id: 8 }])
+      .mockResolvedValueOnce({ id: 2, enabled: false })
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce({ id: 9, status: 'QUEUED' })
       .mockResolvedValueOnce([])
 
     const schedules = useSchedulesStore()
     await schedules.loadRuns(2)
+    expect(schedules.selectedScheduleId).toBe(2)
     expect(schedules.runs).toEqual([{ id: 8 }])
+
+    await schedules.update(2, {
+      name: 'nightly',
+      imageId: 7,
+      cron: '0 3 * * *',
+      scanners: ['trivy'],
+      enabled: false,
+    })
+    expect(mockedApiFetch).toHaveBeenCalledWith('/schedules/2', {
+      method: 'PUT',
+      body: JSON.stringify({
+        name: 'nightly',
+        imageId: 7,
+        cron: '0 3 * * *',
+        scanners: ['trivy'],
+        enabled: false,
+      }),
+    })
 
     await schedules.enqueueScan(7, ['trivy'])
     expect(mockedApiFetch).toHaveBeenCalledWith('/scans', {

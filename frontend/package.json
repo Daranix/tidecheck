@@ -14,16 +14,24 @@
     "typecheck": "vue-tsc --noEmit"
   },
   "dependencies": {
+    "@fontsource-variable/jetbrains-mono": "5.3.0",
+    "@fontsource-variable/public-sans": "5.3.0",
     "@lucide/vue": "1.75.0",
+    "@vue/devtools-api": "8.2.1",
+    "@vueuse/core": "15.0.0",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
-    "pinia": "2.3.1",
+    "cn": "0.5.2",
+    "date-fns": "4.4.0",
+    "pinia": "4.1.0",
     "reka-ui": "2.11.0",
     "tailwind-merge": "3.7.0",
+    "vee-validate": "4.15.1",
     "vue": "3.5.45",
     "vue-i18n": "11.4.22",
-    "vue-router": "4.6.5",
-    "vue-sonner": "2.0.9"
+    "vue-router": "5.5.1",
+    "vue-sonner": "2.0.9",
+    "zod": "4.6.7"
   },
   "overrides": {
     "glob": "14.0.6",
@@ -32,14 +40,14 @@
   "devDependencies": {
     "@playwright/test": "1.65.1",
     "@tailwindcss/vite": "4.3.5",
-    "@types/node": "22.20.5",
-    "@vitejs/plugin-vue": "5.2.4",
+    "@types/node": "24.19.2",
+    "@vitejs/plugin-vue": "6.0.11",
     "@vitest/coverage-v8": "5.1.1",
     "@vue/test-utils": "2.6.0",
-    "jsdom": "25.0.1",
+    "jsdom": "31.0.1",
     "tailwindcss": "4.3.5",
-    "typescript": "5.9.3",
-    "vite": "6.4.6",
+    "typescript": "6.0.3",
+    "vite": "8.3.8",
     "vitest": "5.1.1",
     "vue-tsc": "3.3.14"
   }

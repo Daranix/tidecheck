@@ -1,159 +1,276 @@
 <script setup lang="ts">
-import { onMounted, shallowRef } from 'vue'
+import {
+  AlertCircle,
+  CalendarClock,
+  History,
+  Pencil,
+  Play,
+  Plus,
+  Trash2,
+} from '@lucide/vue'
+import { computed, onMounted, shallowRef } from 'vue'
 import { toast } from 'vue-sonner'
-import Button from '@/components/ui/Button.vue'
-import Card from '@/components/ui/Card.vue'
+import type { ScheduleView } from '@/api/types'
 import PageHeader from '@/components/PageHeader.vue'
-import { useDomainLabels } from '@/i18n/domain'
+import ScheduleFormSheet from '@/components/schedules/ScheduleFormSheet.vue'
+import ScheduleRunsSheet from '@/components/schedules/ScheduleRunsSheet.vue'
+import ConfirmDeleteDialog from '@/components/shared/ConfirmDeleteDialog.vue'
+import DataTableContainer from '@/components/shared/DataTableContainer.vue'
+import TableSkeleton from '@/components/shared/TableSkeleton.vue'
+import TimestampCell from '@/components/shared/TimestampCell.vue'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import {
+  Empty,
+  EmptyContent,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@/components/ui/empty'
+import { Switch } from '@/components/ui/switch'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
 import { useTidecheckI18n } from '@/i18n'
+import { useImagesStore } from '@/stores/images'
 import { useSchedulesStore } from '@/stores/schedules'
 
 const schedules = useSchedulesStore()
-const { t, d } = useTidecheckI18n()
-const { jobStatusLabels } = useDomainLabels()
-const name = shallowRef('')
-const imageId = shallowRef(0)
-const cron = shallowRef('0 3 * * *')
-const scannerList = shallowRef('trivy,grype')
-const enabled = shallowRef(true)
+const images = useImagesStore()
+const { t } = useTidecheckI18n()
 
-onMounted(() => void schedules.load())
+const formOpen = shallowRef(false)
+const editingSchedule = shallowRef<ScheduleView | null>(null)
+const runsOpen = shallowRef(false)
+const runsTarget = shallowRef<ScheduleView | null>(null)
+const deleteDialogOpen = shallowRef(false)
+const deleteTarget = shallowRef<ScheduleView | null>(null)
+const deleting = shallowRef(false)
 
-function parseScanners(value: string): string[] {
-  return value
-    .split(',')
-    .map((item) => item.trim())
-    .filter(Boolean)
+const imageReferences = computed(() => {
+  const map = new Map<number, string>()
+  for (const image of images.items) {
+    map.set(image.id, image.reference)
+  }
+  return map
+})
+
+onMounted(() => {
+  void Promise.all([schedules.load(), images.load()])
+})
+
+function openCreate(): void {
+  editingSchedule.value = null
+  formOpen.value = true
 }
 
-async function create(): Promise<void> {
-  if (!name.value.trim() || imageId.value <= 0) return
+function openEdit(schedule: ScheduleView): void {
+  editingSchedule.value = schedule
+  formOpen.value = true
+}
+
+async function openRuns(schedule: ScheduleView): Promise<void> {
+  runsTarget.value = schedule
+  runsOpen.value = true
+  await schedules.loadRuns(schedule.id)
+}
+
+async function toggleEnabled(schedule: ScheduleView, enabled: boolean): Promise<void> {
   try {
-    await schedules.create({
-      name: name.value.trim(),
-      imageId: imageId.value,
-      cron: cron.value.trim(),
-      scanners: parseScanners(scannerList.value),
-      enabled: enabled.value,
+    await schedules.update(schedule.id, {
+      name: schedule.name,
+      imageId: schedule.imageId,
+      cron: schedule.cron,
+      scanners: schedule.scanners,
+      enabled,
     })
-    name.value = ''
-    toast.success(t('schedules.created'))
+    toast.success(t('schedules.toggleSuccess'))
   } catch (cause) {
-    toast.error(cause instanceof Error ? cause.message : String(cause))
+    toast.error(cause instanceof Error ? cause.message : t('common.errorPrefix'))
   }
 }
 
-async function showRuns(id: number): Promise<void> {
+async function runNow(imageId: number, scanners: string[]): Promise<void> {
   try {
-    await schedules.loadRuns(id)
-  } catch (cause) {
-    toast.error(cause instanceof Error ? cause.message : String(cause))
-  }
-}
-
-async function runNow(imageIdValue: number, scanners: string[]): Promise<void> {
-  try {
-    await schedules.enqueueScan(imageIdValue, scanners)
+    await schedules.enqueueScan(imageId, scanners)
     toast.success(t('schedules.queued'))
   } catch (cause) {
-    toast.error(cause instanceof Error ? cause.message : String(cause))
+    toast.error(cause instanceof Error ? cause.message : t('schedules.runNow'))
   }
 }
 
-async function remove(id: number): Promise<void> {
+function askDelete(schedule: ScheduleView): void {
+  deleteTarget.value = schedule
+  deleteDialogOpen.value = true
+}
+
+async function confirmDelete(): Promise<void> {
+  if (!deleteTarget.value) return
+  deleting.value = true
   try {
-    await schedules.remove(id)
+    await schedules.remove(deleteTarget.value.id)
     toast.success(t('schedules.removed'))
+    deleteDialogOpen.value = false
+    deleteTarget.value = null
   } catch (cause) {
-    toast.error(cause instanceof Error ? cause.message : String(cause))
+    toast.error(cause instanceof Error ? cause.message : t('common.remove'))
+  } finally {
+    deleting.value = false
   }
 }
 </script>
 
 <template>
-  <div class="p-8">
-    <PageHeader
-      :title="t('schedules.title')"
-      :description="t('schedules.description')"
-    />
-    <p v-if="schedules.error" role="alert" class="mb-4 text-sm text-red-600">{{ schedules.error }}</p>
+  <div class="flex flex-col gap-6 p-6 lg:p-8">
+    <PageHeader :title="t('schedules.title')" :description="t('schedules.description')">
+      <template #actions>
+        <Button type="button" @click="openCreate">
+          <Plus data-icon="inline-start" aria-hidden="true" />
+          {{ t('schedules.newSchedule') }}
+        </Button>
+      </template>
+    </PageHeader>
 
-    <Card class="p-5">
-      <form class="grid gap-3 md:grid-cols-2" @submit.prevent="create">
-        <label class="flex flex-col gap-1 text-sm">
-          <span class="text-slate-600">{{ t('schedules.name') }}</span>
-          <input v-model="name" required class="rounded-md border border-slate-300 px-3 py-2 text-sm" />
-        </label>
-        <label class="flex flex-col gap-1 text-sm">
-          <span class="text-slate-600">{{ t('schedules.imageId') }}</span>
-          <input v-model.number="imageId" type="number" min="1" required class="rounded-md border border-slate-300 px-3 py-2 text-sm" />
-        </label>
-        <label class="flex flex-col gap-1 text-sm">
-          <span class="text-slate-600">{{ t('schedules.cron') }}</span>
-          <input v-model="cron" required class="rounded-md border border-slate-300 px-3 py-2 text-sm" />
-        </label>
-        <label class="flex flex-col gap-1 text-sm">
-          <span class="text-slate-600">{{ t('schedules.scanners') }}</span>
-          <input v-model="scannerList" required class="rounded-md border border-slate-300 px-3 py-2 text-sm" />
-        </label>
-        <label class="flex items-center gap-2 text-sm text-slate-600">
-          <input v-model="enabled" type="checkbox" class="rounded border-slate-300" />
-          {{ t('schedules.enabled') }}
-        </label>
-        <div><Button type="submit">{{ t('schedules.create') }}</Button></div>
-      </form>
+    <Alert v-if="schedules.error" variant="destructive">
+      <AlertCircle aria-hidden="true" />
+      <AlertTitle>{{ t('common.errorPrefix') }}</AlertTitle>
+      <AlertDescription>{{ schedules.error }}</AlertDescription>
+    </Alert>
+
+    <Card v-if="schedules.loading && !schedules.items.length">
+      <TableSkeleton :rows="4" :columns="7" />
     </Card>
 
-    <Card class="mt-6 p-5">
-      <p v-if="!schedules.items.length" class="text-sm text-slate-500">
-        {{ t('schedules.empty') }}
-      </p>
-      <table v-else class="w-full text-left text-sm">
-        <thead class="text-xs uppercase text-slate-400">
-          <tr>
-            <th class="pb-2">{{ t('schedules.name') }}</th>
-            <th class="pb-2">Cron</th>
-            <th class="pb-2">{{ t('schedules.nextRun') }}</th>
-            <th class="pb-2">{{ t('schedules.enabled') }}</th>
-            <th class="pb-2"></th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="schedule in schedules.items" :key="schedule.id" class="border-t border-slate-100">
-            <td class="py-2 text-slate-800">{{ schedule.name }}</td>
-            <td class="py-2 font-mono text-xs text-slate-600">{{ schedule.cron }}</td>
-            <td class="py-2 text-slate-500">
-              {{ schedule.nextRunAt ? d(schedule.nextRunAt, 'short') : t('common.noValue') }}
-            </td>
-            <td class="py-2 text-slate-600">
-              {{ schedule.enabled ? t('common.yes') : t('common.no') }}
-            </td>
-            <td class="py-2 text-right">
+    <DataTableContainer
+      v-else-if="schedules.items.length"
+      :aria-label="t('schedules.title')"
+    >
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{{ t('schedules.name') }}</TableHead>
+            <TableHead>{{ t('schedules.image') }}</TableHead>
+            <TableHead>{{ t('schedules.cron') }}</TableHead>
+            <TableHead>{{ t('schedules.scanners') }}</TableHead>
+            <TableHead>{{ t('schedules.enabled') }}</TableHead>
+            <TableHead>{{ t('schedules.nextRun') }}</TableHead>
+            <TableHead>{{ t('schedules.lastRun') }}</TableHead>
+            <TableHead class="text-right">{{ t('common.actions') }}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow v-for="schedule in schedules.items" :key="schedule.id">
+            <TableCell class="font-medium text-foreground">{{ schedule.name }}</TableCell>
+            <TableCell
+              class="max-w-44 truncate font-mono text-xs text-muted-foreground"
+              :title="imageReferences.get(schedule.imageId) ?? `#${schedule.imageId}`"
+            >
+              {{ imageReferences.get(schedule.imageId) ?? `#${schedule.imageId}` }}
+            </TableCell>
+            <TableCell class="font-mono text-xs text-foreground">{{ schedule.cron }}</TableCell>
+            <TableCell>
+              <div class="flex flex-wrap gap-1">
+                <Badge
+                  v-for="scanner in schedule.scanners"
+                  :key="scanner"
+                  variant="secondary"
+                  class="font-mono text-xs"
+                >
+                  {{ scanner }}
+                </Badge>
+              </div>
+            </TableCell>
+            <TableCell>
+              <Switch
+                :model-value="schedule.enabled"
+                :aria-label="`${schedule.name} ${t('schedules.enabled')}`"
+                @update:model-value="(checked) => toggleEnabled(schedule, checked)"
+              />
+            </TableCell>
+            <TableCell class="text-xs">
+              <TimestampCell :value="schedule.nextRunAt" mode="datetime" />
+            </TableCell>
+            <TableCell class="text-xs">
+              <TimestampCell :value="schedule.lastRunAt" mode="relative" />
+            </TableCell>
+            <TableCell class="text-right">
               <div class="flex justify-end gap-2">
-                <Button variant="outline" size="sm" @click="runNow(schedule.imageId, schedule.scanners)">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  @click="runNow(schedule.imageId, schedule.scanners)"
+                >
+                  <Play data-icon="inline-start" aria-hidden="true" />
                   {{ t('schedules.runNow') }}
                 </Button>
-                <Button variant="outline" size="sm" @click="showRuns(schedule.id)">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  @click="openRuns(schedule)"
+                >
+                  <History data-icon="inline-start" aria-hidden="true" />
                   {{ t('schedules.runs') }}
                 </Button>
-                <Button variant="outline" size="sm" @click="remove(schedule.id)">
-                  {{ t('common.remove') }}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  :aria-label="t('schedules.edit')"
+                  :title="t('schedules.edit')"
+                  @click="openEdit(schedule)"
+                >
+                  <Pencil aria-hidden="true" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  class="text-destructive hover:text-destructive"
+                  :aria-label="t('common.remove')"
+                  :title="t('common.remove')"
+                  @click="askDelete(schedule)"
+                >
+                  <Trash2 aria-hidden="true" />
                 </Button>
               </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+    </DataTableContainer>
 
-      <div v-if="schedules.runs.length" class="mt-6">
-        <h2 class="text-sm font-semibold text-slate-900">{{ t('schedules.selectedRuns') }}</h2>
-        <ul class="mt-3 flex flex-col gap-2">
-          <li v-for="run in schedules.runs" :key="run.id" class="flex justify-between text-sm text-slate-600">
-            <span>{{ t('schedules.runSummary', { id: run.id, imageId: run.imageId }) }}</span>
-            <span>{{ jobStatusLabels[run.status] }}</span>
-          </li>
-        </ul>
-      </div>
-    </Card>
+    <Empty v-else class="border border-dashed border-border bg-card py-12">
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <CalendarClock aria-hidden="true" />
+        </EmptyMedia>
+        <EmptyTitle>{{ t('schedules.empty') }}</EmptyTitle>
+      </EmptyHeader>
+      <EmptyContent>
+        <Button type="button" @click="openCreate">
+          <Plus data-icon="inline-start" aria-hidden="true" />
+          {{ t('schedules.newSchedule') }}
+        </Button>
+      </EmptyContent>
+    </Empty>
+
+    <ScheduleFormSheet v-model:open="formOpen" :schedule="editingSchedule" />
+    <ScheduleRunsSheet v-model:open="runsOpen" :schedule="runsTarget" />
+    <ConfirmDeleteDialog
+      v-model:open="deleteDialogOpen"
+      :title="t('schedules.deleteTitle')"
+      :description="t('schedules.deleteDescription', { name: deleteTarget?.name ?? '' })"
+      :pending="deleting"
+      @confirm="confirmDelete"
+    />
   </div>
 </template>

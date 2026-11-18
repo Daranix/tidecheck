@@ -1,9 +1,15 @@
 <script setup lang="ts">
-import { Toaster } from 'vue-sonner'
 import { RouterView } from 'vue-router'
+import { Toaster } from '@/components/ui/sonner'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { useTheme } from '@/composables/useTheme'
+
+const { resolvedTheme } = useTheme()
 </script>
 
 <template>
-  <RouterView />
-  <Toaster rich-colors position="bottom-right" />
+  <TooltipProvider>
+    <RouterView />
+    <Toaster :theme="resolvedTheme" rich-colors position="bottom-right" />
+  </TooltipProvider>
 </template>

@@ -4,6 +4,7 @@ import io.tidecheck.image.ImageService;
 import io.tidecheck.image.ImageService.ImageView;
 import io.tidecheck.image.ImageService.RegisterImage;
 import jakarta.inject.Inject;
+import jakarta.validation.Valid;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
@@ -16,21 +17,21 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.Map;
+import lombok.RequiredArgsConstructor;
 
 @Path("/api/images")
 @Produces(MediaType.APPLICATION_JSON)
+@RequiredArgsConstructor(onConstructor_ = @Inject)
 public class ImageResource {
 
-    private final ImageService imageService;
+    private static final long MAX_ARCHIVE_BYTES = 2L * 1024 * 1024 * 1024;
+    private static final int COPY_BUFFER_SIZE = 8192;
 
-    @Inject
-    public ImageResource(ImageService imageService) {
-        this.imageService = imageService;
-    }
+    private final ImageService imageService;
 
     @GET
     public List<ImageView> list() {
@@ -38,7 +39,8 @@ public class ImageResource {
     }
 
     @POST
-    public Response register(RegisterImage request) {
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response register(@Valid RegisterImage request) {
         return Response.status(Response.Status.CREATED)
                 .entity(imageService.register(request))
                 .build();
@@ -46,7 +48,8 @@ public class ImageResource {
 
     @POST
     @Path("/pull")
-    public Response pull(RegisterImage request) {
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response pull(@Valid RegisterImage request) {
         return register(request);
     }
 
@@ -57,9 +60,12 @@ public class ImageResource {
             InputStream payload,
             @QueryParam("reference") String reference,
             @QueryParam("architecture") String architecture) throws IOException {
+        if (payload == null) {
+            throw new IllegalArgumentException("Archive payload is required");
+        }
         java.nio.file.Path archive = Files.createTempFile("tidecheck-import-", ".tar");
         try {
-            Files.copy(payload, archive, StandardCopyOption.REPLACE_EXISTING);
+            copyBounded(payload, archive, MAX_ARCHIVE_BYTES);
             return Response.status(Response.Status.CREATED)
                     .entity(imageService.importArchive(archive, reference, architecture))
                     .build();
@@ -82,6 +88,25 @@ public class ImageResource {
         return imageService.delete(id)
                 ? Response.noContent().build()
                 : notFound("image").build();
+    }
+
+    private static void copyBounded(InputStream source, java.nio.file.Path target, long maxBytes)
+            throws IOException {
+        byte[] buffer = new byte[COPY_BUFFER_SIZE];
+        long total = 0L;
+        try (OutputStream out = Files.newOutputStream(target)) {
+            int read;
+            while ((read = source.read(buffer)) != -1) {
+                total += read;
+                if (total > maxBytes) {
+                    throw new IllegalArgumentException("Archive exceeds maximum supported size");
+                }
+                out.write(buffer, 0, read);
+            }
+        }
+        if (total == 0L) {
+            throw new IllegalArgumentException("Archive payload must not be empty");
+        }
     }
 
     private static Response.ResponseBuilder notFound(String entity) {

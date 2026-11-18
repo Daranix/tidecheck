@@ -83,9 +83,13 @@ class EntityMapperTest {
 
         assertEquals(9L, view.id());
         assertEquals(4L, view.imageId());
+        assertNull(view.imageReference());
         assertEquals(ScanJob.Status.RUNNING, view.status());
         assertEquals(List.of("trivy", "grype"), view.scanners());
         assertEquals("user", view.triggeredBy());
+
+        var enriched = mapper.toJobView(job, "alpine:3.20");
+        assertEquals("alpine:3.20", enriched.imageReference());
     }
 
     @Test

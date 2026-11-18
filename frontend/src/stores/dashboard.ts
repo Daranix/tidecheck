@@ -1,24 +1,25 @@
 import { defineStore } from 'pinia'
-import { ref, shallowRef } from 'vue'
 import { apiFetch } from '@/api/client'
 import type { DashboardView } from '@/api/types'
+import { useAsyncData } from '@/composables/useAsyncData'
 
 export const useDashboardStore = defineStore('dashboard', () => {
-  const summary = ref<DashboardView | null>(null)
-  const loading = shallowRef(false)
-  const error = shallowRef<string | null>(null)
+  const resource = useAsyncData(
+    ({ signal }) => apiFetch<DashboardView>('/dashboard', { signal }),
+    {
+      default: () => null as DashboardView | null,
+      immediate: false,
+    },
+  )
 
-  async function load(): Promise<void> {
-    loading.value = true
-    error.value = null
-    try {
-      summary.value = await apiFetch<DashboardView>('/dashboard')
-    } catch (cause) {
-      error.value = cause instanceof Error ? cause.message : String(cause)
-    } finally {
-      loading.value = false
-    }
+  return {
+    summary: resource.data,
+    loading: resource.pending,
+    ready: resource.ready,
+    status: resource.status,
+    error: resource.error,
+    load: resource.refresh,
+    refresh: resource.refresh,
+    clear: resource.clear,
   }
-
-  return { summary, loading, error, load }
 })

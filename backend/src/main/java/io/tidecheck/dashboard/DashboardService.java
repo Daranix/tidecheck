@@ -12,7 +12,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 
 @ApplicationScoped
@@ -32,11 +31,20 @@ public class DashboardService {
     }
 
     public DashboardView summary() {
-        Map<Finding.Severity, Long> bySeverity = Finding.<Finding>findAll().list().stream()
-                .collect(Collectors.groupingBy(
-                        finding -> finding.severity,
-                        () -> new EnumMap<>(Finding.Severity.class),
-                        Collectors.counting()));
+        List<Object[]> rows = Finding.getEntityManager()
+                .createQuery(
+                        "select f.severity, count(f) from Finding f where f.status = :status group by f.severity",
+                        Object[].class)
+                .setParameter("status", Finding.Status.OPEN)
+                .getResultList();
+        Map<Finding.Severity, Long> bySeverity = aggregateSeverityCounts(rows);
+
+        List<ScanJob> recentJobs = jobService.recent(5);
+        Map<Long, String> imageReferences = jobService.imageReferencesFor(recentJobs);
+        List<ScanJobService.JobView> recentViews = recentJobs.stream()
+                .map(job -> mapper.toJobView(job, imageReferences.get(job.imageId)))
+                .toList();
+
         return new DashboardView(
                 Image.count("status", Image.Status.ACTIVE),
                 Finding.count("status", Finding.Status.OPEN),
@@ -44,6 +52,17 @@ public class DashboardService {
                         Finding.Severity.CRITICAL, Finding.Status.OPEN),
                 ScanJob.count("createdAt > ?1", Instant.now().minus(24, ChronoUnit.HOURS)),
                 bySeverity,
-                jobService.recent(5).stream().map(mapper::toJobView).toList());
+                recentViews);
+    }
+
+    static Map<Finding.Severity, Long> aggregateSeverityCounts(List<Object[]> rows) {
+        Map<Finding.Severity, Long> bySeverity = new EnumMap<>(Finding.Severity.class);
+        for (Object[] row : rows) {
+            if (row != null && row.length >= 2 && row[0] instanceof Finding.Severity severity
+                    && row[1] instanceof Number count) {
+                bySeverity.put(severity, count.longValue());
+            }
+        }
+        return bySeverity;
     }
 }

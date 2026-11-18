@@ -1,5 +1,6 @@
 package io.tidecheck.api;
 
+import io.tidecheck.domain.ScanJob;
 import io.tidecheck.mapper.EntityMapper;
 import io.tidecheck.scan.ScanJobService;
 import io.tidecheck.scan.ScanJobService.JobView;
@@ -7,6 +8,11 @@ import io.tidecheck.scan.ScheduleService;
 import io.tidecheck.scan.ScheduleService.CreateSchedule;
 import io.tidecheck.scan.ScheduleService.ScheduleView;
 import jakarta.inject.Inject;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
@@ -32,7 +38,9 @@ public class ScheduleResource {
     private final ScanJobService jobService;
     private final EntityMapper mapper;
 
-    public record ScanRequest(Long imageId, List<String> scanners) {
+    public record ScanRequest(
+            @NotNull(message = "Image ID is required") @Positive Long imageId,
+            @NotEmpty(message = "At least one scanner is required") List<@NotBlank String> scanners) {
     }
 
     @GET
@@ -43,7 +51,8 @@ public class ScheduleResource {
 
     @POST
     @Path("/schedules")
-    public Response create(CreateSchedule request) {
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response create(@Valid CreateSchedule request) {
         return Response.status(Response.Status.CREATED)
                 .entity(scheduleService.create(request))
                 .build();
@@ -51,7 +60,8 @@ public class ScheduleResource {
 
     @PUT
     @Path("/schedules/{id}")
-    public Response update(@PathParam("id") Long id, CreateSchedule request) {
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response update(@PathParam("id") Long id, @Valid CreateSchedule request) {
         return scheduleService.update(id, request)
                 .map(view -> Response.ok(view).build())
                 .orElseGet(() -> notFound("schedule").build());
@@ -68,20 +78,26 @@ public class ScheduleResource {
     @GET
     @Path("/schedules/{id}/runs")
     public List<JobView> runs(@PathParam("id") Long id) {
-        return jobService.historyBySchedule(id).stream()
-                .map(mapper::toJobView)
+        List<ScanJob> jobs = jobService.historyBySchedule(id);
+        Map<Long, String> imageReferences = jobService.imageReferencesFor(jobs);
+        return jobs.stream()
+                .map(job -> mapper.toJobView(job, imageReferences.get(job.imageId)))
                 .toList();
     }
 
     @POST
     @Path("/scans")
     @Consumes(MediaType.APPLICATION_JSON)
-    public Response enqueue(ScanRequest request, @Context SecurityContext securityContext) {
+    public Response enqueue(@Valid ScanRequest request, @Context SecurityContext securityContext) {
+        if (request == null) {
+            throw new IllegalArgumentException("Scan payload is required");
+        }
         String username = securityContext.getUserPrincipal() == null
                 ? "user"
                 : securityContext.getUserPrincipal().getName();
-        JobView job = mapper.toJobView(jobService.enqueue(
-                request.imageId(), request.scanners(), username, null));
+        ScanJob enqueued = jobService.enqueue(request.imageId(), request.scanners(), username, null);
+        Map<Long, String> imageReferences = jobService.imageReferencesFor(List.of(enqueued));
+        JobView job = mapper.toJobView(enqueued, imageReferences.get(enqueued.imageId));
         return Response.status(Response.Status.ACCEPTED).entity(job).build();
     }
 

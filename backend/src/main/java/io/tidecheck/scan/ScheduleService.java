@@ -5,11 +5,18 @@ import com.cronutils.model.CronType;
 import com.cronutils.model.definition.CronDefinitionBuilder;
 import com.cronutils.model.time.ExecutionTime;
 import com.cronutils.parser.CronParser;
+import io.quarkus.panache.common.Sort;
+import io.tidecheck.domain.Image;
 import io.tidecheck.domain.Schedule;
 import io.tidecheck.mapper.EntityMapper;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -26,7 +33,11 @@ public class ScheduleService {
             new CronParser(CronDefinitionBuilder.instanceDefinitionFor(CronType.UNIX));
 
     public record CreateSchedule(
-            String name, Long imageId, String cron, List<String> scanners, Boolean enabled) {
+            @NotBlank(message = "Schedule name is required") @Size(max = 120) String name,
+            @NotNull(message = "Image ID is required") @Positive Long imageId,
+            @NotBlank(message = "Cron expression is required") @Size(max = 100) String cron,
+            @NotEmpty(message = "At least one scanner is required") List<@NotBlank String> scanners,
+            Boolean enabled) {
     }
 
     public record ScheduleView(
@@ -41,21 +52,27 @@ public class ScheduleService {
     }
 
     public List<ScheduleView> list() {
-        List<Schedule> schedules = Schedule.listAll();
+        List<Schedule> schedules = Schedule.findAll(Sort.by("id").descending()).list();
         return schedules.stream().map(mapper::toScheduleView).toList();
     }
 
     @Transactional
     public ScheduleView create(CreateSchedule request) {
-        Cron cron = validate(request.cron());
-        if (request.scanners() == null || request.scanners().isEmpty()) {
-            throw new IllegalArgumentException("At least one scanner is required");
+        if (request == null || request.name() == null || request.name().isBlank()) {
+            throw new IllegalArgumentException("Schedule name is required");
         }
+        String name = request.name().trim();
+        if (Schedule.count("name", name) > 0) {
+            throw new IllegalArgumentException("Schedule name already exists: " + name);
+        }
+        validateImageExists(request.imageId());
+        Cron cron = validate(request.cron());
+        List<String> scanners = ScanJobService.normalizeScanners(request.scanners());
         Schedule schedule = new Schedule();
-        schedule.name = request.name();
+        schedule.name = name;
         schedule.imageId = request.imageId();
-        schedule.cron = request.cron();
-        schedule.scanners = request.scanners().toArray(String[]::new);
+        schedule.cron = request.cron().trim();
+        schedule.scanners = scanners.toArray(String[]::new);
         schedule.enabled = !Boolean.FALSE.equals(request.enabled());
         schedule.nextRunAt = nextRun(cron);
         schedule.persist();
@@ -69,21 +86,29 @@ public class ScheduleService {
 
     @Transactional
     public Optional<ScheduleView> update(Long id, CreateSchedule request) {
+        if (request == null) {
+            throw new IllegalArgumentException("Schedule payload is required");
+        }
         Schedule schedule = Schedule.findById(id);
         if (schedule == null) {
             return Optional.empty();
         }
+        validateImageExists(request.imageId());
         Cron cron = validate(request.cron());
-        if (request.scanners() == null || request.scanners().isEmpty()) {
-            throw new IllegalArgumentException("At least one scanner is required");
-        }
+        List<String> scanners = ScanJobService.normalizeScanners(request.scanners());
         schedule.imageId = request.imageId();
-        schedule.cron = request.cron();
-        schedule.scanners = request.scanners().toArray(String[]::new);
+        schedule.cron = request.cron().trim();
+        schedule.scanners = scanners.toArray(String[]::new);
         schedule.enabled = !Boolean.FALSE.equals(request.enabled());
         schedule.nextRunAt = nextRun(cron);
         schedule.updatedAt = Instant.now();
         return Optional.of(mapper.toScheduleView(schedule));
+    }
+
+    private static void validateImageExists(Long imageId) {
+        if (imageId == null || imageId <= 0 || Image.findById(imageId) == null) {
+            throw new IllegalArgumentException("Image not found: " + imageId);
+        }
     }
 
     public static Cron validate(String expression) {

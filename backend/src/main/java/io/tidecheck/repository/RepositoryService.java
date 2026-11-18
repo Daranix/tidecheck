@@ -1,5 +1,6 @@
 package io.tidecheck.repository;
 
+import io.quarkus.panache.common.Sort;
 import io.tidecheck.crypto.CredentialCipher;
 import io.tidecheck.domain.Repository;
 import io.tidecheck.mapper.EntityMapper;
@@ -8,6 +9,9 @@ import io.tidecheck.registry.RegistryAdapters;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
@@ -31,14 +35,18 @@ public class RepositoryService {
     }
 
     public record CreateRepository(
-            String name, String url, Repository.RepositoryType repositoryType, String credential) {
+            @NotBlank(message = "Repository name is required") @Size(max = 120) String name,
+            @NotBlank(message = "Repository URL is required") @Size(max = 512) String url,
+            Repository.RepositoryType repositoryType,
+            @Size(max = 2048) String credential,
+            Boolean clearCredential) {
     }
 
     public record ValidationView(boolean valid, String message, String credentialFingerprint) {
     }
 
     public List<RepositoryView> list() {
-        List<Repository> repositories = Repository.listAll();
+        List<Repository> repositories = Repository.findAll(Sort.by("createdAt").descending()).list();
         return repositories.stream()
                 .map(repository -> mapper.toRepositoryView(repository, cipher))
                 .toList();
@@ -52,12 +60,17 @@ public class RepositoryService {
 
     @Transactional
     public RepositoryView create(CreateRepository request) {
-        if (Repository.find("name", request.name()).count() > 0) {
-            throw new IllegalArgumentException("Repository name already exists: " + request.name());
+        if (request == null || request.name() == null || request.name().isBlank()) {
+            throw new IllegalArgumentException("Repository name is required");
+        }
+        String name = request.name().trim();
+        String url = validateUrl(request.url());
+        if (Repository.find("name", name).count() > 0) {
+            throw new IllegalArgumentException("Repository name already exists: " + name);
         }
         Repository repository = new Repository();
-        repository.name = request.name();
-        repository.url = request.url();
+        repository.name = name;
+        repository.url = url;
         repository.repositoryType = Optional.ofNullable(request.repositoryType())
                 .orElse(Repository.RepositoryType.GENERIC);
         if (request.credential() != null && !request.credential().isBlank()) {
@@ -75,14 +88,19 @@ public class RepositoryService {
 
     @Transactional
     public Optional<RepositoryView> update(Long id, CreateRepository request) {
+        if (request == null) {
+            throw new IllegalArgumentException("Repository payload is required");
+        }
         Repository repository = Repository.findById(id);
         if (repository == null) {
             return Optional.empty();
         }
-        repository.url = request.url();
+        repository.url = validateUrl(request.url());
         repository.repositoryType = Optional.ofNullable(request.repositoryType())
                 .orElse(Repository.RepositoryType.GENERIC);
-        if (request.credential() != null && !request.credential().isBlank()) {
+        if (Boolean.TRUE.equals(request.clearCredential())) {
+            repository.credentialsEncrypted = null;
+        } else if (request.credential() != null && !request.credential().isBlank()) {
             repository.credentialsEncrypted = cipher.encrypt(
                     request.credential().getBytes(StandardCharsets.UTF_8));
         }
@@ -122,5 +140,24 @@ public class RepositoryService {
             return new byte[0];
         }
         return cipher.decrypt(repository.credentialsEncrypted);
+    }
+
+    private static String validateUrl(String rawUrl) {
+        if (rawUrl == null || rawUrl.isBlank()) {
+            throw new IllegalArgumentException("Repository URL is required");
+        }
+        String trimmed = rawUrl.trim();
+        try {
+            URI parsed = URI.create(trimmed);
+            String scheme = parsed.getScheme();
+            if (scheme == null
+                    || (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme))
+                    || parsed.getHost() == null || parsed.getHost().isBlank()) {
+                throw new IllegalArgumentException("Repository URL must be a valid http(s) URL");
+            }
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalArgumentException("Repository URL must be a valid http(s) URL", exception);
+        }
+        return trimmed;
     }
 }

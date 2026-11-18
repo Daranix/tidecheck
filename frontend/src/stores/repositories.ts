@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia'
-import { ref, shallowRef } from 'vue'
+import { ref } from 'vue'
 import { apiFetch } from '@/api/client'
 import type { RepositoryInput, RepositoryType, RepositoryView } from '@/api/types'
+import { useAsyncData } from '@/composables/useAsyncData'
 
 export interface ValidationResult {
   valid: boolean
@@ -10,33 +11,30 @@ export interface ValidationResult {
 }
 
 export const useRepositoriesStore = defineStore('repositories', () => {
-  const items = ref<RepositoryView[]>([])
-  const types = shallowRef<RepositoryType[]>([])
-  const loading = shallowRef(false)
-  const error = shallowRef<string | null>(null)
+  const validationResults = ref<Record<number, ValidationResult>>({})
 
-  async function load(): Promise<void> {
-    loading.value = true
-    error.value = null
-    try {
-      items.value = await apiFetch<RepositoryView[]>('/repositories')
-    } catch (cause) {
-      error.value = cause instanceof Error ? cause.message : String(cause)
-    } finally {
-      loading.value = false
-    }
-  }
+  const list = useAsyncData(
+    ({ signal }) => apiFetch<RepositoryView[]>('/repositories', { signal }),
+    {
+      default: () => [] as RepositoryView[],
+      immediate: false,
+    },
+  )
 
-  async function loadTypes(): Promise<void> {
-    types.value = await apiFetch<RepositoryType[]>('/repositories/types')
-  }
+  const typesResource = useAsyncData(
+    ({ signal }) => apiFetch<RepositoryType[]>('/repositories/types', { signal }),
+    {
+      default: () => [] as RepositoryType[],
+      immediate: false,
+    },
+  )
 
   async function create(input: RepositoryInput): Promise<void> {
     await apiFetch<RepositoryView>('/repositories', {
       method: 'POST',
       body: JSON.stringify(input),
     })
-    await load()
+    await list.refresh()
   }
 
   async function update(id: number, input: RepositoryInput): Promise<void> {
@@ -44,20 +42,48 @@ export const useRepositoriesStore = defineStore('repositories', () => {
       method: 'PUT',
       body: JSON.stringify(input),
     })
-    await load()
+    delete validationResults.value[id]
+    await list.refresh()
   }
 
   async function remove(id: number): Promise<void> {
     await apiFetch<void>(`/repositories/${id}`, { method: 'DELETE' })
-    await load()
+    delete validationResults.value[id]
+    await list.refresh()
   }
 
   async function validate(id: number): Promise<ValidationResult> {
     const result = await apiFetch<ValidationResult>(`/repositories/${id}/validate`, {
       method: 'POST',
     })
+    validationResults.value = {
+      ...validationResults.value,
+      [id]: result,
+    }
     return result
   }
 
-  return { items, types, loading, error, load, loadTypes, create, update, remove, validate }
+  function clear(): void {
+    list.clear()
+    typesResource.clear()
+    validationResults.value = {}
+  }
+
+  return {
+    items: list.data,
+    types: typesResource.data,
+    validationResults,
+    loading: list.pending,
+    ready: list.ready,
+    status: list.status,
+    error: list.error,
+    load: list.refresh,
+    refresh: list.refresh,
+    loadTypes: typesResource.refresh,
+    clear,
+    create,
+    update,
+    remove,
+    validate,
+  }
 })

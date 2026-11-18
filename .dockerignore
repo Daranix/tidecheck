@@ -6,3 +6,14 @@
 **/.idea
 **/.vscode
 **/*.log
+.env
+backend/.env
+**/.env.*
+.agents
+.atl
+.impeccable
+openspec
+docs
+frontend/playwright-report
+frontend/test-results
+RFP.txt

@@ -1,6 +1,6 @@
 {
   "$schema": "https://shadcn-vue.com/schema.json",
-  "style": "new-york",
+  "style": "new-york-v4",
   "typescript": true,
   "tailwind": {
     "config": "",
@@ -8,12 +8,12 @@
     "baseColor": "slate",
     "cssVariables": true
   },
+  "iconLibrary": "lucide",
   "aliases": {
     "components": "@/components",
     "utils": "@/lib/utils",
     "ui": "@/components/ui",
     "lib": "@/lib",
     "composables": "@/composables"
-  },
-  "iconLib": "@lucide/vue"
+  }
 }

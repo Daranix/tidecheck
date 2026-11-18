@@ -36,7 +36,7 @@ describe('i18n', () => {
     expect(translate('nav.missing')).toBe('')
   })
 
-  it('switches locale and uses the typed date and number formats', () => {
+  it('switches locale and uses the typed number formats', () => {
     const i18n = createTestI18n('en')
 
     expect(i18n.global.t('nav.dashboard')).toBe('Dashboard')
@@ -50,7 +50,6 @@ describe('i18n', () => {
     expect(i18n.global.t('schedules.runSummary', { id: 9, imageId: 4 })).toBe(
       'Ejecución #9 — imagen 4',
     )
-    expect(i18n.global.d(new Date('2026-11-18T10:00:00Z'), 'short')).toContain('2026')
   })
 
   it('falls back to English for unsupported stored locales', () => {

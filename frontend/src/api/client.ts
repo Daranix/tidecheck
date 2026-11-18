@@ -8,18 +8,44 @@ export class ApiError extends Error {
   }
 }
 
+type UnauthorizedHandler = () => void
+let onUnauthorized: UnauthorizedHandler | null = null
+
+export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
+  onUnauthorized = handler
+}
+
+function isBinaryOrFormBody(body: BodyInit | null | undefined): boolean {
+  if (!body) return false
+  return (
+    typeof body !== 'string'
+    && (body instanceof FormData
+      || body instanceof Blob
+      || body instanceof ArrayBuffer
+      || ArrayBuffer.isView(body))
+  )
+}
+
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const hasBody = init.body !== undefined && init.body !== null
+  const hasJsonStringBody = typeof init.body === 'string' && !isBinaryOrFormBody(init.body)
   const response = await fetch(`/api${path}`, {
     ...init,
     credentials: 'include',
     headers: {
-      ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
+      ...(hasJsonStringBody ? { 'Content-Type': 'application/json' } : {}),
       ...init.headers,
     },
   })
 
   if (!response.ok) {
+    if (
+      response.status === 401
+      && onUnauthorized
+      && !path.startsWith('/auth/login')
+      && !path.startsWith('/auth/me')
+    ) {
+      onUnauthorized()
+    }
     let message = `Request failed: ${response.status}`
     try {
       const payload = (await response.json()) as { error?: string }

@@ -12,3 +12,5 @@
 .DS_Store
 .idea/
 .vscode/
+backend/src/main/resources/META-INF/resources/
+.impeccable/review/

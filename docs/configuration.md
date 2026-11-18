@@ -25,8 +25,7 @@ There is no default admin password. The application fails to start when these va
 | `TIDECHECK_SCANNERS_ROOT` | `/opt/tidecheck/scanners` | Root of the pinned per-architecture scanner binaries. |
 | `TIDECHECK_SCANNER_ARCH` | `amd64` | Scanner architecture subdirectory; the images set this from `TARGETARCH`. |
 | `TIDECHECK_IMAGE_FETCHER` | `skopeo` | Executable used to inspect registry references and archives. |
-| `TIDECHECK_BACKEND_IMAGE` | `tidecheck-backend:local` | Built backend image name in Compose. |
-| `TIDECHECK_FRONTEND_IMAGE` | `tidecheck-frontend:local` | Built frontend image name in Compose. |
+| `TIDECHECK_IMAGE` | `tidecheck:local` | Unified Tidecheck container image (UI + API + scanners) in Compose. |
 
 ## Registry providers
 
@@ -55,13 +54,11 @@ The Go scanner binaries are static ELF executables, so the same pinned set serve
 
 ## TLS
 
-Compose binds only to `127.0.0.1:8080` (backend) and `127.0.0.1:3000:8080` (frontend). Put a TLS-terminating reverse proxy in front and set:
+Compose binds the unified Tidecheck service (serving both `/api/*` and the Vue SPA) only to `127.0.0.1:8080`. Put a TLS-terminating reverse proxy in front, forward the original scheme (`X-Forwarded-Proto: https`) so Quarkus sees HTTPS requests, and set:
 
 ```env
 TIDECHECK_SECURE_COOKIE=true
 ```
-
-The frontend proxies `/api/` to `http://backend:8080` inside the Compose network. With an external proxy in front of the frontend, forward the original scheme so the backend sees `X-Forwarded-Proto: https`.
 
 ## Database and backups
 
@@ -77,9 +74,9 @@ Flyway migrations are forward-only; there are no down migrations. To roll back a
 
 1. Stop the stack: `docker compose down`.
 2. Restore the database from the backup taken before the failed upgrade.
-3. Pin the previous image tags (or digests) via `TIDECHECK_BACKEND_IMAGE` and `TIDECHECK_FRONTEND_IMAGE`, or check out the previous release tag and rebuild.
+3. Pin the previous image tag (or digest) via `TIDECHECK_IMAGE`, or check out the previous release tag and rebuild.
 4. Start the stack: `docker compose up -d`.
-5. Verify `curl -fsS http://localhost:8080/q/health/ready` and sign in through the frontend.
+5. Verify `curl -fsS http://127.0.0.1:8080/q/health/ready` and sign in through `http://127.0.0.1:8080`.
 
 Never remove a migration file from a released schema history; add a new corrective migration instead.
 

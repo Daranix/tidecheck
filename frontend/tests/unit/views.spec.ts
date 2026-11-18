@@ -1,0 +1,232 @@
+// @vitest-environment jsdom
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { apiFetch, ApiError } from '@/api/client'
+import AppShell from '@/layouts/AppShell.vue'
+import ImagesView from '@/views/ImagesView.vue'
+import LoginView from '@/views/LoginView.vue'
+import RepositoriesView from '@/views/RepositoriesView.vue'
+import ScheduledScansView from '@/views/ScheduledScansView.vue'
+import VulnerabilitiesView from '@/views/VulnerabilitiesView.vue'
+import { createTestI18n } from '../support/i18n'
+
+vi.mock('@/api/client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/api/client')>()
+  return {
+    ...actual,
+    apiFetch: vi.fn(),
+  }
+})
+
+const mockedApiFetch = vi.mocked(apiFetch)
+
+function makeRouter() {
+  return createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', name: 'dashboard', component: { template: '<div />' } },
+      { path: '/login', name: 'login', component: { template: '<div />' } },
+      { path: '/images', name: 'images', component: { template: '<div />' } },
+      { path: '/vulnerabilities', name: 'vulnerabilities', component: { template: '<div />' } },
+      { path: '/repositories', name: 'repositories', component: { template: '<div />' } },
+      { path: '/scheduled-scans', name: 'scheduled-scans', component: { template: '<div />' } },
+    ],
+  })
+}
+
+describe('Views and AppShell', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn().mockImplementation(() => ({
+        matches: false,
+        media: '(prefers-color-scheme: dark)',
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    )
+  })
+
+  it('mounts LoginView and displays invalid credential alert after failed login', async () => {
+    const i18n = createTestI18n('en')
+    const router = makeRouter()
+    await router.push('/login?expired=1')
+    await router.isReady()
+
+    mockedApiFetch.mockRejectedValue(new ApiError(401, 'unauthorized'))
+
+    const wrapper = mount(LoginView, {
+      global: { plugins: [i18n, router] },
+    })
+
+    expect(wrapper.text()).toContain('Your session expired. Sign in again to continue.')
+    const userInput = wrapper.get('#username')
+    const passInput = wrapper.get('#password')
+    await userInput.setValue('admin')
+    await userInput.trigger('input')
+    await passInput.setValue('wrong-pass')
+    await passInput.trigger('input')
+    await wrapper.get('form').trigger('submit')
+
+    await vi.waitFor(() => {
+      expect(wrapper.find('[role="alert"]').text()).toContain('Invalid username or password')
+    })
+  })
+
+  it('renders AppShell with five navigation areas', async () => {
+    const i18n = createTestI18n('en')
+    const router = makeRouter()
+    await router.push('/')
+    await router.isReady()
+
+    const wrapper = mount(AppShell, {
+      global: { plugins: [i18n, router] },
+    })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Dashboard')
+    expect(wrapper.text()).toContain('Images')
+    expect(wrapper.text()).toContain('Vulnerabilities')
+    expect(wrapper.text()).toContain('Repositories')
+    expect(wrapper.text()).toContain('Scheduled Scans')
+  })
+
+  it('mounts ImagesView with populated rows', async () => {
+    const i18n = createTestI18n('en')
+    mockedApiFetch.mockResolvedValue([
+      {
+        id: 1,
+        reference: 'ghcr.io/tidecheck/sample:1.0',
+        digest: 'sha256:1234567890abcdef',
+        sourceType: 'REGISTRY',
+        architecture: 'amd64',
+        sizeBytes: 5_242_880,
+        status: 'ACTIVE',
+        createdAt: '2026-11-18T10:00:00Z',
+      },
+    ])
+
+    const wrapper = mount(ImagesView, { global: { plugins: [i18n] } })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('ghcr.io/tidecheck/sample:1.0')
+    expect(wrapper.text()).toContain('5.0 MB')
+  })
+
+  it('mounts VulnerabilitiesView with search input and findings', async () => {
+    const i18n = createTestI18n('en')
+    const router = makeRouter()
+    await router.push('/vulnerabilities')
+    await router.isReady()
+
+    mockedApiFetch.mockImplementation(async (path: string) => {
+      if (path.startsWith('/findings')) {
+        return [
+          {
+            id: 5,
+            scanJobId: 1,
+            scanner: 'trivy',
+            vulnId: 'CVE-2026-1000',
+            severity: 'CRITICAL',
+            component: 'openssl',
+            version: '3.0.1',
+            detail: 'Details',
+            status: 'OPEN',
+            createdAt: '2026-11-18T10:00:00Z',
+          },
+        ]
+      }
+      return []
+    })
+
+    const wrapper = mount(VulnerabilitiesView, {
+      global: { plugins: [i18n, router] },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('search').exists()).toBe(true)
+    expect(wrapper.text()).toContain('CVE-2026-1000')
+    expect(wrapper.text()).toContain('openssl@3.0.1')
+  })
+
+  it('applies route query filters on initial VulnerabilitiesView mount', async () => {
+    const i18n = createTestI18n('en')
+    const router = makeRouter()
+    await router.push('/vulnerabilities?severity=CRITICAL&status=OPEN')
+    await router.isReady()
+
+    mockedApiFetch.mockResolvedValue([])
+
+    mount(VulnerabilitiesView, {
+      global: { plugins: [i18n, router] },
+    })
+    await flushPromises()
+
+    expect(mockedApiFetch).toHaveBeenCalledWith('/findings?severity=CRITICAL&status=OPEN', {
+      signal: expect.any(AbortSignal),
+    })
+  })
+
+  it('mounts RepositoriesView and ScheduledScansView with API data', async () => {
+    const i18n = createTestI18n('en')
+    mockedApiFetch.mockImplementation(async (path: string) => {
+      if (path === '/repositories') {
+        return [
+          {
+            id: 1,
+            name: 'prod-ghcr',
+            url: 'https://ghcr.io',
+            repositoryType: 'GHCR',
+            credentialFingerprint: 'abc123456789xyz',
+            createdAt: '2026-11-18T10:00:00Z',
+          },
+        ]
+      }
+      if (path === '/repositories/types') {
+        return ['GHCR', 'GENERIC']
+      }
+      if (path === '/schedules') {
+        return [
+          {
+            id: 2,
+            name: 'nightly',
+            imageId: 1,
+            cron: '0 3 * * *',
+            scanners: ['trivy'],
+            enabled: true,
+            nextRunAt: '2026-11-19T03:00:00Z',
+            lastRunAt: null,
+          },
+        ]
+      }
+      if (path === '/images') {
+        return [
+          {
+            id: 1,
+            reference: 'alpine:3.20',
+            digest: null,
+            sourceType: 'REGISTRY',
+            architecture: 'amd64',
+            sizeBytes: null,
+            status: 'ACTIVE',
+            createdAt: '2026-11-18T10:00:00Z',
+          },
+        ]
+      }
+      return []
+    })
+
+    const reposWrapper = mount(RepositoriesView, { global: { plugins: [i18n] } })
+    const schedWrapper = mount(ScheduledScansView, { global: { plugins: [i18n] } })
+    await flushPromises()
+
+    expect(reposWrapper.text()).toContain('prod-ghcr')
+    expect(reposWrapper.text()).toContain('GitHub Container Registry')
+    expect(schedWrapper.text()).toContain('nightly')
+    expect(schedWrapper.text()).toContain('alpine:3.20')
+  })
+})

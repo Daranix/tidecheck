@@ -1,5 +1,13 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { i18n, type MessageKey } from '@/i18n'
 import { authGuard } from './guard'
+
+declare module 'vue-router' {
+  interface RouteMeta {
+    public?: boolean
+    titleKey?: MessageKey
+  }
+}
 
 const router = createRouter({
   history: createWebHistory(),
@@ -8,28 +16,47 @@ const router = createRouter({
       path: '/login',
       name: 'login',
       component: () => import('@/views/LoginView.vue'),
-      meta: { public: true },
+      meta: { public: true, titleKey: 'auth.signIn' },
     },
     {
       path: '/',
       component: () => import('@/layouts/AppShell.vue'),
       children: [
-        { path: '', name: 'dashboard', component: () => import('@/views/DashboardView.vue') },
-        { path: 'images', name: 'images', component: () => import('@/views/ImagesView.vue') },
+        {
+          path: '',
+          name: 'dashboard',
+          component: () => import('@/views/DashboardView.vue'),
+          meta: { titleKey: 'nav.dashboard' },
+        },
+        {
+          path: 'images',
+          name: 'images',
+          component: () => import('@/views/ImagesView.vue'),
+          meta: { titleKey: 'nav.images' },
+        },
         {
           path: 'vulnerabilities',
           name: 'vulnerabilities',
           component: () => import('@/views/VulnerabilitiesView.vue'),
+          meta: { titleKey: 'nav.vulnerabilities' },
         },
         {
           path: 'repositories',
           name: 'repositories',
           component: () => import('@/views/RepositoriesView.vue'),
+          meta: { titleKey: 'nav.repositories' },
         },
         {
           path: 'scheduled-scans',
           name: 'scheduled-scans',
           component: () => import('@/views/ScheduledScansView.vue'),
+          meta: { titleKey: 'nav.scheduledScans' },
+        },
+        {
+          path: ':pathMatch(.*)*',
+          name: 'not-found',
+          component: () => import('@/views/NotFoundView.vue'),
+          meta: { titleKey: 'notFound.title' },
         },
       ],
     },
@@ -37,5 +64,12 @@ const router = createRouter({
 })
 
 router.beforeEach(authGuard)
+
+router.afterEach((to) => {
+  if (typeof document === 'undefined') return
+  const titleKey = to.meta.titleKey
+  const appName = i18n.global.t('app.name')
+  document.title = titleKey ? `${i18n.global.t(titleKey)} — ${appName}` : appName
+})
 
 export default router

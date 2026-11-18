@@ -14,9 +14,18 @@ export interface MessageSchema {
   }
   shell: {
     navigation: string
+    openMenu: string
+    closeMenu: string
     language: string
+    theme: string
+    operator: string
     signOut: string
     signOutFailed: string
+  }
+  theme: {
+    system: string
+    light: string
+    dark: string
   }
   languages: {
     en: string
@@ -28,7 +37,40 @@ export interface MessageSchema {
     no: string
     loading: string
     noValue: string
+    cancel: string
+    save: string
+    close: string
+    edit: string
     remove: string
+    confirm: string
+    clear: string
+    refresh: string
+    actions: string
+    copy: string
+    copied: string
+    showPassword: string
+    hidePassword: string
+    durationLessThanSecond: string
+    errorPrefix: string
+  }
+  validation: {
+    usernameRequired: string
+    passwordRequired: string
+    imageReferenceRequired: string
+    imageReferenceInvalid: string
+    architectureInvalid: string
+    archiveFileRequired: string
+    archiveFileInvalid: string
+    repositoryNameRequired: string
+    repositoryNameTooShort: string
+    repositoryUrlRequired: string
+    repositoryUrlInvalid: string
+    scheduleNameRequired: string
+    scheduleNameTooShort: string
+    scheduleImageRequired: string
+    cronRequired: string
+    cronInvalid: string
+    scannersMinOne: string
   }
   auth: {
     title: string
@@ -39,6 +81,8 @@ export interface MessageSchema {
     signingIn: string
     invalidCredentials: string
     signInFailed: string
+    sessionExpired: string
+    secureConsoleHint: string
   }
   dashboard: {
     title: string
@@ -56,12 +100,19 @@ export interface MessageSchema {
     noFindings: string
     noScans: string
     image: string
+    scanners: string
     status: string
     started: string
+    duration: string
+    triggeredBy: string
+    viewAll: string
+    filterBySeverity: string
   }
   images: {
     title: string
     description: string
+    registerTitle: string
+    registerSubtitle: string
     reference: string
     architecture: string
     register: string
@@ -70,21 +121,55 @@ export interface MessageSchema {
     tracked: string
     empty: string
     referenceColumn: string
+    source: string
+    sourceRegistry: string
+    sourceArchive: string
     digest: string
     arch: string
+    size: string
+    created: string
     remove: string
+    importArchive: string
+    importTitle: string
+    importDescription: string
+    archiveFile: string
+    optionalReference: string
+    importSubmit: string
+    importing: string
+    imported: string
+    scanNow: string
+    scanTitle: string
+    scanDescription: string
+    scanScanners: string
+    scanSubmit: string
+    scanQueued: string
+    deleteTitle: string
+    deleteDescription: string
+    noImagesForSelect: string
   }
   findings: {
     title: string
     description: string
+    searchPlaceholder: string
     severity: string
     status: string
+    imageFilter: string
+    allImages: string
+    clearFilters: string
     all: string
     vulnerability: string
     component: string
     scanner: string
+    detail: string
+    created: string
+    scanJob: string
     empty: string
     statusUpdated: string
+    updateStatusFailed: string
+    noDetail: string
+    triageTitle: string
+    triageDescription: string
+    openDetails: string
   }
   repositories: {
     title: string
@@ -93,6 +178,9 @@ export interface MessageSchema {
     registryUrl: string
     type: string
     credential: string
+    credentialHint: string
+    credentialEditPlaceholder: string
+    clearStoredCredential: string
     types: {
       DOCKER_HUB: string
       GHCR: string
@@ -103,34 +191,88 @@ export interface MessageSchema {
       AZURE: string
       GAR: string
     }
+    providerHints: {
+      DOCKER_HUB: string
+      GHCR: string
+      GITLAB: string
+      GITEA: string
+      GENERIC: string
+      NEXUS3: string
+      AZURE: string
+      GAR: string
+    }
     add: string
+    addTitle: string
+    addDescription: string
+    edit: string
+    editTitle: string
+    editDescription: string
     saved: string
     removed: string
     empty: string
     url: string
     credentialColumn: string
     anonymous: string
+    created: string
+    validationStatus: string
+    validationValid: string
+    validationInvalid: string
+    notValidated: string
     validate: string
     remove: string
+    deleteTitle: string
+    deleteDescription: string
   }
   schedules: {
     title: string
     description: string
+    newSchedule: string
+    addTitle: string
+    addDescription: string
+    edit: string
+    editTitle: string
+    editDescription: string
     name: string
-    imageId: string
+    image: string
+    selectImage: string
     cron: string
+    cronLabel: string
+    cronPresets: {
+      daily: string
+      everySixHours: string
+      weekly: string
+      custom: string
+    }
     scanners: string
     enabled: string
     create: string
     created: string
+    updated: string
     queued: string
     removed: string
     empty: string
     nextRun: string
+    lastRun: string
     runNow: string
     runs: string
+    runsTitle: string
+    runsDescription: string
+    noRuns: string
+    runStatus: string
+    runStarted: string
+    runDuration: string
+    runTrigger: string
+    runError: string
     selectedRuns: string
     runSummary: string
+    deleteTitle: string
+    deleteDescription: string
+    toggleSuccess: string
+  }
+  notFound: {
+    title: string
+    description: string
+    backHome: string
   }
   severity: {
     CRITICAL: string
@@ -154,15 +296,6 @@ export interface MessageSchema {
   }
 }
 
-/** Strict datetime format registry used by the global i18n schema. */
-export interface DateTimeSchema {
-  short: {
-    year: 'numeric'
-    month: 'short'
-    day: 'numeric'
-  }
-}
-
 /** Strict number format registry used by the global i18n schema. */
 export interface NumberSchema {
   integer: {
@@ -178,5 +311,4 @@ type StringLeaves<T> = {
 }[keyof T]
 
 export type MessageKey = StringLeaves<MessageSchema>
-export type DateTimeFormatKey = keyof DateTimeSchema
 export type NumberFormatKey = keyof NumberSchema

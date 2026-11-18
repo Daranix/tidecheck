@@ -23,7 +23,7 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
-test('shows all five sidebar areas', async ({ page }) => {
+test('shows all five sidebar areas on desktop', async ({ page }) => {
   await page.goto('/')
   const nav = page.getByRole('navigation', { name: 'Main navigation' })
   await expect(nav.getByRole('link', { name: 'Dashboard' })).toBeVisible()
@@ -31,4 +31,23 @@ test('shows all five sidebar areas', async ({ page }) => {
   await expect(nav.getByRole('link', { name: 'Vulnerabilities' })).toBeVisible()
   await expect(nav.getByRole('link', { name: 'Repositories' })).toBeVisible()
   await expect(nav.getByRole('link', { name: 'Scheduled Scans' })).toBeVisible()
+})
+
+test('opens mobile navigation drawer without horizontal overflow', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+
+  const menuButton = page.getByRole('button', { name: 'Open navigation menu' })
+  await expect(menuButton).toBeVisible()
+
+  const hasOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+  )
+  expect(hasOverflow).toBe(false)
+
+  await menuButton.click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('link', { name: 'Images' })).toBeVisible()
+  await dialog.getByRole('link', { name: 'Images' }).click()
+  await expect(page).toHaveURL(/\/images$/)
 })

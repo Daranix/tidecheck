@@ -1,32 +1,35 @@
 import { defineStore } from 'pinia'
-import { ref, shallowRef } from 'vue'
+import { shallowRef } from 'vue'
 import { apiFetch } from '@/api/client'
 import type { JobView, ScheduleInput, ScheduleView } from '@/api/types'
+import { useAsyncData } from '@/composables/useAsyncData'
 
 export const useSchedulesStore = defineStore('schedules', () => {
-  const items = ref<ScheduleView[]>([])
-  const runs = ref<JobView[]>([])
-  const loading = shallowRef(false)
-  const error = shallowRef<string | null>(null)
+  const selectedScheduleId = shallowRef<number | null>(null)
 
-  async function load(): Promise<void> {
-    loading.value = true
-    error.value = null
-    try {
-      items.value = await apiFetch<ScheduleView[]>('/schedules')
-    } catch (cause) {
-      error.value = cause instanceof Error ? cause.message : String(cause)
-    } finally {
-      loading.value = false
-    }
-  }
+  const list = useAsyncData(
+    ({ signal }) => apiFetch<ScheduleView[]>('/schedules', { signal }),
+    {
+      default: () => [] as ScheduleView[],
+      immediate: false,
+    },
+  )
+
+  const runsResource = useAsyncData<JobView[], JobView[], [id: number]>(
+    ({ signal }, id) => apiFetch<JobView[]>(`/schedules/${id}/runs`, { signal }),
+    {
+      default: () => [] as JobView[],
+      immediate: false,
+      resetOnExecute: true,
+    },
+  )
 
   async function create(input: ScheduleInput): Promise<void> {
     await apiFetch<ScheduleView>('/schedules', {
       method: 'POST',
       body: JSON.stringify(input),
     })
-    await load()
+    await list.refresh()
   }
 
   async function update(id: number, input: ScheduleInput): Promise<void> {
@@ -34,16 +37,21 @@ export const useSchedulesStore = defineStore('schedules', () => {
       method: 'PUT',
       body: JSON.stringify(input),
     })
-    await load()
+    await list.refresh()
   }
 
   async function remove(id: number): Promise<void> {
     await apiFetch<void>(`/schedules/${id}`, { method: 'DELETE' })
-    await load()
+    if (selectedScheduleId.value === id) {
+      selectedScheduleId.value = null
+      runsResource.clear()
+    }
+    await list.refresh()
   }
 
   async function loadRuns(id: number): Promise<void> {
-    runs.value = await apiFetch<JobView[]>(`/schedules/${id}/runs`)
+    selectedScheduleId.value = id
+    await runsResource.execute(id)
   }
 
   async function enqueueScan(imageId: number, scanners: string[]): Promise<void> {
@@ -51,8 +59,33 @@ export const useSchedulesStore = defineStore('schedules', () => {
       method: 'POST',
       body: JSON.stringify({ imageId, scanners }),
     })
-    await load()
+    await list.refresh()
   }
 
-  return { items, runs, loading, error, load, create, update, remove, loadRuns, enqueueScan }
+  function clear(): void {
+    selectedScheduleId.value = null
+    list.clear()
+    runsResource.clear()
+  }
+
+  return {
+    items: list.data,
+    runs: runsResource.data,
+    selectedScheduleId,
+    runsLoading: runsResource.pending,
+    runsStatus: runsResource.status,
+    runsError: runsResource.error,
+    loading: list.pending,
+    ready: list.ready,
+    status: list.status,
+    error: list.error,
+    load: list.refresh,
+    refresh: list.refresh,
+    clear,
+    create,
+    update,
+    remove,
+    loadRuns,
+    enqueueScan,
+  }
 })

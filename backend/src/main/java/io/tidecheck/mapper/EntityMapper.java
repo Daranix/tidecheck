@@ -24,7 +24,27 @@ public interface EntityMapper {
 
     FindingView toFindingView(Finding finding);
 
+    @Mapping(target = "imageReference", ignore = true)
     JobView toJobView(ScanJob job);
+
+    default JobView toJobView(ScanJob job, String imageReference) {
+        if (job == null) {
+            return null;
+        }
+        JobView base = toJobView(job);
+        return new JobView(
+                base.id(),
+                base.imageId(),
+                imageReference,
+                base.scheduleId(),
+                base.status(),
+                base.scanners(),
+                base.triggeredBy(),
+                base.errorMessage(),
+                base.createdAt(),
+                base.startedAt(),
+                base.finishedAt());
+    }
 
     ScheduleView toScheduleView(Schedule schedule);
 

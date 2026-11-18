@@ -13,16 +13,17 @@ import jakarta.ws.rs.ext.Provider;
 import java.security.Principal;
 import java.util.Map;
 import java.util.Optional;
+import lombok.RequiredArgsConstructor;
 
 /**
  * Denies anonymous requests to /api. Only POST /api/auth/login is exempt.
  */
 @Provider
 @Priority(Priorities.AUTHENTICATION)
+@RequiredArgsConstructor(onConstructor_ = @Inject)
 public class SessionFilter implements ContainerRequestFilter {
 
-    @Inject
-    AuthService authService;
+    private final AuthService authService;
 
     @Override
     public void filter(ContainerRequestContext context) {

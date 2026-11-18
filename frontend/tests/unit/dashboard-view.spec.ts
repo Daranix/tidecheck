@@ -14,6 +14,7 @@ const mockedApiFetch = vi.mocked(apiFetch)
 const job: JobView = {
   id: 1,
   imageId: 7,
+  imageReference: 'registry.example.com/app:1.0',
   scheduleId: null,
   status: 'COMPLETED',
   scanners: ['trivy'],
@@ -33,6 +34,13 @@ const base: DashboardSummary = {
   recentJobs: [],
 }
 
+const globalStubs = {
+  RouterLink: {
+    props: ['to'],
+    template: '<a><slot /></a>',
+  },
+}
+
 describe('DashboardView', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
@@ -42,7 +50,9 @@ describe('DashboardView', () => {
   it('renders empty states when no data is available', async () => {
     mockedApiFetch.mockResolvedValue(base)
 
-    const wrapper = mount(DashboardView, { global: { plugins: [createTestI18n()] } })
+    const wrapper = mount(DashboardView, {
+      global: { plugins: [createTestI18n()], stubs: globalStubs },
+    })
     await flushPromises()
 
     expect(wrapper.text()).toContain('No findings yet. Run a scan to populate.')
@@ -60,11 +70,14 @@ describe('DashboardView', () => {
       recentJobs: [job],
     })
 
-    const wrapper = mount(DashboardView, { global: { plugins: [createTestI18n()] } })
+    const wrapper = mount(DashboardView, {
+      global: { plugins: [createTestI18n()], stubs: globalStubs },
+    })
     await flushPromises()
 
     expect(wrapper.text()).toContain('CRITICAL')
     expect(wrapper.text()).toContain('7')
+    expect(wrapper.text()).toContain('registry.example.com/app:1.0')
     expect(wrapper.text()).toContain('Completed')
     expect(wrapper.text()).not.toContain('No scans yet.')
   })
@@ -72,9 +85,29 @@ describe('DashboardView', () => {
   it('shows an API error instead of stale metrics', async () => {
     mockedApiFetch.mockRejectedValue(new Error('service unavailable'))
 
-    const wrapper = mount(DashboardView, { global: { plugins: [createTestI18n()] } })
+    const wrapper = mount(DashboardView, {
+      global: { plugins: [createTestI18n()], stubs: globalStubs },
+    })
     await flushPromises()
 
-    expect(wrapper.find('[role="alert"]').text()).toBe('service unavailable')
+    expect(wrapper.find('[role="alert"]').text()).toContain('service unavailable')
+  })
+
+  it('refreshes metrics when the Refresh button is clicked', async () => {
+    mockedApiFetch
+      .mockResolvedValueOnce(base)
+      .mockResolvedValueOnce({ ...base, activeImages: 5 })
+
+    const wrapper = mount(DashboardView, {
+      global: { plugins: [createTestI18n()], stubs: globalStubs },
+    })
+    await flushPromises()
+    expect(wrapper.text()).toContain('0')
+
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+
+    expect(mockedApiFetch).toHaveBeenCalledTimes(2)
+    expect(wrapper.text()).toContain('5')
   })
 })

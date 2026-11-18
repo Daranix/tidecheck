@@ -1,11 +1,12 @@
 # Tidecheck developer entry points.
 # Run `make help` for the target list. Requires GNU Make, Java 21+, Maven,
-# Node 22+ and Docker (Docker also provides Dev Services for `make dev`).
+# Node 24+ and Docker (Docker also provides Dev Services for `make dev`).
 
 .PHONY: help check secrets secrets-force setup setup-e2e dev dev-backend dev-frontend \
         up down restart ps logs compose-check build build-backend build-frontend \
-        build-images native test test-backend test-integration test-frontend test-e2e \
-        test-all audit typecheck hash-password clean clean-all
+        build-image build-images native build-native-image test test-backend \
+        test-integration test-frontend test-e2e test-all audit typecheck \
+        hash-password clean clean-all
 
 .DEFAULT_GOAL := help
 
@@ -17,8 +18,7 @@ COMPOSE    ?= docker compose
 COMPOSE_FILE ?= docker-compose.example.yml
 COMPOSE_CMD  = $(COMPOSE) -f $(COMPOSE_FILE) --env-file .env
 
-BACKEND_IMAGE  ?= tidecheck-backend:local
-FRONTEND_IMAGE ?= tidecheck-frontend:local
+IMAGE ?= tidecheck:local
 
 help:
 	@echo Tidecheck - available targets
@@ -32,7 +32,7 @@ help:
 	@echo   dev               Start quarkus:dev and Vite (needs Docker for Dev Services)
 	@echo   dev-backend       Start only the API on http://localhost:8080
 	@echo   dev-frontend      Start only the SPA on http://localhost:5173
-	@echo   up                Build and start the full Compose stack
+	@echo   up                Build and start the unified Compose stack at http://localhost:8080
 	@echo   down              Stop the Compose stack (keeps the database volume)
 	@echo   restart           Recreate the Compose stack
 	@echo   ps                Show Compose service status
@@ -41,8 +41,8 @@ help:
 	@echo   build             Build backend and frontend from source
 	@echo   build-backend     Package the Quarkus application (skip tests)
 	@echo   build-frontend    Type-check and build the SPA into frontend/dist
-	@echo   build-images      Build the JVM backend and frontend Docker images
-	@echo   native            Build the native backend image with Mandrel/GraalVM
+	@echo   build-image       Build the unified Tidecheck JVM container image
+	@echo   native            Build the unified Tidecheck native container image (Mandrel)
 	@echo   test              Backend unit tests + frontend typecheck and unit tests
 	@echo   test-integration  Backend tests including @QuarkusTest via Dev Services
 	@echo   test-e2e          Playwright end-to-end tests
@@ -114,12 +114,15 @@ build-backend:
 build-frontend:
 	cd frontend && $(NPM) run build
 
-build-images:
-	docker build -f docker/Dockerfile -t $(BACKEND_IMAGE) .
-	docker build -f frontend/Dockerfile -t $(FRONTEND_IMAGE) frontend
+build-image:
+	docker build -f docker/Dockerfile -t $(IMAGE) .
 
-native:
-	cd backend && $(MVN) -B package -Pnative -DskipTests
+build-images: build-image
+
+build-native-image:
+	docker build -f docker/Dockerfile.native -t $(IMAGE)-native .
+
+native: build-native-image
 
 test: test-backend test-frontend
 
@@ -147,7 +150,7 @@ hash-password:
 	@$(JAVA) tools/HashPassword.java "$(PASSWORD)"
 
 clean:
-	@$(NODE) -e "const fs=require('node:fs');for(const p of ['backend/target','frontend/dist','frontend/coverage','frontend/playwright-report','frontend/test-results'])fs.rmSync(p,{recursive:true,force:true});console.log('Build outputs removed')"
+	@$(NODE) -e "const fs=require('node:fs');for(const p of ['backend/target','backend/src/main/resources/META-INF/resources','frontend/dist','frontend/coverage','frontend/playwright-report','frontend/test-results'])fs.rmSync(p,{recursive:true,force:true});console.log('Build outputs removed')"
 
 clean-all: clean
 	@$(NODE) -e "const fs=require('node:fs');fs.rmSync('frontend/node_modules',{recursive:true,force:true});console.log('node_modules removed')"

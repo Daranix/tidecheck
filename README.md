@@ -2,9 +2,9 @@
 
 Container CVE analysis for registry images and docker-archive imports. Tidecheck runs Trivy, Grype, Syft and Dockle against an image, normalizes their findings into one model, and keeps the raw scanner reports as a job artifact.
 
-- **Backend**: Quarkus 3.40 on Java 21 (native GraalVM/Mandrel build, JVM fallback), PostgreSQL via Flyway.
-- **Frontend**: Vue 3 (`<script setup>`), Vue Router, Pinia, Tailwind 4, shadcn-vue components.
-- **Packaging**: JVM and native images for `linux/amd64` and `linux/arm64`; no Docker socket and no scanner downloads at runtime.
+- **Backend**: Quarkus 3.40 on Java 21 bytecode / Java 25 LTS runtime (native GraalVM/Mandrel build, JVM fallback), PostgreSQL via Flyway.
+- **Frontend**: Vue 3 (`<script setup>`), TypeScript, Vue Router 5, Pinia 4, `@vueuse/core` (`useAsyncState` / `useAsyncData`), Tailwind CSS 4, `shadcn-vue`, `vee-validate` + Zod v4, `date-fns` v4, and `vue-i18n`.
+- **Packaging**: Unified single container image bundling the Vue SPA inside Quarkus (`META-INF/resources`), the backend runtime, and pinned `linux/amd64` / `linux/arm64` scanners on port `8080`; no Docker socket and no scanner downloads at runtime.
 - **Areas**: Dashboard, Images, Vulnerabilities, Repositories, Scheduled Scans.
 - **Registries**: Docker Hub, GHCR, GitLab, Gitea/Forgejo, generic OCI, Nexus3, Azure Container Registry and Google Artifact Registry, each with its own validation adapter (local checks only; no network calls during validation).
 
@@ -13,12 +13,12 @@ See [docs/configuration.md](docs/configuration.md) for environment variables, TL
 ## Repository layout
 
 ```
-backend/                     Quarkus application, Flyway migrations, auth
-frontend/                    Vue 3 SPA and its container image
-docker/Dockerfile             JVM backend image (multi-stage, pinned bases)
-docker/Dockerfile.native      Native backend image (Mandrel, pinned bases)
+backend/                     Quarkus application, Flyway migrations, auth, SPA filter
+frontend/                    Vue 3 SPA (bundled into backend during container build)
+docker/Dockerfile             Unified JVM image (Vue SPA + Quarkus + scanners, pinned bases)
+docker/Dockerfile.native      Unified native image (Vue SPA + Mandrel + scanners, pinned bases)
 scanners/                     Pinned scanner versions and SHA-256 checksums
-docker-compose.example.yml    Local/production-style stack
+docker-compose.example.yml    Local/production-style stack (PostgreSQL + unified Tidecheck)
 tools/HashPassword.java       PBKDF2 bootstrap password generator
 openspec/changes/tidecheck-mvp/  SDD proposal, specs, design and tasks
 .github/workflows/            CI, draft release and publish pipelines
@@ -32,9 +32,10 @@ openspec/changes/tidecheck-mvp/  SDD proposal, specs, design and tasks
 make check          # verify Java, Maven, Node, npm and Docker
 make setup          # generate secrets and install frontend dependencies
 make dev            # API + SPA with hot reload; Docker provides Dev Services
-make up             # or build and start the full stack at http://localhost:3000
+make up             # or build and start the unified stack at http://localhost:8080
 make test           # backend tests + frontend typecheck and unit tests
 make build          # Quarkus package + Vite build
+make build-image    # build the unified JVM container image
 make down           # stop the stack, keep the database volume
 ```
 
@@ -61,9 +62,9 @@ export POSTGRES_PASSWORD=tidecheck
 mvn quarkus:dev
 ```
 
-The API listens on `http://localhost:8080`; readiness is exposed at `/q/health/ready`.
+The API and bundled SPA listener runs on `http://localhost:8080`; readiness is exposed at `/q/health/ready`.
 
-Frontend:
+Frontend (with hot reload during development):
 
 ```bash
 cd frontend
@@ -71,19 +72,20 @@ npm ci
 npm run dev
 ```
 
-Vite proxies `/api` to `http://localhost:8080`. Sign in with the bootstrap admin credentials.
+Vite serves the dev UI on `http://localhost:5173` and proxies `/api` to `http://localhost:8080`. Sign in with the bootstrap admin credentials.
 
 ## Tests
 
 ```bash
 cd backend
-mvn verify                  # 68 unit tests, JaCoCo, Quarkus augmentation
-mvn verify -Pintegration    # adds 6 @QuarkusTest scenarios via Dev Services (needs Docker)
+mvn -B verify                  # unit tests, JaCoCo, Quarkus augmentation
+mvn -B verify -Pintegration    # adds @QuarkusTest scenarios via Dev Services (needs Docker)
 
 cd frontend
-npm run build               # vue-tsc + Vite
-npm run test:unit           # Vitest with coverage gates
-npm run test:e2e            # Playwright (install Chromium once with npx playwright install chromium)
+npm run typecheck              # vue-tsc --noEmit
+npm run build                  # vue-tsc + Vite
+npm run test:unit              # Vitest with coverage
+npm run test:e2e               # Playwright (install Chromium once with npx playwright install chromium)
 npm audit --audit-level=high
 ```
 
@@ -97,16 +99,16 @@ cp docker-compose.example.yml docker-compose.yml
 docker compose up -d --build
 ```
 
-The stack binds the frontend and backend to `127.0.0.1` only. Terminate TLS at a reverse proxy and set `TIDECHECK_SECURE_COOKIE=true` before exposing it. See [docs/configuration.md](docs/configuration.md#tls).
+The stack binds Tidecheck to `127.0.0.1:8080` only. Terminate TLS at a reverse proxy and set `TIDECHECK_SECURE_COOKIE=true` before exposing it. See [docs/configuration.md](docs/configuration.md#tls).
 
 ## Releases
 
-1. Push a `v*.*.*` tag. `.github/workflows/release.yml` creates a **draft** release with source, JVM backend, frontend tarballs and a CycloneDX SBOM.
-2. Publish that draft. `.github/workflows/publish.yml` builds native amd64/arm64 images, pushes them by digest, creates multi-arch manifests (`<version>` and `latest`), signs digests with cosign, attests SBOMs and publishes to `ghcr.io`.
-3. Normal CI builds images with `push: false`; only a published release can push.
+1. Push a `v*.*.*` tag. `.github/workflows/release.yml` builds the Vue SPA into `backend/src/main/resources/META-INF/resources`, packages Quarkus, and creates a **draft** release with source, unified JVM (`tidecheck-jvm-*.tar.gz`), and a CycloneDX SBOM.
+2. Publish that draft. `.github/workflows/publish.yml` builds unified native amd64/arm64 images, pushes them by digest, creates multi-arch manifests (`<version>` and `latest`), signs digests with cosign, attests the SBOM and publishes `ghcr.io/<owner>/tidecheck`.
+3. Normal CI builds the unified image with `push: false`; only a published release can push.
 
 All workflow actions are SHA-pinned, jobs declare least-privilege `permissions:`, and event data reaches shell scripts only through `env:` (never interpolated into `run:`).
 
 ## Status
 
-All five work units of `openspec/changes/tidecheck-mvp/tasks.md` are implemented. SQLite remains deferred behind `tidecheck.datasource.kind`; PostgreSQL is the MVP datasource.
+All five work units of `openspec/changes/tidecheck-mvp/tasks.md` are implemented and extended with full-stack UI/validation hardening and unified single-container packaging. SQLite remains deferred behind `tidecheck.datasource.kind`; PostgreSQL is the supported datasource.

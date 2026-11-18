@@ -1,41 +1,55 @@
 package io.tidecheck.security;
 
 import jakarta.inject.Inject;
-import jakarta.ws.rs.CookieParam;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
-import jakarta.ws.rs.core.Cookie;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.NewCookie;
 import jakarta.ws.rs.core.Response;
-import java.net.URI;
-import java.time.Duration;
+import jakarta.ws.rs.core.SecurityContext;
+import java.util.Arrays;
 import java.util.Map;
+import lombok.RequiredArgsConstructor;
 
 @Path("/api/auth")
+@Produces(MediaType.APPLICATION_JSON)
+@RequiredArgsConstructor(onConstructor_ = @Inject)
 public class AuthResource {
 
     private final AuthService authService;
 
-    @Inject
-    public AuthResource(AuthService authService) {
-        this.authService = authService;
-    }
-
-    public record LoginRequest(String username, char[] password) {
+    public record LoginRequest(
+            @NotBlank(message = "Username is required") String username,
+            @NotNull(message = "Password is required") char[] password) {
     }
 
     @GET
     @Path("/me")
-    public Response me(@jakarta.ws.rs.core.Context jakarta.ws.rs.core.SecurityContext securityContext) {
+    public Response me(@Context SecurityContext securityContext) {
         return Response.ok(Map.of("username", securityContext.getUserPrincipal().getName())).build();
     }
 
     @POST
     @Path("/login")
-    public Response login(LoginRequest request) {
-        if (request == null
-                || !authService.verifyCredentials(request.username(), request.password())) {
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response login(@Valid LoginRequest request) {
+        boolean authenticated = false;
+        try {
+            authenticated = request != null
+                    && authService.verifyCredentials(request.username(), request.password());
+        } finally {
+            if (request != null && request.password() != null) {
+                Arrays.fill(request.password(), '\0');
+            }
+        }
+        if (!authenticated) {
             return Response.status(Response.Status.UNAUTHORIZED)
                     .entity(Map.of("error", "invalid credentials"))
                     .build();
@@ -55,7 +69,7 @@ public class AuthResource {
 
     @POST
     @Path("/logout")
-    public Response logout(@CookieParam("tidecheck_session") Cookie cookie) {
+    public Response logout() {
         NewCookie expired = new NewCookie.Builder(authService.cookieName())
                 .value("")
                 .path("/")

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const json = (body: unknown, status = 200) => ({
   status,
@@ -7,10 +7,20 @@ const json = (body: unknown, status = 200) => ({
 })
 
 interface Fixtures {
-  images?: unknown[]
-  repositories?: unknown[]
-  schedules?: unknown[]
-  findings?: unknown[]
+  images?: Array<Record<string, unknown>>
+  repositories?: Array<Record<string, unknown>>
+  schedules?: Array<Record<string, unknown>>
+  findings?: Array<Record<string, unknown>>
+}
+
+async function selectOption(
+  container: Page | Locator,
+  page: Page,
+  accessibleName: string,
+  optionText: string,
+): Promise<void> {
+  await container.getByRole('combobox', { name: accessibleName }).click()
+  await page.getByRole('option', { name: optionText, exact: true }).click()
 }
 
 async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
@@ -33,7 +43,7 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
         openFindings: findings.length,
         criticalOpenFindings: 0,
         scansLast24Hours: 1,
-        findingsBySeverity: { HIGH: findings.length },
+        findingsBySeverity: findings.length ? { HIGH: findings.length } : {},
         recentJobs: [],
       }))
     }
@@ -43,10 +53,10 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
       const created = {
         id: images.length + 1,
         reference: body.reference,
-        digest: null,
+        digest: 'sha256:abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890',
         sourceType: 'REGISTRY',
         architecture: body.architecture,
-        sizeBytes: null,
+        sizeBytes: 10_485_760,
         status: 'ACTIVE',
         createdAt: '2026-11-18T10:00:00Z',
       }
@@ -55,7 +65,8 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
     }
     if (path.startsWith('/images/') && method === 'DELETE') {
       const id = Number(path.split('/').pop())
-      images.splice(images.findIndex((item) => (item as { id: number }).id === id), 1)
+      const index = images.findIndex((item) => Number(item.id) === id)
+      if (index >= 0) images.splice(index, 1)
       return route.fulfill(json({}, 204))
     }
     if (path === '/repositories' && method === 'GET') return route.fulfill(json(repositories))
@@ -69,49 +80,73 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
         name: body.name,
         url: body.url,
         repositoryType: body.repositoryType,
-        credentialFingerprint: 'fp-e2e',
+        credentialFingerprint: 'fp-e2e-12345678',
         createdAt: '2026-11-18T10:00:00Z',
       }
       repositories.push(created)
       return route.fulfill(json(created))
     }
+    if (path.startsWith('/repositories/') && method === 'PUT') {
+      const id = Number(path.split('/')[2])
+      const body = request.postDataJSON() as { url: string; repositoryType: string }
+      const target = repositories.find((item) => Number(item.id) === id)
+      if (target) {
+        target.url = body.url
+        target.repositoryType = body.repositoryType
+      }
+      return route.fulfill(json(target ?? {}))
+    }
     if (path.endsWith('/validate') && method === 'POST') {
-      return route.fulfill(json({ valid: true, message: 'reachable', credentialFingerprint: 'fp-e2e' }))
+      return route.fulfill(json({ valid: true, message: 'reachable', credentialFingerprint: 'fp-e2e-12345678' }))
     }
     if (path.startsWith('/repositories/') && method === 'DELETE') {
       const id = Number(path.split('/')[2])
-      repositories.splice(repositories.findIndex((item) => (item as { id: number }).id === id), 1)
+      const index = repositories.findIndex((item) => Number(item.id) === id)
+      if (index >= 0) repositories.splice(index, 1)
       return route.fulfill(json({}, 204))
     }
     if (path === '/findings') return route.fulfill(json(findings))
     if (path.endsWith('/status') && method === 'PATCH') {
       const id = Number(path.split('/')[2])
-      const finding = findings.find((item) => (item as { id: number }).id === id) as
-        | { status: string }
-        | undefined
-      if (finding) finding.status = 'IGNORED'
+      const body = request.postDataJSON() as { status: string }
+      const finding = findings.find((item) => Number(item.id) === id)
+      if (finding) finding.status = body.status
       return route.fulfill(json({}, 204))
     }
     if (path === '/schedules' && method === 'GET') return route.fulfill(json(schedules))
     if (path === '/schedules' && method === 'POST') {
-      const body = request.postDataJSON() as { name: string }
+      const body = request.postDataJSON() as {
+        name: string
+        imageId: number
+        cron: string
+        scanners: string[]
+        enabled: boolean
+      }
       const created = {
         id: schedules.length + 1,
         name: body.name,
-        imageId: 1,
-        cron: '0 3 * * *',
-        scanners: ['trivy'],
-        enabled: true,
-        nextRunAt: null,
+        imageId: body.imageId,
+        cron: body.cron,
+        scanners: body.scanners,
+        enabled: body.enabled,
+        nextRunAt: '2026-11-19T03:00:00Z',
         lastRunAt: null,
       }
       schedules.push(created)
       return route.fulfill(json(created))
     }
+    if (path.startsWith('/schedules/') && !path.endsWith('/runs') && method === 'PUT') {
+      const id = Number(path.split('/')[2])
+      const body = request.postDataJSON() as Record<string, unknown>
+      const target = schedules.find((item) => Number(item.id) === id)
+      if (target) Object.assign(target, body)
+      return route.fulfill(json(target ?? {}))
+    }
     if (path.endsWith('/runs')) {
       return route.fulfill(json([{
         id: 99,
         imageId: 1,
+        imageReference: 'alpine:3.20',
         scheduleId: Number(path.split('/')[2]),
         status: 'COMPLETED',
         scanners: ['trivy'],
@@ -125,7 +160,8 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
     if (path === '/scans' && method === 'POST') return route.fulfill(json({ id: 100 }, 202))
     if (path.startsWith('/schedules/') && method === 'DELETE') {
       const id = Number(path.split('/')[2])
-      schedules.splice(schedules.findIndex((item) => (item as { id: number }).id === id), 1)
+      const index = schedules.findIndex((item) => Number(item.id) === id)
+      if (index >= 0) schedules.splice(index, 1)
       return route.fulfill(json({}, 204))
     }
 
@@ -141,40 +177,102 @@ test('anonymous requests are denied and redirect to login', async ({ page }) => 
   await expect(page).toHaveURL(/\/login/)
 })
 
-test('image CRUD works across the Images area', async ({ page }) => {
+test('login validates inputs and signs in through InputGroup password control', async ({ page }) => {
+  let authenticated = false
+  await page.route('**/api/**', async (route) => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname.replace(/^\/api/, '')
+    if (path === '/auth/me') {
+      return authenticated
+        ? route.fulfill(json({ username: 'admin' }))
+        : route.fulfill(json({ error: 'unauthorized' }, 401))
+    }
+    if (path === '/auth/login') {
+      const body = request.postDataJSON() as { username?: string; password?: string }
+      if (body.username === 'admin' && body.password === 'secret-pass') {
+        authenticated = true
+        return route.fulfill(json({ username: 'admin' }))
+      }
+      return route.fulfill(json({ error: 'unauthorized' }, 401))
+    }
+    if (path === '/dashboard') {
+      return route.fulfill(json({
+        activeImages: 0,
+        openFindings: 0,
+        criticalOpenFindings: 0,
+        scansLast24Hours: 0,
+        findingsBySeverity: {},
+        recentJobs: [],
+      }))
+    }
+    return route.fulfill(json([]))
+  })
+
+  await page.goto('/login')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByText('Enter your username.')).toBeVisible()
+  await expect(page.getByText('Enter your password.')).toBeVisible()
+
+  await page.getByLabel('Username').fill('admin')
+  await page.locator('#password').fill('secret-pass')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+
+  await expect(page).toHaveURL(/\/$/)
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+})
+
+test('image validation and CRUD work across the Images area', async ({ page }) => {
   await stubApi(page)
   await page.goto('/images')
   await expect(page.getByText('No images yet. Register a reference to begin.')).toBeVisible()
 
+  await page.getByLabel('Image reference').fill('invalid ref with spaces')
+  await page.getByRole('button', { name: 'Register image' }).click()
+  await expect(page.getByLabel('Image reference')).toHaveAttribute('aria-invalid', 'true')
+  await expect(page.getByText('Use a valid reference such as registry.example.com/app:1.0 without spaces.')).toBeVisible()
+
   await page.getByLabel('Image reference').fill('registry.example.com/app:1.0')
-  await page.getByLabel('Architecture').selectOption('arm64')
+  await selectOption(page, page, 'Architecture', 'arm64')
   await page.getByRole('button', { name: 'Register image' }).click()
 
   await expect(page.getByRole('cell', { name: 'registry.example.com/app:1.0' })).toBeVisible()
   await expect(page.getByRole('cell', { name: 'arm64' }).first()).toBeVisible()
 
   await page.getByRole('button', { name: 'Remove' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click()
   await expect(page.getByText('No images yet. Register a reference to begin.')).toBeVisible()
 })
 
-test('repository validation and removal work', async ({ page }) => {
+test('repository creation, edit, validation, and removal work', async ({ page }) => {
   await stubApi(page)
   await page.goto('/repositories')
-  await page.getByLabel('Name').fill('internal')
-  await page.getByLabel('Registry URL').fill('https://registry.example.com')
-  await page.getByLabel('Type').selectOption('DOCKER_HUB')
-  await page.getByRole('button', { name: 'Add repository' }).click()
+
+  await page.getByRole('button', { name: 'Add repository' }).first().click()
+  const sheet = page.getByRole('dialog')
+  await sheet.getByLabel('Name').fill('internal')
+  await selectOption(sheet, page, 'Type', 'Docker Hub')
+  await sheet.getByLabel('Registry URL').fill('https://registry.example.com')
+  await sheet.getByRole('button', { name: 'Add repository' }).click()
 
   await expect(page.getByRole('cell', { name: 'internal' })).toBeVisible()
   await expect(page.getByRole('cell', { name: 'Docker Hub' })).toBeVisible()
-  await expect(page.getByRole('cell', { name: 'fp-e2e' }).first()).toBeVisible()
+  await expect(page.getByText('fp-e2e-12345')).toBeVisible()
 
   await page.getByRole('button', { name: 'Validate' }).click()
+  await expect(page.getByText('Valid', { exact: true })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Edit' }).click()
+  const editSheet = page.getByRole('dialog')
+  await editSheet.getByLabel('Registry URL').fill('https://registry-1.docker.io')
+  await editSheet.getByRole('button', { name: 'Save changes' }).click()
+  await expect(page.getByRole('cell', { name: 'https://registry-1.docker.io' })).toBeVisible()
+
   await page.getByRole('button', { name: 'Remove' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click()
   await expect(page.getByText('No repositories configured yet.')).toBeVisible()
 })
 
-test('triage changes a finding status', async ({ page }) => {
+test('triage opens finding details and changes status', async ({ page }) => {
   await stubApi(page, {
     findings: [{
       id: 5,
@@ -184,52 +282,79 @@ test('triage changes a finding status', async ({ page }) => {
       severity: 'HIGH',
       component: 'openssl',
       version: '3.0.1',
-      detail: 'example',
+      detail: 'OpenSSL buffer overflow advisory detail',
       status: 'OPEN',
       createdAt: '2026-11-18T10:00:00Z',
     }],
   })
 
   await page.goto('/vulnerabilities')
-  await expect(page.getByRole('cell', { name: 'CVE-2026-0001' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'CVE-2026-0001' })).toBeVisible()
 
-  await page.locator('tbody select').selectOption('IGNORED')
+  await page.getByRole('button', { name: 'View finding details' }).click()
+  const detailSheet = page.getByRole('dialog')
+  await expect(detailSheet.getByText('OpenSSL buffer overflow advisory detail')).toBeVisible()
+  await selectOption(detailSheet, page, 'Status', 'IGNORED')
+  await detailSheet.getByRole('button', { name: 'Close' }).click()
 
-  await expect(page.locator('tbody select')).toHaveValue('IGNORED')
+  await expect(page.getByRole('combobox', { name: 'CVE-2026-0001 Status' })).toContainText('IGNORED')
 })
 
-test('schedule creation, run history and removal work', async ({ page }) => {
-  await stubApi(page)
+test('schedule creation, toggle, run history, and removal work', async ({ page }) => {
+  await stubApi(page, {
+    images: [{
+      id: 1,
+      reference: 'alpine:3.20',
+      digest: null,
+      sourceType: 'REGISTRY',
+      architecture: 'amd64',
+      sizeBytes: null,
+      status: 'ACTIVE',
+      createdAt: '2026-11-18T10:00:00Z',
+    }],
+  })
   await page.goto('/scheduled-scans')
   await expect(page.getByText('No schedules configured yet.')).toBeVisible()
 
-  await page.getByLabel('Name').fill('nightly')
-  await page.getByLabel('Image ID').fill('1')
-  await page.getByRole('button', { name: 'Create schedule' }).click()
+  await page.getByRole('button', { name: 'New schedule' }).first().click()
+  const sheet = page.getByRole('dialog')
+  await sheet.getByLabel('Name').fill('nightly')
+  await selectOption(sheet, page, 'Image', 'alpine:3.20 (amd64)')
+  await sheet.getByRole('button', { name: 'Create schedule' }).click()
 
-  await expect(page.getByRole('cell', { name: 'nightly' })).toBeVisible()
+  await expect(page.getByRole('cell', { name: 'nightly', exact: true })).toBeVisible()
+
+  const enableSwitch = page.getByRole('switch', { name: 'nightly Enabled' })
+  await expect(enableSwitch).toHaveAttribute('data-state', 'checked')
+  await enableSwitch.click()
+  await expect(enableSwitch).toHaveAttribute('data-state', 'unchecked')
 
   await page.getByRole('button', { name: 'Runs' }).click()
-  await expect(page.getByText('Selected schedule runs')).toBeVisible()
-  await expect(page.getByText('#99 — image 1')).toBeVisible()
+  const runsSheet = page.getByRole('dialog')
+  await expect(runsSheet.getByText('Execution history')).toBeVisible()
+  await expect(runsSheet.getByText('#99')).toBeVisible()
+  await runsSheet.getByRole('button', { name: 'Close' }).click()
 
   await page.getByRole('button', { name: 'Run now' }).click()
   await page.getByRole('button', { name: 'Remove' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click()
   await expect(page.getByText('No schedules configured yet.')).toBeVisible()
 })
 
-test('language changes propagate to the UI and persist across reloads', async ({ page }) => {
+test('theme and language preferences persist across reloads', async ({ page }) => {
   await stubApi(page)
   await page.goto('/')
 
-  await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible()
-  await page.getByLabel('Language').selectOption('es')
+  await page.getByRole('button', { name: 'Dark' }).click()
+  await expect(page.locator('html')).toHaveClass(/dark/)
 
+  await selectOption(page, page, 'Language', 'Español')
   const nav = page.getByRole('navigation', { name: 'Navegación principal' })
   await expect(nav.getByRole('link', { name: 'Panel' })).toBeVisible()
   await expect(nav.getByRole('link', { name: 'Scans programados' })).toBeVisible()
 
   await page.reload()
+  await expect(page.locator('html')).toHaveClass(/dark/)
   await expect(page.getByRole('link', { name: 'Panel' })).toBeVisible()
-  await expect(page.getByRole('combobox', { name: 'Idioma' })).toHaveValue('es')
+  await expect(page.getByRole('combobox', { name: 'Idioma' })).toContainText('Español')
 })

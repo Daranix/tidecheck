@@ -38,7 +38,7 @@ abstract class AbstractJsonScanner implements Scanner {
         }
         if (result.stdout() == null || result.stdout().length == 0) {
             if (result.exitCode() != 0) {
-                throw new IllegalStateException(name() + " failed with exit code " + result.exitCode());
+                throw new IllegalStateException(formatFailureMessage(name(), result.exitCode(), stderr));
             }
             return new ScanReport(name(), new byte[0], List.of(), warnings);
         }
@@ -46,7 +46,14 @@ abstract class AbstractJsonScanner implements Scanner {
         try {
             root = mapper.readTree(result.stdout());
         } catch (Exception exception) {
+            if (result.exitCode() != 0) {
+                throw new IllegalStateException(
+                        formatFailureMessage(name(), result.exitCode(), stderr), exception);
+            }
             throw new IllegalStateException(name() + " returned malformed JSON", exception);
+        }
+        if (result.exitCode() != 0 && (root == null || (!root.isObject() && !root.isArray()))) {
+            throw new IllegalStateException(formatFailureMessage(name(), result.exitCode(), stderr));
         }
         List<NormalizedFinding> findings = extract(root, target);
         return new ScanReport(name(), result.stdout(), findings, warnings);
@@ -59,5 +66,11 @@ abstract class AbstractJsonScanner implements Scanner {
     protected static String text(JsonNode node, String field) {
         JsonNode value = node == null ? null : node.get(field);
         return value == null || value.isNull() ? null : value.asText();
+    }
+
+    private static String formatFailureMessage(String scanner, int exitCode, String stderr) {
+        return stderr == null || stderr.isBlank()
+                ? scanner + " failed with exit code " + exitCode
+                : scanner + " failed with exit code " + exitCode + ": " + stderr;
     }
 }

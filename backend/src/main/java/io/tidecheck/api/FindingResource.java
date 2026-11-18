@@ -4,6 +4,8 @@ import io.tidecheck.domain.Finding;
 import io.tidecheck.triage.TriageService;
 import io.tidecheck.triage.TriageService.FindingView;
 import jakarta.inject.Inject;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.PATCH;
@@ -15,19 +17,16 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.util.List;
 import java.util.Map;
+import lombok.RequiredArgsConstructor;
 
 @Path("/api/findings")
 @Produces(MediaType.APPLICATION_JSON)
+@RequiredArgsConstructor(onConstructor_ = @Inject)
 public class FindingResource {
 
     private final TriageService triageService;
 
-    @Inject
-    public FindingResource(TriageService triageService) {
-        this.triageService = triageService;
-    }
-
-    public record StatusRequest(String status) {
+    public record StatusRequest(@NotBlank(message = "status is required") String status) {
     }
 
     @GET
@@ -41,11 +40,12 @@ public class FindingResource {
     @PATCH
     @Path("/{id}/status")
     @Consumes(MediaType.APPLICATION_JSON)
-    public Response setStatus(@PathParam("id") Long id, StatusRequest request) {
-        if (request == null || request.status() == null) {
+    public Response setStatus(@PathParam("id") Long id, @Valid StatusRequest request) {
+        if (request == null || request.status() == null || request.status().isBlank()) {
             throw new IllegalArgumentException("status is required");
         }
-        return triageService.setStatus(id, parseStatus(request.status()))
+        Finding.Status nextStatus = parseStatus(request.status());
+        return triageService.setStatus(id, nextStatus)
                 ? Response.noContent().build()
                 : Response.status(Response.Status.NOT_FOUND)
                         .type(MediaType.APPLICATION_JSON_TYPE)

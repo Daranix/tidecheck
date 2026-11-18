@@ -1,140 +1,260 @@
 <script setup lang="ts">
+import {
+  AlertCircle,
+  CheckCircle2,
+  Pencil,
+  Plus,
+  ServerCog,
+  ShieldCheck,
+  Trash2,
+  XCircle,
+} from '@lucide/vue'
 import { onMounted, shallowRef } from 'vue'
 import { toast } from 'vue-sonner'
-import Button from '@/components/ui/Button.vue'
-import Card from '@/components/ui/Card.vue'
+import type { RepositoryView } from '@/api/types'
 import PageHeader from '@/components/PageHeader.vue'
+import RepositoryFormSheet from '@/components/repositories/RepositoryFormSheet.vue'
+import ConfirmDeleteDialog from '@/components/shared/ConfirmDeleteDialog.vue'
+import DataTableContainer from '@/components/shared/DataTableContainer.vue'
+import TableSkeleton from '@/components/shared/TableSkeleton.vue'
+import TimestampCell from '@/components/shared/TimestampCell.vue'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import {
+  Empty,
+  EmptyContent,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@/components/ui/empty'
+import { Spinner } from '@/components/ui/spinner'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
 import { useTidecheckI18n } from '@/i18n'
 import { useRepositoriesStore } from '@/stores/repositories'
-import type { RepositoryType } from '@/api/types'
 
 const repositories = useRepositoriesStore()
 const { t } = useTidecheckI18n()
-const name = shallowRef('')
-const url = shallowRef('')
-const repositoryType = shallowRef<RepositoryType>('GENERIC')
-const credential = shallowRef('')
+
+const formOpen = shallowRef(false)
+const editingRepo = shallowRef<RepositoryView | null>(null)
+const validatingId = shallowRef<number | null>(null)
+const deleteDialogOpen = shallowRef(false)
+const deleteTarget = shallowRef<RepositoryView | null>(null)
+const deleting = shallowRef(false)
 
 onMounted(() => {
-  void repositories.load()
-  void repositories.loadTypes()
+  void Promise.all([repositories.load(), repositories.loadTypes()])
 })
 
-function typeLabel(type: RepositoryType): string {
-  const translated = t(`repositories.types.${type}`)
-  return translated.startsWith('repositories.types.') ? type : translated
+function openCreate(): void {
+  editingRepo.value = null
+  formOpen.value = true
 }
 
-async function create(): Promise<void> {
-  if (!name.value.trim() || !url.value.trim()) return
-  try {
-    await repositories.create({
-      name: name.value.trim(),
-      url: url.value.trim(),
-      repositoryType: repositoryType.value,
-      credential: credential.value,
-    })
-    name.value = ''
-    url.value = ''
-    credential.value = ''
-    toast.success(t('repositories.saved'))
-  } catch (cause) {
-    toast.error(cause instanceof Error ? cause.message : String(cause))
-  }
+function openEdit(repo: RepositoryView): void {
+  editingRepo.value = repo
+  formOpen.value = true
 }
 
 async function validate(id: number): Promise<void> {
+  validatingId.value = id
   try {
     const result = await repositories.validate(id)
-    toast[result.valid ? 'success' : 'error'](result.message)
+    if (result.valid) {
+      toast.success(result.message)
+    } else {
+      toast.error(result.message)
+    }
   } catch (cause) {
-    toast.error(cause instanceof Error ? cause.message : String(cause))
+    toast.error(cause instanceof Error ? cause.message : t('repositories.validate'))
+  } finally {
+    validatingId.value = null
   }
 }
 
-async function remove(id: number): Promise<void> {
+function askDelete(repo: RepositoryView): void {
+  deleteTarget.value = repo
+  deleteDialogOpen.value = true
+}
+
+async function confirmDelete(): Promise<void> {
+  if (!deleteTarget.value) return
+  deleting.value = true
   try {
-    await repositories.remove(id)
+    await repositories.remove(deleteTarget.value.id)
     toast.success(t('repositories.removed'))
+    deleteDialogOpen.value = false
+    deleteTarget.value = null
   } catch (cause) {
-    toast.error(cause instanceof Error ? cause.message : String(cause))
+    toast.error(cause instanceof Error ? cause.message : t('repositories.remove'))
+  } finally {
+    deleting.value = false
   }
 }
 </script>
 
 <template>
-  <div class="p-8">
-    <PageHeader
-      :title="t('repositories.title')"
-      :description="t('repositories.description')"
-    />
-    <p v-if="repositories.error" role="alert" class="mb-4 text-sm text-red-600">
-      {{ repositories.error }}
-    </p>
+  <div class="flex flex-col gap-6 p-6 lg:p-8">
+    <PageHeader :title="t('repositories.title')" :description="t('repositories.description')">
+      <template #actions>
+        <Button type="button" @click="openCreate">
+          <Plus data-icon="inline-start" aria-hidden="true" />
+          {{ t('repositories.add') }}
+        </Button>
+      </template>
+    </PageHeader>
 
-    <Card class="p-5">
-      <form class="grid gap-3 md:grid-cols-2" @submit.prevent="create">
-        <label class="flex flex-col gap-1 text-sm">
-          <span class="text-slate-600">{{ t('repositories.name') }}</span>
-          <input v-model="name" required class="rounded-md border border-slate-300 px-3 py-2 text-sm" />
-        </label>
-        <label class="flex flex-col gap-1 text-sm">
-          <span class="text-slate-600">{{ t('repositories.registryUrl') }}</span>
-          <input v-model="url" required placeholder="https://registry.example.com" class="rounded-md border border-slate-300 px-3 py-2 text-sm" />
-        </label>
-        <label class="flex flex-col gap-1 text-sm">
-          <span class="text-slate-600">{{ t('repositories.type') }}</span>
-          <select v-model="repositoryType" class="rounded-md border border-slate-300 px-3 py-2 text-sm">
-            <option v-for="type in repositories.types" :key="type" :value="type">
-              {{ t(`repositories.types.${type}`) }}
-            </option>
-          </select>
-        </label>
-        <label class="flex flex-col gap-1 text-sm">
-          <span class="text-slate-600">{{ t('repositories.credential') }}</span>
-          <input v-model="credential" type="password" autocomplete="off" class="rounded-md border border-slate-300 px-3 py-2 text-sm" />
-        </label>
-        <div>
-          <Button type="submit" :disabled="repositories.loading">{{ t('repositories.add') }}</Button>
-        </div>
-      </form>
+    <Alert v-if="repositories.error" variant="destructive">
+      <AlertCircle aria-hidden="true" />
+      <AlertTitle>{{ t('common.errorPrefix') }}</AlertTitle>
+      <AlertDescription>{{ repositories.error }}</AlertDescription>
+    </Alert>
+
+    <Card v-if="repositories.loading && !repositories.items.length">
+      <TableSkeleton :rows="4" :columns="6" />
     </Card>
 
-    <Card class="mt-6 p-5">
-      <p v-if="!repositories.items.length" class="text-sm text-slate-500">
-        {{ t('repositories.empty') }}
-      </p>
-      <table v-else class="w-full text-left text-sm">
-        <thead class="text-xs uppercase text-slate-400">
-          <tr>
-            <th class="pb-2">{{ t('repositories.name') }}</th>
-            <th class="pb-2">{{ t('repositories.url') }}</th>
-            <th class="pb-2">{{ t('repositories.type') }}</th>
-            <th class="pb-2">{{ t('repositories.credentialColumn') }}</th>
-            <th class="pb-2"></th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="repository in repositories.items" :key="repository.id" class="border-t border-slate-100">
-            <td class="py-2 text-slate-800">{{ repository.name }}</td>
-            <td class="py-2 text-slate-600">{{ repository.url }}</td>
-            <td class="py-2 text-slate-600">{{ typeLabel(repository.repositoryType) }}</td>
-            <td class="py-2 font-mono text-xs text-slate-500">
-              {{ repository.credentialFingerprint ?? t('repositories.anonymous') }}
-            </td>
-            <td class="py-2 text-right">
+    <DataTableContainer
+      v-else-if="repositories.items.length"
+      :aria-label="t('repositories.title')"
+    >
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{{ t('repositories.name') }}</TableHead>
+            <TableHead>{{ t('repositories.type') }}</TableHead>
+            <TableHead>{{ t('repositories.url') }}</TableHead>
+            <TableHead>{{ t('repositories.credentialColumn') }}</TableHead>
+            <TableHead>{{ t('repositories.validationStatus') }}</TableHead>
+            <TableHead>{{ t('repositories.created') }}</TableHead>
+            <TableHead class="text-right">{{ t('common.actions') }}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow v-for="repo in repositories.items" :key="repo.id">
+            <TableCell class="font-medium text-foreground">{{ repo.name }}</TableCell>
+            <TableCell>
+              <Badge variant="secondary">{{ t(`repositories.types.${repo.repositoryType}`) }}</Badge>
+            </TableCell>
+            <TableCell
+              class="max-w-56 truncate font-mono text-xs text-muted-foreground"
+              :title="repo.url"
+            >
+              {{ repo.url }}
+            </TableCell>
+            <TableCell>
+              <Badge
+                v-if="repo.credentialFingerprint"
+                variant="outline"
+                :title="repo.credentialFingerprint"
+                class="font-mono text-xs"
+              >
+                {{ repo.credentialFingerprint.slice(0, 12) }}
+              </Badge>
+              <span v-else class="text-xs text-muted-foreground">
+                {{ t('repositories.anonymous') }}
+              </span>
+            </TableCell>
+            <TableCell>
+              <template v-if="repositories.validationResults[repo.id]">
+                <Badge
+                  v-if="repositories.validationResults[repo.id].valid"
+                  variant="outline"
+                  :title="repositories.validationResults[repo.id].message"
+                  class="border-status-success/30 bg-status-success-bg text-status-success"
+                >
+                  <CheckCircle2 aria-hidden="true" />
+                  {{ t('repositories.validationValid') }}
+                </Badge>
+                <Badge
+                  v-else
+                  variant="outline"
+                  :title="repositories.validationResults[repo.id].message"
+                  class="border-severity-critical/30 bg-severity-critical-bg text-severity-critical"
+                >
+                  <XCircle aria-hidden="true" />
+                  {{ t('repositories.validationInvalid') }}
+                </Badge>
+              </template>
+              <span v-else class="text-xs text-muted-foreground">
+                {{ t('repositories.notValidated') }}
+              </span>
+            </TableCell>
+            <TableCell class="text-xs">
+              <TimestampCell :value="repo.createdAt" mode="relative" />
+            </TableCell>
+            <TableCell class="text-right">
               <div class="flex justify-end gap-2">
-                <Button variant="outline" size="sm" @click="validate(repository.id)">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  :disabled="validatingId === repo.id"
+                  @click="validate(repo.id)"
+                >
+                  <Spinner v-if="validatingId === repo.id" data-icon="inline-start" />
+                  <ShieldCheck v-else data-icon="inline-start" aria-hidden="true" />
                   {{ t('repositories.validate') }}
                 </Button>
-                <Button variant="outline" size="sm" @click="remove(repository.id)">
-                  {{ t('repositories.remove') }}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  :aria-label="t('repositories.edit')"
+                  :title="t('repositories.edit')"
+                  @click="openEdit(repo)"
+                >
+                  <Pencil aria-hidden="true" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  class="text-destructive hover:text-destructive"
+                  :aria-label="t('repositories.remove')"
+                  :title="t('repositories.remove')"
+                  @click="askDelete(repo)"
+                >
+                  <Trash2 aria-hidden="true" />
                 </Button>
               </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </Card>
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+    </DataTableContainer>
+
+    <Empty v-else class="border border-dashed border-border bg-card py-12">
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <ServerCog aria-hidden="true" />
+        </EmptyMedia>
+        <EmptyTitle>{{ t('repositories.empty') }}</EmptyTitle>
+      </EmptyHeader>
+      <EmptyContent>
+        <Button type="button" @click="openCreate">
+          <Plus data-icon="inline-start" aria-hidden="true" />
+          {{ t('repositories.add') }}
+        </Button>
+      </EmptyContent>
+    </Empty>
+
+    <RepositoryFormSheet v-model:open="formOpen" :repository="editingRepo" />
+    <ConfirmDeleteDialog
+      v-model:open="deleteDialogOpen"
+      :title="t('repositories.deleteTitle')"
+      :description="t('repositories.deleteDescription', { name: deleteTarget?.name ?? '' })"
+      :pending="deleting"
+      @confirm="confirmDelete"
+    />
   </div>
 </template>

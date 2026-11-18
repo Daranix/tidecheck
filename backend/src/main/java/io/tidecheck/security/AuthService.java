@@ -8,7 +8,6 @@ import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Arrays;
 import java.util.Base64;
 import java.util.Optional;
 import javax.crypto.Mac;
@@ -37,7 +36,6 @@ public class AuthService {
     private final Duration sessionTtl;
     private final String cookieName;
     private final boolean secureCookie;
-    private final SecureRandom random = new SecureRandom();
 
     @Inject
     public AuthService(

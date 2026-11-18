@@ -1,6 +1,8 @@
 package io.tidecheck.scanner;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -52,15 +54,41 @@ class ScannerParsingTest {
     }
 
     @Test
-    void parsesDockleAlerts() {
+    void parsesDockleStringAlertsAndObjectAlerts() {
         String json = """
-                {"details":[{"code":"DKL-DI-0001","level":"WARN","title":"root",
-                  "alerts":[{"message":"runs as root"}]}]}
+                {"details":[
+                  {"code":"DKL-DI-0001","level":"WARN","title":"root",
+                   "alerts":[{"message":"runs as root"}]},
+                  {"code":"CIS-DI-0005","level":"INFO","title":"content trust",
+                   "alerts":["export DOCKER_CONTENT_TRUST=1"]}
+                ]}
                 """;
         DockleAdapter adapter = new DockleAdapter(process(json), new ObjectMapper(), "scanners", "amd64");
         ScanReport report = adapter.scan(TARGET);
-        assertEquals(Severity.MEDIUM, report.findings().getFirst().severity());
-        assertEquals("runs as root", report.findings().getFirst().detail());
+        assertEquals(2, report.findings().size());
+        assertEquals(Severity.MEDIUM, report.findings().get(0).severity());
+        assertEquals("runs as root", report.findings().get(0).detail());
+        assertEquals(Severity.INFO, report.findings().get(1).severity());
+        assertEquals("export DOCKER_CONTENT_TRUST=1", report.findings().get(1).detail());
+    }
+
+    @Test
+    void grypeArgumentsDoNotPassUnsupportedExitCodeFlag() {
+        GrypeAdapter adapter = new GrypeAdapter(process("{}"), new ObjectMapper(), "scanners", "amd64");
+        List<String> args = adapter.arguments(TARGET);
+        assertFalse(args.contains("--exit-code"));
+        assertTrue(args.contains("-o"));
+        assertTrue(args.contains("json"));
+    }
+
+    @Test
+    void nonZeroExitWithNonJsonOutputThrowsWithExitCode() {
+        ScannerProcess failing = (executable, arguments) -> new ScannerProcess.ProcessResult(
+                2, "fatal error".getBytes(StandardCharsets.UTF_8), "bad flag".getBytes(StandardCharsets.UTF_8));
+        GrypeAdapter adapter = new GrypeAdapter(failing, new ObjectMapper(), "scanners", "amd64");
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () -> adapter.scan(TARGET));
+        assertTrue(ex.getMessage().contains("exit code 2"));
+        assertTrue(ex.getMessage().contains("bad flag"));
     }
 
     @Test
