@@ -28,6 +28,25 @@ There is no default admin password. The application fails to start when these va
 | `TIDECHECK_BACKEND_IMAGE` | `tidecheck-backend:local` | Built backend image name in Compose. |
 | `TIDECHECK_FRONTEND_IMAGE` | `tidecheck-frontend:local` | Built frontend image name in Compose. |
 
+## Registry providers
+
+Repositories are typed as one of `DOCKER_HUB`, `GHCR`, `GITLAB`, `GITEA`, `GENERIC`, `NEXUS3`, `AZURE` or `GAR`. `GET /api/repositories/types` returns the supported list and the UI renders it from that endpoint with translated labels.
+
+Each type has a `RegistryAdapter` that validates the URL host/path and the credential shape locally:
+
+| Type | Expected URL | Credential |
+|---|---|---|
+| `DOCKER_HUB` | `docker.io`, `index.docker.io` or `registry-1.docker.io` | `username:token` |
+| `GHCR` | `ghcr.io` | token |
+| `GITLAB` | `registry.gitlab.com` or `registry.<host>.gitlab.com` | token/JWT |
+| `GITEA` | any HTTP(S) host (self-hosted) | token |
+| `GENERIC` | any OCI-compatible HTTP(S) host | token (optional) |
+| `NEXUS3` | path containing `/repository/` | `username:token` |
+| `AZURE` | `*.azurecr.io` | token/service principal |
+| `GAR` | `*-docker.pkg.dev` | JWT |
+
+Validation never contacts the registry and never returns the stored secret; only a fingerprint is exposed. Credentials remain AES-GCM encrypted at rest.
+
 ## Scanners
 
 `scanners/versions.env` pins Trivy `0.76.2`, Grype `0.122.1`, Syft `1.57.2` and Dockle `0.4.15`. `scanners/checksums-sha256.txt` contains the upstream SHA-256 values. `scanners/download.sh` downloads and verifies the archives at **image build time**; the runtime never downloads scanners and needs no Docker socket. Both `amd64` and `arm64` variants are installed in the corresponding image architecture.

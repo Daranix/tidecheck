@@ -6,6 +6,7 @@ Container CVE analysis for registry images and docker-archive imports. Tidecheck
 - **Frontend**: Vue 3 (`<script setup>`), Vue Router, Pinia, Tailwind 4, shadcn-vue components.
 - **Packaging**: JVM and native images for `linux/amd64` and `linux/arm64`; no Docker socket and no scanner downloads at runtime.
 - **Areas**: Dashboard, Images, Vulnerabilities, Repositories, Scheduled Scans.
+- **Registries**: Docker Hub, GHCR, GitLab, Gitea/Forgejo, generic OCI, Nexus3, Azure Container Registry and Google Artifact Registry, each with its own validation adapter (local checks only; no network calls during validation).
 
 See [docs/configuration.md](docs/configuration.md) for environment variables, TLS and rollback, and [docs/license.md](docs/license.md) for provenance.
 
@@ -60,8 +61,8 @@ Vite proxies `/api` to `http://localhost:8080`. Sign in with the bootstrap admin
 
 ```bash
 cd backend
-mvn verify                  # 27 unit tests, JaCoCo, Quarkus augmentation
-mvn verify -Pintegration    # adds @QuarkusTest scenarios via Dev Services (needs Docker)
+mvn verify                  # 68 unit tests, JaCoCo, Quarkus augmentation
+mvn verify -Pintegration    # adds 6 @QuarkusTest scenarios via Dev Services (needs Docker)
 
 cd frontend
 npm run build               # vue-tsc + Vite

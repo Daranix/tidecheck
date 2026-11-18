@@ -68,9 +68,9 @@ Project budget 800 lines overrides skill default 400; both recorded for literal 
 
 ### Verification notes
 
-- `@QuarkusTest` scenarios are tagged `integration` and run only with `mvn verify -Pintegration` (Dev Services needs Docker). Default `mvn verify` runs 27 unit tests locally.
+- `@QuarkusTest` scenarios are tagged `integration` and run only with `mvn verify -Pintegration` (Dev Services needs Docker). Default `mvn verify` runs 68 unit tests locally; the integration profile adds 6 API tests.
 - Playwright E2E stubs `/api/**`, so it runs without the backend or a database; `docker compose config --quiet` is validated separately in CI.
-- Docker daemon is unavailable in the local environment, so image builds and `docker compose up` are verified only in CI.
+- The integration profile was validated locally once Docker was available; image builds and `docker compose up` are still verified only in CI.
 
 ## Phase 5: Cleanup / Docs
 
