@@ -32,13 +32,13 @@ Project budget 800 lines overrides skill default 400; both recorded for literal 
 
 ## Phase 1: Foundation
 
-- [ ] 1.1 `backend/pom.xml`, `backend/src/main/resources/application.properties`: Quarkus 3.x/Java 21, JUnit 5, JaCoCo, native+JVM.
-- [ ] 1.2 `frontend/package.json`, `frontend/vite.config.ts`, `frontend/components.json`: Vitest, Playwright, coverage, shadcn-vue.
-- [ ] 1.3 `backend/src/main/resources/db/migration/V1__schema.sql`: schema/indexes: images, repositories, scan_jobs, findings, schedules.
-- [ ] 1.4 `backend/src/main/java/io/tidecheck/domain/{Image,Repository,ScanJob,Finding,Schedule}.java`: entities.
-- [ ] 1.5 `backend/src/main/java/io/tidecheck/datasource/DataSourceConfig.java`: Agroal/Panache PostgreSQL; SQLite deferred.
-- [ ] 1.6 `backend/src/main/java/io/tidecheck/security/{AuthService,SessionFilter}.java`: hashed credentials, secure session.
-- [ ] 1.7 `docker-compose.example.yml`: app + DB, localhost bind, TLS.
+- [x] 1.1 `backend/pom.xml`, `backend/src/main/resources/application.properties`: Quarkus 3.x/Java 21, JUnit 5, JaCoCo, native+JVM.
+- [x] 1.2 `frontend/package.json`, `frontend/vite.config.ts`, `frontend/components.json`: Vitest, Playwright, coverage, shadcn-vue.
+- [x] 1.3 `backend/src/main/resources/db/migration/V1__schema.sql`: schema/indexes: images, repositories, scan_jobs, findings, schedules.
+- [x] 1.4 `backend/src/main/java/io/tidecheck/domain/{Image,Repository,ScanJob,Finding,Schedule}.java`: entities.
+- [x] 1.5 `backend/src/main/java/io/tidecheck/datasource/DataSourceConfig.java`: Agroal/Panache PostgreSQL; SQLite deferred.
+- [x] 1.6 `backend/src/main/java/io/tidecheck/security/{AuthService,SessionFilter}.java`: hashed credentials, secure session.
+- [x] 1.7 `docker-compose.example.yml`: app + DB, localhost bind, TLS.
 
 ## Phase 2: Core
 
