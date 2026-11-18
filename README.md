@@ -24,6 +24,22 @@ openspec/changes/tidecheck-mvp/  SDD proposal, specs, design and tasks
 .github/workflows/            CI, draft release and publish pipelines
 ```
 
+## Makefile quick start
+
+`make help` lists every target. The first invocation generates local secrets in `.env` (Compose) and `backend/.env` (Quarkus dev mode), both gitignored, and prints the bootstrap admin password once.
+
+```bash
+make check          # verify Java, Maven, Node, npm and Docker
+make setup          # generate secrets and install frontend dependencies
+make dev            # API + SPA with hot reload; Docker provides Dev Services
+make up             # or build and start the full stack at http://localhost:3000
+make test           # backend tests + frontend typecheck and unit tests
+make build          # Quarkus package + Vite build
+make down           # stop the stack, keep the database volume
+```
+
+On Windows, `make dev` opens one terminal per service. Rotate local secrets with `make secrets-force`. Nothing in the Makefile pushes images or contacts registries.
+
 ## Local development
 
 Generate the bootstrap secrets first:
