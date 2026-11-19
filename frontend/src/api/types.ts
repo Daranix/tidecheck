@@ -85,6 +85,15 @@ export interface JobView {
   finishedAt: string | null
 }
 
+export interface ImageScanOverviewView {
+  imageId: number
+  reference: string
+  architecture: string
+  sourceType: 'REGISTRY' | 'ARCHIVE'
+  scanCount: number
+  lastJob: JobView | null
+}
+
 export interface DashboardView {
   activeImages: number
   openFindings: number

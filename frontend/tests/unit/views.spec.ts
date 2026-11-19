@@ -171,6 +171,142 @@ describe('Views and AppShell', () => {
     })
   })
 
+  it('renders the Images tab with last scan status and failure reason', async () => {
+    const i18n = createTestI18n('en')
+    const router = makeRouter()
+    await router.push('/vulnerabilities?tab=images')
+    await router.isReady()
+
+    const failedJob = {
+      id: 42,
+      imageId: 1,
+      imageReference: 'ghcr.io/tidecheck/api:1.4.0',
+      scheduleId: null,
+      status: 'FAILED',
+      scanners: ['trivy', 'grype'],
+      triggeredBy: 'scheduler',
+      errorMessage: 'trivy: exit code 1 | grype: database download failed',
+      createdAt: '2026-11-18T10:00:00Z',
+      startedAt: '2026-11-18T10:00:01Z',
+      finishedAt: '2026-11-18T10:02:11Z',
+    }
+
+    mockedApiFetch.mockImplementation(async (path: string) => {
+      if (path === '/scans/overview') {
+        return [
+          {
+            imageId: 1,
+            reference: 'ghcr.io/tidecheck/api:1.4.0',
+            architecture: 'amd64',
+            sourceType: 'REGISTRY',
+            scanCount: 3,
+            lastJob: failedJob,
+          },
+        ]
+      }
+      return []
+    })
+
+    const wrapper = mount(VulnerabilitiesView, {
+      global: { plugins: [i18n, router] },
+    })
+    await flushPromises()
+
+    expect(mockedApiFetch).toHaveBeenCalledWith('/scans/overview', {
+      signal: expect.any(AbortSignal),
+    })
+    expect(wrapper.text()).toContain('ghcr.io/tidecheck/api:1.4.0')
+    expect(wrapper.text()).toContain('Failed')
+    expect(wrapper.text()).toContain('trivy: exit code 1')
+    expect(wrapper.find('[title="trivy: exit code 1 | grype: database download failed"]').exists()).toBe(true)
+  })
+
+  it('switches between Findings and Images tabs and keeps the route query', async () => {
+    const i18n = createTestI18n('en')
+    const router = makeRouter()
+    await router.push('/vulnerabilities?severity=HIGH')
+    await router.isReady()
+
+    mockedApiFetch.mockResolvedValue([])
+
+    const wrapper = mount(VulnerabilitiesView, {
+      global: { plugins: [i18n, router] },
+    })
+    await flushPromises()
+
+    const imagesTab = wrapper.findAll('[role="tab"]').find((tab) => tab.text() === 'Images')
+    expect(imagesTab).toBeTruthy()
+    await imagesTab!.trigger('mousedown')
+    await flushPromises()
+
+    expect(router.currentRoute.value.query).toEqual({ severity: 'HIGH', tab: 'images' })
+    expect(wrapper.text()).toContain('Image scan status')
+
+    const findingsTab = wrapper.findAll('[role="tab"]').find((tab) => tab.text() === 'Findings')
+    await findingsTab!.trigger('mousedown')
+    await flushPromises()
+
+    expect(router.currentRoute.value.query).toEqual({ severity: 'HIGH' })
+    expect(wrapper.find('search').exists()).toBe(true)
+  })
+
+  it('loads scan history when the history action is used', async () => {
+    const i18n = createTestI18n('en')
+    const router = makeRouter()
+    await router.push('/vulnerabilities?tab=images')
+    await router.isReady()
+
+    const job = {
+      id: 42,
+      imageId: 1,
+      imageReference: 'ghcr.io/tidecheck/api:1.4.0',
+      scheduleId: null,
+      status: 'FAILED',
+      scanners: ['trivy'],
+      triggeredBy: 'scheduler',
+      errorMessage: 'trivy: exit code 1',
+      createdAt: '2026-11-18T10:00:00Z',
+      startedAt: '2026-11-18T10:00:01Z',
+      finishedAt: '2026-11-18T10:02:11Z',
+    }
+
+    mockedApiFetch.mockImplementation(async (path: string) => {
+      if (path === '/scans/overview') {
+        return [
+          {
+            imageId: 1,
+            reference: 'ghcr.io/tidecheck/api:1.4.0',
+            architecture: 'amd64',
+            sourceType: 'REGISTRY',
+            scanCount: 1,
+            lastJob: job,
+          },
+        ]
+      }
+      if (path.startsWith('/scans?imageId=')) {
+        return [job]
+      }
+      return []
+    })
+
+    const wrapper = mount(VulnerabilitiesView, {
+      global: { plugins: [i18n, router] },
+    })
+    await flushPromises()
+
+    const historyButton = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('History'))
+    expect(historyButton).toBeTruthy()
+    await historyButton!.trigger('click')
+    await flushPromises()
+
+    expect(mockedApiFetch).toHaveBeenCalledWith('/scans?imageId=1&limit=100', {
+      signal: expect.any(AbortSignal),
+    })
+    expect(document.body.textContent).toContain('#42')
+  })
+
   it('mounts RepositoriesView and ScheduledScansView with API data', async () => {
     const i18n = createTestI18n('en')
     mockedApiFetch.mockImplementation(async (path: string) => {

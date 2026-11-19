@@ -11,6 +11,8 @@ interface Fixtures {
   repositories?: Array<Record<string, unknown>>
   schedules?: Array<Record<string, unknown>>
   findings?: Array<Record<string, unknown>>
+  scanOverview?: Array<Record<string, unknown>>
+  scanHistory?: Array<Record<string, unknown>>
 }
 
 async function selectOption(
@@ -28,6 +30,8 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
   const repositories = [...(fixtures.repositories ?? [])]
   const schedules = [...(fixtures.schedules ?? [])]
   const findings = [...(fixtures.findings ?? [])]
+  const scanOverview = [...(fixtures.scanOverview ?? [])]
+  const scanHistory = [...(fixtures.scanHistory ?? [])]
 
   await page.route('**/api/**', async (route) => {
     const request = route.request()
@@ -157,6 +161,8 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
         finishedAt: '2026-11-18T10:00:05Z',
       }]))
     }
+    if (path === '/scans/overview' && method === 'GET') return route.fulfill(json(scanOverview))
+    if (path === '/scans' && method === 'GET') return route.fulfill(json(scanHistory))
     if (path === '/scans' && method === 'POST') return route.fulfill(json({ id: 100 }, 202))
     if (path.startsWith('/schedules/') && method === 'DELETE') {
       const id = Number(path.split('/')[2])
@@ -298,6 +304,49 @@ test('triage opens finding details and changes status', async ({ page }) => {
   await detailSheet.getByRole('button', { name: 'Close' }).click()
 
   await expect(page.getByRole('combobox', { name: 'CVE-2026-0001 Status' })).toContainText('IGNORED')
+})
+
+test('vulnerabilities images tab shows last scan status, failure reason, and history', async ({ page }) => {
+  const failedJob = {
+    id: 42,
+    imageId: 1,
+    imageReference: 'ghcr.io/acme/api:1.4.0',
+    scheduleId: null,
+    status: 'FAILED',
+    scanners: ['trivy', 'grype'],
+    triggeredBy: 'scheduler',
+    errorMessage: 'trivy: exit code 1 | grype: database download failed',
+    createdAt: '2026-11-18T10:00:00Z',
+    startedAt: '2026-11-18T10:00:01Z',
+    finishedAt: '2026-11-18T10:02:11Z',
+  }
+
+  await stubApi(page, {
+    scanOverview: [{
+      imageId: 1,
+      reference: 'ghcr.io/acme/api:1.4.0',
+      architecture: 'amd64',
+      sourceType: 'REGISTRY',
+      scanCount: 3,
+      lastJob: failedJob,
+    }],
+    scanHistory: [failedJob],
+  })
+
+  await page.goto('/vulnerabilities?tab=images')
+  await expect(page.getByRole('cell', { name: 'ghcr.io/acme/api:1.4.0' })).toBeVisible()
+  await expect(page.getByText('Failed', { exact: true })).toBeVisible()
+  await expect(page.getByText('trivy: exit code 1', { exact: false })).toBeVisible()
+
+  await page.getByRole('button', { name: 'History' }).click()
+  const sheet = page.getByRole('dialog')
+  await expect(sheet.getByText('Scan history')).toBeVisible()
+  await expect(sheet.getByText('grype: database download failed')).toBeVisible()
+  await sheet.getByRole('button', { name: 'Close' }).click()
+
+  await page.getByRole('tab', { name: 'Findings' }).click()
+  await expect(page).toHaveURL(/\/vulnerabilities$/)
+  await expect(page.getByRole('tab', { name: 'Findings' })).toHaveAttribute('aria-selected', 'true')
 })
 
 test('schedule creation, toggle, run history, and removal work', async ({ page }) => {

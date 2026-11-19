@@ -6,6 +6,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import ConfirmDeleteDialog from '@/components/shared/ConfirmDeleteDialog.vue'
 import JobStatusBadge from '@/components/shared/JobStatusBadge.vue'
 import LocaleSelector from '@/components/shared/LocaleSelector.vue'
+import ScanDiagnostics from '@/components/shared/ScanDiagnostics.vue'
 import SeverityBadge from '@/components/shared/SeverityBadge.vue'
 import ThemeToggle from '@/components/shared/ThemeToggle.vue'
 import TimestampCell from '@/components/shared/TimestampCell.vue'
@@ -68,6 +69,31 @@ describe('Shared UI components and helpers', () => {
       global: { plugins: [i18n] },
     })
     expect(empty.text()).toBe('—')
+  })
+
+  it('splits scan diagnostics into causes and supports truncation', () => {
+    const i18n = createTestI18n('en')
+
+    const full = mount(ScanDiagnostics, {
+      props: { message: 'trivy: exit code 1 | grype: timeout |  ' },
+      global: { plugins: [i18n] },
+    })
+    expect(full.findAll('li')).toHaveLength(2)
+    expect(full.text()).toContain('trivy: exit code 1')
+    expect(full.text()).toContain('grype: timeout')
+
+    const empty = mount(ScanDiagnostics, {
+      props: { message: null },
+      global: { plugins: [i18n] },
+    })
+    expect(empty.findAll('li')).toHaveLength(0)
+
+    const truncated = mount(ScanDiagnostics, {
+      props: { message: 'trivy: exit code 1 | grype: timeout', truncate: true },
+      global: { plugins: [i18n] },
+    })
+    expect(truncated.findAll('li')).toHaveLength(0)
+    expect(truncated.find('[title]').attributes('title')).toBe('trivy: exit code 1 | grype: timeout')
   })
 
   it('renders ThemeToggle and LocaleSelector and NotFoundView', () => {

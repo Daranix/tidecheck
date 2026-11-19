@@ -171,6 +171,30 @@ export interface MessageSchema {
     triageDescription: string
     openDetails: string
   }
+  scans: {
+    tabFindings: string
+    tabImages: string
+    imagesTitle: string
+    imagesDescription: string
+    reference: string
+    architecture: string
+    source: string
+    sourceRegistry: string
+    sourceArchive: string
+    lastScan: string
+    neverScanned: string
+    started: string
+    duration: string
+    scanCount: string
+    history: string
+    historyTitle: string
+    historyDescription: string
+    historyEmpty: string
+    failureReason: string
+    warnings: string
+    refresh: string
+    scanNow: string
+  }
   repositories: {
     title: string
     description: string

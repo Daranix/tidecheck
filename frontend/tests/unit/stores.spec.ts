@@ -1,11 +1,12 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiFetch } from '@/api/client'
-import type { DashboardView, FindingView } from '@/api/types'
+import type { DashboardView, FindingView, ImageScanOverviewView, JobView } from '@/api/types'
 import { useDashboardStore } from '@/stores/dashboard'
 import { useFindingsStore } from '@/stores/findings'
 import { useImagesStore } from '@/stores/images'
 import { useRepositoriesStore } from '@/stores/repositories'
+import { useScansStore } from '@/stores/scans'
 import { useSchedulesStore } from '@/stores/schedules'
 
 vi.mock('@/api/client', () => ({ apiFetch: vi.fn() }))
@@ -241,5 +242,56 @@ describe('Pinia stores', () => {
       method: 'POST',
       body: JSON.stringify({ imageId: 7, scanners: ['trivy'] }),
     })
+  })
+
+  it('loads the scan overview and per-image history', async () => {
+    const job: JobView = {
+      id: 42,
+      imageId: 1,
+      imageReference: 'alpine:3.20',
+      scheduleId: null,
+      status: 'RUNNING',
+      scanners: ['trivy'],
+      triggeredBy: 'user',
+      errorMessage: null,
+      createdAt: '2026-11-18T10:00:00Z',
+      startedAt: '2026-11-18T10:00:01Z',
+      finishedAt: null,
+    }
+    const overview: ImageScanOverviewView[] = [
+      {
+        imageId: 1,
+        reference: 'alpine:3.20',
+        architecture: 'amd64',
+        sourceType: 'REGISTRY',
+        scanCount: 2,
+        lastJob: job,
+      },
+    ]
+    const history: JobView[] = [{ ...job, status: 'COMPLETED', finishedAt: '2026-11-18T10:00:05Z' }]
+    mockedApiFetch.mockResolvedValueOnce(overview).mockResolvedValueOnce(history)
+
+    const scans = useScansStore()
+    expect(scans.hasActiveJob).toBe(false)
+
+    await scans.load()
+
+    expect(mockedApiFetch).toHaveBeenCalledWith('/scans/overview', {
+      signal: expect.any(AbortSignal),
+    })
+    expect(scans.overview).toEqual(overview)
+    expect(scans.hasActiveJob).toBe(true)
+
+    await scans.loadHistory(1)
+
+    expect(mockedApiFetch).toHaveBeenCalledWith('/scans?imageId=1&limit=100', {
+      signal: expect.any(AbortSignal),
+    })
+    expect(scans.history).toEqual(history)
+
+    scans.clear()
+    expect(scans.overview).toEqual([])
+    expect(scans.history).toEqual([])
+    expect(scans.overviewStatus).toBe('idle')
   })
 })

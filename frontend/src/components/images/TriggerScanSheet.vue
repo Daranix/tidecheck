@@ -28,10 +28,16 @@ import { SUPPORTED_SCANNERS, type ScannerName } from '@/schemas/constants'
 import { createTriggerScanSchema } from '@/schemas/scans'
 import { useImagesStore } from '@/stores/images'
 
+type ScanTarget = Pick<ImageView, 'id' | 'reference' | 'architecture'>
+
 const open = defineModel<boolean>('open', { default: false })
 
 const { image } = defineProps<{
-  image: ImageView | null
+  image: ScanTarget | null
+}>()
+
+const emit = defineEmits<{
+  queued: []
 }>()
 
 const images = useImagesStore()
@@ -77,6 +83,7 @@ const submit = handleSubmit(
       await images.triggerScan(formValues.imageId, formValues.scanners)
       toast.success(t('images.scanQueued'))
       open.value = false
+      emit('queued')
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : t('common.errorPrefix'))
     }
