@@ -146,6 +146,24 @@ export interface MessageSchema {
     deleteTitle: string
     deleteDescription: string
     noImagesForSelect: string
+    lastScan: string
+    detailTitle: string
+    detailDescription: string
+    statsTotalScans: string
+    statsCompletedScans: string
+    statsOpenVulns: string
+    statsCriticalHigh: string
+    tabScans: string
+    tabVulnerabilities: string
+    vulnerabilitiesEmpty: string
+    openInVulnerabilities: string
+    clearHistory: string
+    historyCleared: string
+    viewLogs: string
+    logsTitle: string
+    logsEmpty: string
+    logsUnavailable: string
+    logsLive: string
   }
   findings: {
     title: string
@@ -195,6 +213,7 @@ export interface MessageSchema {
     refresh: string
     scanNow: string
     summaryAll: string
+    summarySuccess: string
     summaryFailing: string
     summaryNeverScanned: string
     filterEmpty: string
@@ -244,6 +263,16 @@ export interface MessageSchema {
     url: string
     credentialColumn: string
     anonymous: string
+    discover: string
+    discoverTitle: string
+    discoverDescription: string
+    discoverSelectAll: string
+    discoverRegister: string
+    discoverRegistered: string
+    discoverEmpty: string
+    imagesColumn: string
+    sync: string
+    syncDone: string
     created: string
     validationStatus: string
     validationValid: string

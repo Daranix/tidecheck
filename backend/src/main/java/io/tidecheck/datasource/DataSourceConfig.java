@@ -8,7 +8,7 @@ import java.util.Locale;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 /**
- * Datasource seam for the MVP. PostgreSQL is the only active kind; SQLite is deferred.
+ * Datasource seam supporting PostgreSQL (default) and SQLite.
  */
 @ApplicationScoped
 public class DataSourceConfig {
@@ -18,11 +18,12 @@ public class DataSourceConfig {
     @Inject
     public DataSourceConfig(
             @ConfigProperty(name = "tidecheck.datasource.kind", defaultValue = "postgresql") String kind) {
-        if (!"postgresql".equalsIgnoreCase(kind)) {
+        String normalized = kind == null ? "" : kind.trim().toLowerCase(Locale.ROOT);
+        if (!"postgresql".equals(normalized) && !"sqlite".equals(normalized)) {
             throw new IllegalStateException(
-                    "Unsupported datasource '" + kind + "'; SQLite is deferred in the MVP");
+                    "Unsupported datasource '" + kind + "'; expected 'postgresql' or 'sqlite'");
         }
-        this.kind = kind.toLowerCase(Locale.ROOT);
+        this.kind = normalized;
     }
 
     public String kind() {

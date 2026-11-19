@@ -24,6 +24,7 @@ import lombok.RequiredArgsConstructor;
 public class AuthResource {
 
     private final AuthService authService;
+    private final UserService users;
 
     public record LoginRequest(
             @NotBlank(message = "Username is required") String username,
@@ -40,21 +41,24 @@ public class AuthResource {
     @Path("/login")
     @Consumes(MediaType.APPLICATION_JSON)
     public Response login(@Valid LoginRequest request) {
-        boolean authenticated = false;
+        String username = null;
         try {
-            authenticated = request != null
-                    && authService.verifyCredentials(request.username(), request.password());
+            if (request != null) {
+                username = users.authenticate(request.username(), request.password())
+                        .map(user -> user.username)
+                        .orElse(null);
+            }
         } finally {
             if (request != null && request.password() != null) {
                 Arrays.fill(request.password(), '\0');
             }
         }
-        if (!authenticated) {
+        if (username == null) {
             return Response.status(Response.Status.UNAUTHORIZED)
                     .entity(Map.of("error", "invalid credentials"))
                     .build();
         }
-        String token = authService.issueSession(request.username());
+        String token = authService.issueSession(username);
         int maxAge = Math.toIntExact(authService.sessionTtl().getSeconds());
         NewCookie cookie = new NewCookie.Builder(authService.cookieName())
                 .value(token)
@@ -64,7 +68,7 @@ public class AuthResource {
                 .sameSite(NewCookie.SameSite.STRICT)
                 .maxAge(maxAge)
                 .build();
-        return Response.ok(Map.of("username", request.username())).cookie(cookie).build();
+        return Response.ok(Map.of("username", username)).cookie(cookie).build();
     }
 
     @POST

@@ -45,12 +45,13 @@ describe('scanFilters', () => {
   })
 
   it('counts buckets in one pass without double counting', () => {
-    expect(countScanFilters(items)).toEqual({ total: 3, failing: 1, never: 1 })
-    expect(countScanFilters([])).toEqual({ total: 0, failing: 0, never: 0 })
+    expect(countScanFilters(items)).toEqual({ total: 3, success: 1, failing: 1, never: 1 })
+    expect(countScanFilters([])).toEqual({ total: 0, success: 0, failing: 0, never: 0 })
   })
 
   it('matches rows per filter', () => {
     expect(items.filter((item) => matchesScanFilter(item, 'all'))).toHaveLength(3)
+    expect(items.filter((item) => matchesScanFilter(item, 'success'))).toEqual([healthy])
     expect(items.filter((item) => matchesScanFilter(item, 'failing'))).toEqual([failing])
     expect(items.filter((item) => matchesScanFilter(item, 'never'))).toEqual([never])
   })

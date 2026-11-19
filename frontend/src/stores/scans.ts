@@ -34,6 +34,11 @@ export const useScansStore = defineStore('scans', () => {
     await historyResource.execute(id)
   }
 
+  async function clearHistory(id: number): Promise<void> {
+    await apiFetch<{ deleted: number }>(`/scans?imageId=${id}`, { method: 'DELETE' })
+    await Promise.all([historyResource.execute(id), overviewResource.refresh()])
+  }
+
   function clear(): void {
     overviewResource.clear()
     historyResource.clear()
@@ -51,6 +56,7 @@ export const useScansStore = defineStore('scans', () => {
     historyError: historyResource.error,
     load: overviewResource.refresh,
     loadHistory,
+    clearHistory,
     clear,
   }
 })

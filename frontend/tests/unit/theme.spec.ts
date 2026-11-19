@@ -37,9 +37,15 @@ describe('useTheme', () => {
     initializeTheme()
     const { theme, resolvedTheme, setTheme } = useTheme()
 
-    expect(theme.value).toBe('system')
+    expect(theme.value).toBe('dark')
+    expect(resolvedTheme.value).toBe('dark')
+    expect(document.documentElement.classList.contains('dark')).toBe(true)
+
+    setTheme('light')
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light')
     expect(resolvedTheme.value).toBe('light')
     expect(document.documentElement.classList.contains('light')).toBe(true)
+    expect(document.documentElement.dataset.theme).toBe('light')
 
     setTheme('dark')
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark')

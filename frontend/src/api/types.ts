@@ -52,6 +52,17 @@ export interface RepositoryInput {
   clearCredential?: boolean
 }
 
+export interface RepositoryCatalogView {
+  images: string[]
+  message: string
+}
+
+export interface RepositorySyncView {
+  discovered: number
+  added: number
+  message: string
+}
+
 export interface ScheduleView {
   id: number
   name: string
@@ -83,6 +94,14 @@ export interface JobView {
   createdAt: string
   startedAt: string | null
   finishedAt: string | null
+}
+
+export interface ScanLogsView {
+  jobId: number
+  status: JobStatus
+  offset: number
+  content: string
+  finished: boolean
 }
 
 export interface ImageScanOverviewView {

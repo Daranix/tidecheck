@@ -12,12 +12,8 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 public class TrivyAdapter extends AbstractJsonScanner {
 
     @Inject
-    public TrivyAdapter(
-            ScannerProcess process,
-            ObjectMapper mapper,
-            @ConfigProperty(name = "tidecheck.scanners.root") String scannersRoot,
-            @ConfigProperty(name = "tidecheck.scanners.architecture") String architecture) {
-        super(process, mapper, scannersRoot, architecture);
+    public TrivyAdapter(ScannerProcess process, ObjectMapper mapper) {
+        super(process, mapper);
     }
 
     @Override

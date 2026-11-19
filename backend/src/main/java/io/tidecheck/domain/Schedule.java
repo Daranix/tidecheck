@@ -1,11 +1,10 @@
 package io.tidecheck.domain;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import java.time.Instant;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "schedules")
@@ -20,8 +19,8 @@ public class Schedule extends IdentityEntity {
     @Column(nullable = false)
     public String cron;
 
-    @JdbcTypeCode(SqlTypes.ARRAY)
-    @Column(nullable = false, columnDefinition = "text[]")
+    @Convert(converter = StringArrayConverter.class)
+    @Column(nullable = false)
     public String[] scanners;
 
     @Column(nullable = false)

@@ -3,34 +3,23 @@ package io.tidecheck.scanner;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.inject.Inject;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 abstract class AbstractJsonScanner implements Scanner {
 
     private final ScannerProcess process;
-    private final String scannersRoot;
-    private final String architecture;
     protected final ObjectMapper mapper;
 
     @Inject
-    protected AbstractJsonScanner(
-            ScannerProcess process,
-            ObjectMapper mapper,
-            @ConfigProperty(name = "tidecheck.scanners.root") String scannersRoot,
-            @ConfigProperty(name = "tidecheck.scanners.architecture") String architecture) {
+    protected AbstractJsonScanner(ScannerProcess process, ObjectMapper mapper) {
         this.process = process;
         this.mapper = mapper;
-        this.scannersRoot = scannersRoot;
-        this.architecture = architecture;
     }
 
     @Override
     public final ScanReport scan(ScanTarget target) {
-        String executable = Path.of(scannersRoot, architecture, name()).toString();
-        ScannerProcess.ProcessResult result = process.run(executable, arguments(target));
+        ScannerProcess.ProcessResult result = process.run(name(), arguments(target));
         List<String> warnings = new ArrayList<>();
         String stderr = result.stderrUtf8().trim();
         if (!stderr.isBlank()) {

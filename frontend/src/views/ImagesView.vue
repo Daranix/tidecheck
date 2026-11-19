@@ -9,17 +9,20 @@ import {
   Trash2,
   Upload,
 } from '@lucide/vue'
-import { useClipboard } from '@vueuse/core'
+import { useClipboard, useIntervalFn } from '@vueuse/core'
 import type { AcceptableValue } from 'reka-ui'
 import { Field as VeeField, useForm } from 'vee-validate'
-import { computed, onMounted, shallowRef, useTemplateRef } from 'vue'
+import { computed, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
-import type { ImageView } from '@/api/types'
+import type { ImageScanOverviewView, ImageView } from '@/api/types'
 import ImportArchiveSheet from '@/components/images/ImportArchiveSheet.vue'
 import TriggerScanSheet from '@/components/images/TriggerScanSheet.vue'
 import PageHeader from '@/components/PageHeader.vue'
+import ScanSummaryBar from '@/components/scans/ScanSummaryBar.vue'
 import ConfirmDeleteDialog from '@/components/shared/ConfirmDeleteDialog.vue'
 import DataTableContainer from '@/components/shared/DataTableContainer.vue'
+import JobStatusBadge from '@/components/shared/JobStatusBadge.vue'
 import TableSkeleton from '@/components/shared/TableSkeleton.vue'
 import TimestampCell from '@/components/shared/TimestampCell.vue'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -53,18 +56,23 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { useTidecheckI18n } from '@/i18n'
+import { matchesScanFilter, type ScanFilter } from '@/lib/scanFilters'
 import { focusFirstInvalidField, toZodTypedSchema } from '@/lib/zod-schema'
 import { SUPPORTED_ARCHITECTURES, type ImageArchitecture } from '@/schemas/constants'
 import { createRegisterImageSchema } from '@/schemas/images'
 import { useImagesStore } from '@/stores/images'
+import { useScansStore } from '@/stores/scans'
 
 const images = useImagesStore()
+const scans = useScansStore()
+const router = useRouter()
 const { t } = useTidecheckI18n()
 
 const formRef = useTemplateRef<HTMLFormElement>('formElement')
 const importOpen = shallowRef(false)
 const scanSheetOpen = shallowRef(false)
 const scanTarget = shallowRef<ImageView | null>(null)
+const scanFilter = shallowRef<ScanFilter>('all')
 const deleteDialogOpen = shallowRef(false)
 const deleteTarget = shallowRef<ImageView | null>(null)
 const deleting = shallowRef(false)
@@ -83,8 +91,55 @@ const { handleSubmit, isSubmitting, resetForm, setFieldValue, values } = useForm
   validateOnMount: false,
 })
 
+const overviewByImageId = computed(() => {
+  const map = new Map<number, ImageScanOverviewView>()
+  for (const item of scans.overview) {
+    map.set(item.imageId, item)
+  }
+  return map
+})
+
+const filteredImages = computed(() => {
+  if (scanFilter.value === 'all') return images.items
+  return images.items.filter((image) => {
+    const overview = overviewByImageId.value.get(image.id) ?? {
+      imageId: image.id,
+      reference: image.reference,
+      architecture: image.architecture,
+      sourceType: image.sourceType,
+      scanCount: 0,
+      lastJob: null,
+    }
+    return matchesScanFilter(overview, scanFilter.value)
+  })
+})
+
 onMounted(() => {
   void images.load()
+  void scans.load()
+})
+
+const { pause: pausePoll, resume: resumePoll } = useIntervalFn(
+  () => {
+    void scans.load()
+  },
+  3000,
+  { immediate: false },
+)
+
+watch(
+  () => scans.hasActiveJob,
+  (active) => {
+    if (active) resumePoll()
+    else pausePoll()
+  },
+  { immediate: true },
+)
+
+watch(scanSheetOpen, (isOpen, wasOpen) => {
+  if (wasOpen && !isOpen) {
+    void scans.load()
+  }
 })
 
 function onArchitectureChange(value: AcceptableValue): void {
@@ -128,6 +183,10 @@ async function copyDigest(image: ImageView): Promise<void> {
   } catch {
     // Ignore clipboard write failure in restricted contexts.
   }
+}
+
+function openDetail(image: ImageView): void {
+  void router.push({ name: 'image-detail', params: { id: image.id } })
 }
 
 function openScanSheet(image: ImageView): void {
@@ -243,18 +302,25 @@ async function confirmDelete(): Promise<void> {
         {{ t('images.tracked') }}
       </h2>
 
+      <ScanSummaryBar
+        v-if="scans.overview.length"
+        v-model:filter="scanFilter"
+        :items="scans.overview"
+      />
+
       <Card v-if="images.loading && !images.items.length">
         <TableSkeleton :rows="4" :columns="6" />
       </Card>
 
       <DataTableContainer
-        v-else-if="images.items.length"
+        v-else-if="filteredImages.length"
         label-id="tracked-images-heading"
       >
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead>{{ t('images.referenceColumn') }}</TableHead>
+              <TableHead>{{ t('images.lastScan') }}</TableHead>
               <TableHead>{{ t('images.source') }}</TableHead>
               <TableHead>{{ t('images.arch') }}</TableHead>
               <TableHead>{{ t('images.digest') }}</TableHead>
@@ -264,9 +330,29 @@ async function confirmDelete(): Promise<void> {
             </TableRow>
           </TableHeader>
           <TableBody>
-            <TableRow v-for="image in images.items" :key="image.id">
+            <TableRow
+              v-for="image in filteredImages"
+              :key="image.id"
+              class="cursor-pointer"
+              @click="openDetail(image)"
+            >
               <TableCell class="font-mono text-xs font-medium text-foreground">
-                {{ image.reference }}
+                <button
+                  type="button"
+                  class="text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  @click.stop="openDetail(image)"
+                >
+                  {{ image.reference }}
+                </button>
+              </TableCell>
+              <TableCell>
+                <JobStatusBadge
+                  v-if="overviewByImageId.get(image.id)?.lastJob"
+                  :status="overviewByImageId.get(image.id)!.lastJob!.status"
+                />
+                <span v-else class="text-xs text-muted-foreground">
+                  {{ t('scans.neverScanned') }}
+                </span>
               </TableCell>
               <TableCell>
                 <Badge variant="secondary">
@@ -286,7 +372,7 @@ async function confirmDelete(): Promise<void> {
                     variant="ghost"
                     size="icon-xs"
                     :aria-label="t('common.copy')"
-                    @click="copyDigest(image)"
+                    @click.stop="copyDigest(image)"
                   >
                     <Check v-if="copied && copiedText === image.digest" aria-hidden="true" />
                     <Copy v-else aria-hidden="true" />
@@ -306,7 +392,7 @@ async function confirmDelete(): Promise<void> {
                     type="button"
                     variant="outline"
                     size="sm"
-                    @click="openScanSheet(image)"
+                    @click.stop="openScanSheet(image)"
                   >
                     <Play data-icon="inline-start" aria-hidden="true" />
                     {{ t('images.scanNow') }}
@@ -316,7 +402,7 @@ async function confirmDelete(): Promise<void> {
                     variant="ghost"
                     size="sm"
                     class="text-destructive hover:text-destructive"
-                    @click="askDelete(image)"
+                    @click.stop="askDelete(image)"
                   >
                     <Trash2 data-icon="inline-start" aria-hidden="true" />
                     {{ t('images.remove') }}
@@ -327,6 +413,15 @@ async function confirmDelete(): Promise<void> {
           </TableBody>
         </Table>
       </DataTableContainer>
+
+      <Empty v-else-if="images.items.length" class="border border-dashed border-border bg-card py-12">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <Container aria-hidden="true" />
+          </EmptyMedia>
+          <EmptyTitle>{{ t('scans.filterEmpty') }}</EmptyTitle>
+        </EmptyHeader>
+      </Empty>
 
       <Empty v-else class="border border-dashed border-border bg-card py-12">
         <EmptyHeader>

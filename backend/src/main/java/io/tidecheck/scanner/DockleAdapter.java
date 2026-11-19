@@ -13,12 +13,8 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 public class DockleAdapter extends AbstractJsonScanner {
 
     @Inject
-    public DockleAdapter(
-            ScannerProcess process,
-            ObjectMapper mapper,
-            @ConfigProperty(name = "tidecheck.scanners.root") String scannersRoot,
-            @ConfigProperty(name = "tidecheck.scanners.architecture") String architecture) {
-        super(process, mapper, scannersRoot, architecture);
+    public DockleAdapter(ScannerProcess process, ObjectMapper mapper) {
+        super(process, mapper);
     }
 
     @Override

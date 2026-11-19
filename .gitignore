@@ -9,6 +9,8 @@
 **/.codegraph/
 **/.env
 *.log
+*.db
+**/scan-logs/
 .DS_Store
 .idea/
 .vscode/

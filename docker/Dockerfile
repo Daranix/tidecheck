@@ -1,10 +1,10 @@
 # syntax=docker/dockerfile:1.7
 # Unified JVM image bundling the Vue SPA inside Quarkus META-INF/resources,
 # the backend runtime, and pinned multi-arch scanners on port 8080.
-ARG NODE_IMAGE=node@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
-ARG MAVEN_IMAGE=maven@sha256:781f1da87cd3d142e66e47cc149c4582a652fb7f574648206d1e956170c0dc90
-ARG ALPINE_IMAGE=alpine@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
-ARG JRE_IMAGE=eclipse-temurin@sha256:e1898fd6a11fc965a994d8ace186fd3585aeb636cf8f05f47a723fcfee0b0918
+ARG NODE_IMAGE=node:24-alpine
+ARG MAVEN_IMAGE=maven:3.9-eclipse-temurin-21
+ARG ALPINE_IMAGE=alpine:3.21
+ARG JRE_IMAGE=eclipse-temurin:21-jre-alpine
 
 FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS frontend-build
 WORKDIR /workspace
@@ -39,8 +39,7 @@ RUN mkdir -p /opt/tidecheck \
     && chown -R 10001:10001 /opt/tidecheck
 COPY --link --chown=10001:10001 --from=backend-build /workspace/target/quarkus-app /opt/tidecheck/quarkus-app
 COPY --link --chown=10001:10001 --from=scanner-download /opt/tidecheck/scanners /opt/tidecheck/scanners
-ENV TIDECHECK_SCANNERS_ROOT=/opt/tidecheck/scanners \
-    TIDECHECK_SCANNER_ARCH=${TARGETARCH} \
+ENV PATH="/opt/tidecheck/scanners/${TARGETARCH}:${PATH}" \
     TIDECHECK_IMAGE_FETCHER=skopeo
 WORKDIR /opt/tidecheck
 USER 10001:10001

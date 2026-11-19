@@ -1,6 +1,7 @@
 package io.tidecheck.scan;
 
 import io.quarkus.panache.common.Sort;
+import io.tidecheck.domain.Finding;
 import io.tidecheck.domain.Image;
 import io.tidecheck.domain.ScanJob;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -155,6 +156,22 @@ public class ScanJobService {
             return ScanJob.findAll(sort).page(0, pageSize).list();
         }
         return ScanJob.find("imageId", sort, imageId).page(0, pageSize).list();
+    }
+
+    /** Removes all finished (COMPLETED/FAILED) scan jobs and their findings for an image. */
+    @Transactional
+    public List<Long> clearFinishedForImage(Long imageId) {
+        List<ScanJob.Status> finishedStatuses = List.of(ScanJob.Status.COMPLETED, ScanJob.Status.FAILED);
+        List<Long> jobIds = ScanJob.<ScanJob>list("imageId = ?1 and status in ?2", imageId, finishedStatuses)
+                .stream()
+                .map(job -> job.id)
+                .toList();
+        if (jobIds.isEmpty()) {
+            return List.of();
+        }
+        Finding.delete("scanJobId in ?1", jobIds);
+        ScanJob.delete("id in ?1", jobIds);
+        return jobIds;
     }
 
     public static int clampHistoryLimit(int limit) {

@@ -77,7 +77,7 @@ describe('Views and AppShell', () => {
     })
   })
 
-  it('renders AppShell with five navigation areas', async () => {
+  it('renders AppShell with four navigation areas', async () => {
     const i18n = createTestI18n('en')
     const router = makeRouter()
     await router.push('/')
@@ -90,7 +90,7 @@ describe('Views and AppShell', () => {
 
     expect(wrapper.text()).toContain('Dashboard')
     expect(wrapper.text()).toContain('Images')
-    expect(wrapper.text()).toContain('Vulnerabilities')
+    expect(wrapper.text()).not.toContain('Vulnerabilities')
     expect(wrapper.text()).toContain('Repositories')
     expect(wrapper.text()).toContain('Scheduled Scans')
   })

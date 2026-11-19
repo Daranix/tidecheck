@@ -1,13 +1,12 @@
 package io.tidecheck.domain;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import java.time.Instant;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "scan_jobs")
@@ -23,8 +22,8 @@ public class ScanJob extends IdentityEntity {
     @Column(nullable = false)
     public Status status = Status.QUEUED;
 
-    @JdbcTypeCode(SqlTypes.ARRAY)
-    @Column(nullable = false, columnDefinition = "text[]")
+    @Convert(converter = StringArrayConverter.class)
+    @Column(nullable = false)
     public String[] scanners;
 
     @Column(nullable = false)

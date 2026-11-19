@@ -1,7 +1,13 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { apiFetch } from '@/api/client'
-import type { RepositoryInput, RepositoryType, RepositoryView } from '@/api/types'
+import type {
+  RepositoryCatalogView,
+  RepositoryInput,
+  RepositorySyncView,
+  RepositoryType,
+  RepositoryView,
+} from '@/api/types'
 import { useAsyncData } from '@/composables/useAsyncData'
 
 export interface ValidationResult {
@@ -63,6 +69,14 @@ export const useRepositoriesStore = defineStore('repositories', () => {
     return result
   }
 
+  async function discoverCatalog(id: number): Promise<RepositoryCatalogView> {
+    return apiFetch<RepositoryCatalogView>(`/repositories/${id}/catalog`)
+  }
+
+  async function sync(id: number): Promise<RepositorySyncView> {
+    return apiFetch<RepositorySyncView>(`/repositories/${id}/sync`, { method: 'POST' })
+  }
+
   function clear(): void {
     list.clear()
     typesResource.clear()
@@ -85,5 +99,7 @@ export const useRepositoriesStore = defineStore('repositories', () => {
     update,
     remove,
     validate,
+    discoverCatalog,
+    sync,
   }
 })

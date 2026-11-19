@@ -43,7 +43,8 @@ class ScanExecutorTest {
         jobService = mock(ScanJobService.class);
         findingService = mock(FindingService.class);
         imageService = mock(ImageService.class);
-        executor = new ScanExecutor(registry, jobService, findingService, imageService, mapper);
+        executor = new ScanExecutor(
+                registry, jobService, findingService, imageService, mock(ScanLogService.class), mapper);
     }
 
     @Test

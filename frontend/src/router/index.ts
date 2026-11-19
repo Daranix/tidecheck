@@ -35,6 +35,12 @@ const router = createRouter({
           meta: { titleKey: 'nav.images' },
         },
         {
+          path: 'images/:id',
+          name: 'image-detail',
+          component: () => import('@/views/ImageDetailView.vue'),
+          meta: { titleKey: 'images.detailTitle' },
+        },
+        {
           path: 'vulnerabilities',
           name: 'vulnerabilities',
           component: () => import('@/views/VulnerabilitiesView.vue'),

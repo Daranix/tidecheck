@@ -24,6 +24,7 @@ interface Bucket {
 
 const buckets = computed<Bucket[]>(() => [
   { value: 'all', label: t('scans.summaryAll'), count: counts.value.total },
+  { value: 'success', label: t('scans.summarySuccess'), count: counts.value.success },
   {
     value: 'failing',
     label: t('scans.summaryFailing'),
@@ -42,7 +43,7 @@ function select(next: ScanFilter): void {
   <div
     role="group"
     :aria-label="t('scans.imagesTitle')"
-    class="grid grid-cols-3 divide-x divide-border border border-border bg-card"
+    class="grid grid-cols-2 divide-x divide-y divide-border border border-border bg-card sm:grid-cols-4 sm:divide-y-0"
   >
     <button
       v-for="bucket in buckets"

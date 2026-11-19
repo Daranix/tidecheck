@@ -21,7 +21,7 @@ class ScannerParsingTest {
                   {"VulnerabilityID":"CVE-1","Severity":"HIGH","PkgName":"openssl",
                    "InstalledVersion":"1.0","Description":"issue"}]}]}
                 """;
-        TrivyAdapter adapter = new TrivyAdapter(process(json), new ObjectMapper(), "scanners", "amd64");
+        TrivyAdapter adapter = new TrivyAdapter(process(json), new ObjectMapper());
         ScanReport report = adapter.scan(TARGET);
         assertEquals(1, report.findings().size());
         NormalizedFinding finding = report.findings().getFirst();
@@ -36,7 +36,7 @@ class ScannerParsingTest {
                 {"matches":[{"vulnerability":{"id":"GHSA-1","severity":"Critical",
                   "description":"rce"},"artifact":{"name":"lodash","version":"4.0"}}]}
                 """;
-        GrypeAdapter adapter = new GrypeAdapter(process(json), new ObjectMapper(), "scanners", "amd64");
+        GrypeAdapter adapter = new GrypeAdapter(process(json), new ObjectMapper());
         ScanReport report = adapter.scan(TARGET);
         assertEquals(Severity.CRITICAL, report.findings().getFirst().severity());
         assertEquals("lodash", report.findings().getFirst().component());
@@ -47,7 +47,7 @@ class ScannerParsingTest {
         String json = """
                 {"artifacts":[{"name":"zlib","version":"1.3","purl":"pkg:apk/zlib@1.3"}]}
                 """;
-        SyftAdapter adapter = new SyftAdapter(process(json), new ObjectMapper(), "scanners", "amd64");
+        SyftAdapter adapter = new SyftAdapter(process(json), new ObjectMapper());
         ScanReport report = adapter.scan(TARGET);
         assertEquals(Severity.INFO, report.findings().getFirst().severity());
         assertEquals("pkg:apk/zlib@1.3", report.findings().getFirst().vulnId());
@@ -63,7 +63,7 @@ class ScannerParsingTest {
                    "alerts":["export DOCKER_CONTENT_TRUST=1"]}
                 ]}
                 """;
-        DockleAdapter adapter = new DockleAdapter(process(json), new ObjectMapper(), "scanners", "amd64");
+        DockleAdapter adapter = new DockleAdapter(process(json), new ObjectMapper());
         ScanReport report = adapter.scan(TARGET);
         assertEquals(2, report.findings().size());
         assertEquals(Severity.MEDIUM, report.findings().get(0).severity());
@@ -74,7 +74,7 @@ class ScannerParsingTest {
 
     @Test
     void grypeArgumentsDoNotPassUnsupportedExitCodeFlag() {
-        GrypeAdapter adapter = new GrypeAdapter(process("{}"), new ObjectMapper(), "scanners", "amd64");
+        GrypeAdapter adapter = new GrypeAdapter(process("{}"), new ObjectMapper());
         List<String> args = adapter.arguments(TARGET);
         assertFalse(args.contains("--exit-code"));
         assertTrue(args.contains("-o"));
@@ -85,7 +85,7 @@ class ScannerParsingTest {
     void nonZeroExitWithNonJsonOutputThrowsWithExitCode() {
         ScannerProcess failing = (executable, arguments) -> new ScannerProcess.ProcessResult(
                 2, "fatal error".getBytes(StandardCharsets.UTF_8), "bad flag".getBytes(StandardCharsets.UTF_8));
-        GrypeAdapter adapter = new GrypeAdapter(failing, new ObjectMapper(), "scanners", "amd64");
+        GrypeAdapter adapter = new GrypeAdapter(failing, new ObjectMapper());
         IllegalStateException ex = assertThrows(IllegalStateException.class, () -> adapter.scan(TARGET));
         assertTrue(ex.getMessage().contains("exit code 2"));
         assertTrue(ex.getMessage().contains("bad flag"));
@@ -95,7 +95,7 @@ class ScannerParsingTest {
     void recordsStderrAsWarning() {
         ScannerProcess fake = (executable, arguments) -> new ScannerProcess.ProcessResult(
                 0, "{}".getBytes(StandardCharsets.UTF_8), "notice".getBytes(StandardCharsets.UTF_8));
-        TrivyAdapter adapter = new TrivyAdapter(fake, new ObjectMapper(), "scanners", "amd64");
+        TrivyAdapter adapter = new TrivyAdapter(fake, new ObjectMapper());
         ScanReport report = adapter.scan(TARGET);
         assertTrue(report.warnings().stream().anyMatch(warning -> warning.contains("notice")));
     }

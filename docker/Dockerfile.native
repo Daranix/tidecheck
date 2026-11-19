@@ -3,9 +3,9 @@
 # the Mandrel native executable, and pinned multi-arch scanners on port 8080.
 # The Mandrel builder runs under the TARGET platform (native or QEMU) without
 # needing a Docker socket inside the build.
-ARG NODE_IMAGE=node@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
-ARG MAVEN_IMAGE=maven@sha256:781f1da87cd3d142e66e47cc149c4582a652fb7f574648206d1e956170c0dc90
-ARG ALPINE_IMAGE=alpine@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+ARG NODE_IMAGE=node:24-alpine
+ARG MAVEN_IMAGE=maven:3.9-eclipse-temurin-21
+ARG ALPINE_IMAGE=alpine:3.21
 ARG BUILDER_IMAGE=quay.io/quarkus/ubi9-quarkus-mandrel-builder-image@sha256:814579d0cad736f838e737e6a6ea32e26f613155616d04b1434b00ce1da2319d
 ARG RUNTIME_IMAGE=registry.access.redhat.com/ubi9/ubi-minimal@sha256:d8162789d7913ef8941481687b92ab4bbec311870948f66cf52b9cc7e0c57c06
 
@@ -48,8 +48,7 @@ RUN mkdir -p /opt/tidecheck \
     && chown -R 10001:10001 /opt/tidecheck
 COPY --link --chown=10001:10001 --from=backend-build /workspace/target/*-runner /opt/tidecheck/tidecheck
 COPY --link --chown=10001:10001 --from=scanner-download /opt/tidecheck/scanners /opt/tidecheck/scanners
-ENV TIDECHECK_SCANNERS_ROOT=/opt/tidecheck/scanners \
-    TIDECHECK_SCANNER_ARCH=${TARGETARCH} \
+ENV PATH="/opt/tidecheck/scanners/${TARGETARCH}:${PATH}" \
     TIDECHECK_IMAGE_FETCHER=skopeo
 WORKDIR /opt/tidecheck
 USER 10001:10001

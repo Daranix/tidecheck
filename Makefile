@@ -6,6 +6,7 @@
         up down restart ps logs compose-check build build-backend build-frontend \
         build-image build-images native build-native-image test test-backend \
         test-integration test-frontend test-e2e test-all audit typecheck \
+        migrate migrate-info migrate-validate migrate-repair \
         hash-password clean clean-all
 
 .DEFAULT_GOAL := help
@@ -18,7 +19,22 @@ COMPOSE    ?= docker compose
 COMPOSE_FILE ?= docker-compose.example.yml
 COMPOSE_CMD  = $(COMPOSE) -f $(COMPOSE_FILE) --env-file .env
 
+-include backend/.env
+
 IMAGE ?= tidecheck:local
+
+ifeq ($(QUARKUS_PROFILE),sqlite)
+  SQLITE_PATH      ?= $(or $(TIDECHECK_SQLITE_PATH),tidecheck.db)
+  FLYWAY_URL       ?= jdbc:sqlite:$(SQLITE_PATH)
+  FLYWAY_LOCATIONS ?= filesystem:src/main/resources/db/migration/sqlite
+  FLYWAY_ARGS       = -Dflyway.url=$(FLYWAY_URL) -Dflyway.locations=$(FLYWAY_LOCATIONS)
+else
+  FLYWAY_URL       ?= $(or $(DATABASE_URL),jdbc:postgresql://localhost:5432/tidecheck)
+  FLYWAY_USER      ?= $(or $(POSTGRES_USER),tidecheck)
+  FLYWAY_PASSWORD  ?= $(or $(POSTGRES_PASSWORD),tidecheck)
+  FLYWAY_LOCATIONS ?= filesystem:src/main/resources/db/migration/postgresql
+  FLYWAY_ARGS       = -Dflyway.url=$(FLYWAY_URL) -Dflyway.user=$(FLYWAY_USER) -Dflyway.password=$(FLYWAY_PASSWORD) -Dflyway.locations=$(FLYWAY_LOCATIONS)
+endif
 
 help:
 	@echo Tidecheck - available targets
@@ -49,6 +65,10 @@ help:
 	@echo   test-all          Everything above plus npm audit
 	@echo   audit             npm audit --audit-level=high
 	@echo   typecheck         vue-tsc --noEmit
+	@echo   migrate           Run Flyway database migrations
+	@echo   migrate-info      Show Flyway migration status
+	@echo   migrate-validate  Validate applied Flyway migrations
+	@echo   migrate-repair    Repair Flyway schema history table
 	@echo   hash-password     Hash a password: make hash-password PASSWORD='secret'
 	@echo   clean             Remove build outputs and test reports
 	@echo   clean-all         Also remove frontend/node_modules
@@ -145,6 +165,18 @@ audit:
 
 typecheck:
 	cd frontend && $(NPM) run typecheck
+
+migrate:
+	cd backend && $(MVN) -B org.flywaydb:flyway-maven-plugin:migrate $(FLYWAY_ARGS)
+
+migrate-info:
+	cd backend && $(MVN) -B org.flywaydb:flyway-maven-plugin:info $(FLYWAY_ARGS)
+
+migrate-validate:
+	cd backend && $(MVN) -B org.flywaydb:flyway-maven-plugin:validate $(FLYWAY_ARGS)
+
+migrate-repair:
+	cd backend && $(MVN) -B org.flywaydb:flyway-maven-plugin:repair $(FLYWAY_ARGS)
 
 hash-password:
 	@$(JAVA) tools/HashPassword.java "$(PASSWORD)"

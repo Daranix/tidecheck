@@ -5,6 +5,7 @@ import io.tidecheck.domain.ScanJob;
 import io.tidecheck.mapper.EntityMapper;
 import io.tidecheck.scan.ScanJobService;
 import io.tidecheck.scan.ScanJobService.JobView;
+import io.tidecheck.scan.ScanLogService;
 import io.tidecheck.scan.ScanOverviewService;
 import io.tidecheck.scan.ScanOverviewService.ImageScanOverview;
 import jakarta.inject.Inject;
@@ -14,9 +15,12 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.DELETE;
+import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.Context;
@@ -34,7 +38,16 @@ public class ScanResource {
 
     private final ScanJobService jobService;
     private final ScanOverviewService overviewService;
+    private final ScanLogService logService;
     private final EntityMapper mapper;
+
+    public record ScanLogsView(
+            Long jobId,
+            ScanJob.Status status,
+            long offset,
+            String content,
+            boolean finished) {
+    }
 
     public record ScanRequest(
             @NotNull(message = "Image ID is required") @Positive Long imageId,
@@ -76,6 +89,32 @@ public class ScanResource {
         Map<Long, String> imageReferences = jobService.imageReferencesFor(List.of(enqueued));
         JobView job = mapper.toJobView(enqueued, imageReferences.get(enqueued.imageId));
         return Response.status(Response.Status.ACCEPTED).entity(job).build();
+    }
+
+    @GET
+    @Path("/{id}/logs")
+    public Response logs(
+            @PathParam("id") Long id,
+            @QueryParam("offset") @DefaultValue("0") long offset) {
+        ScanJob job = ScanJob.findById(id);
+        if (job == null) {
+            return notFound("scan job").build();
+        }
+        ScanLogService.LogChunk chunk = logService.readFrom(id, offset);
+        boolean finished = job.status == ScanJob.Status.COMPLETED || job.status == ScanJob.Status.FAILED;
+        return Response.ok(new ScanLogsView(id, job.status, chunk.offset(), chunk.content(), finished)).build();
+    }
+
+    @DELETE
+    public Response clearHistory(@QueryParam("imageId") @NotNull @Positive Long imageId) {
+        if (Image.findById(imageId) == null) {
+            return notFound("image").build();
+        }
+        List<Long> deletedIds = jobService.clearFinishedForImage(imageId);
+        for (Long jobId : deletedIds) {
+            logService.delete(jobId);
+        }
+        return Response.ok(Map.of("deleted", deletedIds.size())).build();
     }
 
     private static Response.ResponseBuilder notFound(String entity) {

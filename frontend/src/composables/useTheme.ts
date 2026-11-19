@@ -5,8 +5,11 @@ export type ResolvedTheme = 'light' | 'dark'
 
 export const THEME_STORAGE_KEY = 'tidecheck.theme'
 
-const preference = shallowRef<ThemePreference>('system')
-const resolvedTheme = shallowRef<ResolvedTheme>('light')
+/** Fresh installs start in dark mode; an explicit choice in the toggle wins afterwards. */
+export const DEFAULT_THEME: ThemePreference = 'dark'
+
+const preference = shallowRef<ThemePreference>(DEFAULT_THEME)
+const resolvedTheme = shallowRef<ResolvedTheme>('dark')
 let listenerBound = false
 
 export function isThemePreference(value: unknown): value is ThemePreference {
@@ -14,9 +17,9 @@ export function isThemePreference(value: unknown): value is ThemePreference {
 }
 
 function readStoredPreference(): ThemePreference {
-  if (typeof localStorage === 'undefined') return 'system'
+  if (typeof localStorage === 'undefined') return DEFAULT_THEME
   const stored = localStorage.getItem(THEME_STORAGE_KEY)
-  return isThemePreference(stored) ? stored : 'system'
+  return isThemePreference(stored) ? stored : DEFAULT_THEME
 }
 
 function systemPrefersDark(): boolean {

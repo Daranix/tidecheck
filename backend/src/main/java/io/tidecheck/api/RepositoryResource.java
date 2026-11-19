@@ -1,7 +1,10 @@
 package io.tidecheck.api;
 
+import io.tidecheck.domain.Image;
 import io.tidecheck.domain.Repository;
+import io.tidecheck.image.ImageService;
 import io.tidecheck.registry.RegistryAdapters;
+import io.tidecheck.registry.RegistryCatalogService;
 import io.tidecheck.repository.RepositoryService;
 import io.tidecheck.repository.RepositoryService.CreateRepository;
 import io.tidecheck.repository.RepositoryService.RepositoryView;
@@ -19,6 +22,8 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 
 @Path("/api/repositories")
@@ -28,6 +33,11 @@ public class RepositoryResource {
 
     private final RepositoryService repositoryService;
     private final RegistryAdapters registryAdapters;
+    private final RegistryCatalogService catalogService;
+    private final ImageService imageService;
+
+    public record SyncResult(int discovered, int added, String message) {
+    }
 
     @GET
     public List<RepositoryView> list() {
@@ -71,6 +81,43 @@ public class RepositoryResource {
         return repositoryService.validate(id)
                 .map(view -> Response.ok(view).build())
                 .orElseGet(() -> notFound("repository").build());
+    }
+
+    @GET
+    @Path("/{id}/catalog")
+    public Response catalog(@PathParam("id") Long id) {
+        Repository repository = Repository.findById(id);
+        if (repository == null) {
+            return notFound("repository").build();
+        }
+        return Response.ok(catalogService.discover(repository)).build();
+    }
+
+    @POST
+    @Path("/{id}/sync")
+    public Response sync(@PathParam("id") Long id) {
+        Repository repository = Repository.findById(id);
+        if (repository == null) {
+            return notFound("repository").build();
+        }
+        RegistryCatalogService.CatalogResult catalog = catalogService.discover(repository);
+        Set<String> existing = Image.<Image>list("status", Image.Status.ACTIVE)
+                .stream()
+                .map(img -> img.reference)
+                .collect(Collectors.toSet());
+        int added = 0;
+        for (String ref : catalog.images()) {
+            if (!existing.contains(ref)) {
+                try {
+                    imageService.register(new ImageService.RegisterImage(ref, "amd64"));
+                    existing.add(ref);
+                    added++;
+                } catch (RuntimeException ignored) {
+                    // Skip references that fail validation/fetch so other discovered images still sync.
+                }
+            }
+        }
+        return Response.ok(new SyncResult(catalog.images().size(), added, catalog.message())).build();
     }
 
     private static Response.ResponseBuilder notFound(String entity) {

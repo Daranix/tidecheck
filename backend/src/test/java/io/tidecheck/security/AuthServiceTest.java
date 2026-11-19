@@ -10,22 +10,19 @@ import org.junit.jupiter.api.Test;
 class AuthServiceTest {
 
     private static final String SECRET = "test-session-secret-at-least-thirty-two-bytes";
-    private static final String HASH = AuthService.hashPassword("s3cret".toCharArray());
 
     private AuthService service() {
-        return new AuthService("admin", HASH, SECRET, Duration.ofHours(1), "tidecheck_session", false);
+        return new AuthService(SECRET, Duration.ofHours(1), "tidecheck_session", false);
     }
 
     @Test
-    void verifiesValidCredentials() {
-        assertTrue(service().verifyCredentials("admin", "s3cret".toCharArray()));
-    }
-
-    @Test
-    void rejectsWrongUsernameOrPassword() {
-        AuthService service = service();
-        assertFalse(service.verifyCredentials("other", "s3cret".toCharArray()));
-        assertFalse(service.verifyCredentials("admin", "wrong".toCharArray()));
+    void rejectsSecretsShorterThanThirtyTwoBytes() {
+        try {
+            new AuthService("too-short", Duration.ofHours(1), "tidecheck_session", false);
+            throw new AssertionError("Expected an IllegalStateException");
+        } catch (IllegalStateException expected) {
+            assertTrue(expected.getMessage().contains("at least 32 bytes"));
+        }
     }
 
     @Test
@@ -42,5 +39,8 @@ class AuthServiceTest {
         String token = service().issueSession("admin");
         assertTrue(service().verifySession(token).isPresent());
         assertFalse(service().verifySession(token.substring(0, token.length() - 2) + "xx").isPresent());
+        assertFalse(service().verifySession(null).isPresent());
+        assertFalse(service().verifySession("").isPresent());
+        assertFalse(service().verifySession("v1..admin.signature").isPresent());
     }
 }
