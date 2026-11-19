@@ -6,15 +6,21 @@ import io.tidecheck.domain.ScanJob;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.jboss.logging.Logger;
 
 @ApplicationScoped
 public class ScanJobService {
 
+    public static final int DEFAULT_HISTORY_LIMIT = 100;
+    public static final int MAX_HISTORY_LIMIT = 200;
+
+    private static final Logger LOG = Logger.getLogger(ScanJobService.class);
     private static final Set<String> SUPPORTED_SCANNERS = Set.of("trivy", "grype", "syft", "dockle");
 
     @Transactional
@@ -78,10 +84,52 @@ public class ScanJobService {
         }
         job.rawReport = rawReport;
         job.status = succeeded ? ScanJob.Status.COMPLETED : ScanJob.Status.FAILED;
-        job.errorMessage = warnings == null || warnings.isEmpty()
-                ? null
-                : String.join(" | ", warnings);
+        job.errorMessage = ScanDiagnostics.join(warnings);
         job.finishedAt = Instant.now();
+    }
+
+    /** Marks every job left {@code RUNNING} by a previous process as failed. */
+    @Transactional
+    public int recoverStale() {
+        List<ScanJob> running = ScanJob.find("status", ScanJob.Status.RUNNING).list();
+        if (running.isEmpty()) {
+            return 0;
+        }
+        Instant now = Instant.now();
+        for (ScanJob job : running) {
+            job.status = ScanJob.Status.FAILED;
+            job.errorMessage = ScanDiagnostics.sanitize(
+                    "interrupted: application restarted before the scan finished");
+            job.finishedAt = now;
+        }
+        LOG.warnf("Marked %d interrupted scan job(s) as FAILED", running.size());
+        return running.size();
+    }
+
+    /** Newest job per image, resolved with a single query ({@code max(id)} is monotonic). */
+    public List<ScanJob> latestByImage() {
+        return ScanJob.getEntityManager()
+                .createQuery("""
+                        select j from ScanJob j
+                        where j.id in (select max(i.id) from ScanJob i group by i.imageId)
+                        """, ScanJob.class)
+                .getResultList();
+    }
+
+    /** Number of jobs per image, resolved with a single grouped query. */
+    public Map<Long, Long> countsByImage() {
+        List<Object[]> rows = ScanJob.getEntityManager()
+                .createQuery("select j.imageId, count(j) from ScanJob j group by j.imageId", Object[].class)
+                .getResultList();
+        Map<Long, Long> counts = new HashMap<>();
+        for (Object[] row : rows) {
+            if (row != null && row.length >= 2
+                    && row[0] instanceof Number imageId
+                    && row[1] instanceof Number count) {
+                counts.put(imageId.longValue(), count.longValue());
+            }
+        }
+        return counts;
     }
 
     public List<ScanJob> recent(int limit) {
@@ -97,11 +145,20 @@ public class ScanJobService {
     }
 
     public List<ScanJob> history(Long imageId) {
+        return history(imageId, DEFAULT_HISTORY_LIMIT);
+    }
+
+    public List<ScanJob> history(Long imageId, int limit) {
         Sort sort = Sort.by("id").descending();
+        int pageSize = clampHistoryLimit(limit);
         if (imageId == null) {
-            return ScanJob.findAll(sort).page(0, 100).list();
+            return ScanJob.findAll(sort).page(0, pageSize).list();
         }
-        return ScanJob.find("imageId", sort, imageId).page(0, 100).list();
+        return ScanJob.find("imageId", sort, imageId).page(0, pageSize).list();
+    }
+
+    public static int clampHistoryLimit(int limit) {
+        return Math.max(1, Math.min(MAX_HISTORY_LIMIT, limit));
     }
 
     /** Batch-resolves image references for a list of jobs without N+1 queries. */

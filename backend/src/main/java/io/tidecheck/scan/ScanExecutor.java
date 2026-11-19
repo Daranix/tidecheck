@@ -52,7 +52,7 @@ public class ScanExecutor {
     private void execute(ScanJob job) {
         Optional<Image> image = imageService.findEntity(job.imageId);
         if (image.isEmpty()) {
-            jobService.finish(job.id, new byte[0], false, List.of("image not found"));
+            jobService.finish(job.id, new byte[0], false, List.of(ScanDiagnostics.sanitize("image not found")));
             return;
         }
 
@@ -66,8 +66,9 @@ public class ScanExecutor {
         for (String name : job.scanners) {
             Optional<Scanner> scanner = registry.get(name);
             if (scanner.isEmpty()) {
-                warnings.add(name + ": unknown scanner");
-                artifacts.putObject(name).put("error", "unknown scanner");
+                String reason = ScanDiagnostics.describe(name, "unknown scanner");
+                warnings.add(reason);
+                artifacts.putObject(name).put("error", reason);
                 continue;
             }
             try {
@@ -81,11 +82,9 @@ public class ScanExecutor {
                 warnings.addAll(report.warnings());
                 successful++;
             } catch (Exception exception) {
-                String message = exception.getMessage() == null
-                        ? exception.getClass().getSimpleName()
-                        : exception.getMessage();
-                warnings.add(name + ": " + message);
-                artifacts.putObject(name).put("error", message);
+                String reason = ScanDiagnostics.describe(name, exception);
+                warnings.add(reason);
+                artifacts.putObject(name).put("error", reason);
             }
         }
 
@@ -95,7 +94,7 @@ public class ScanExecutor {
             jobService.finish(job.id, raw, successful > 0, warnings);
         } catch (Exception exception) {
             jobService.finish(job.id, new byte[0], false,
-                    List.of("unable to persist results: " + exception.getMessage()));
+                    List.of(ScanDiagnostics.describe("unable to persist results", exception)));
         }
     }
 }

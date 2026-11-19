@@ -13,7 +13,10 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.tidecheck.domain.Finding;
 import io.tidecheck.domain.Image;
 import io.tidecheck.domain.ScanJob;
+import io.tidecheck.scan.ScanJobService;
+import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Tag;
@@ -23,6 +26,9 @@ import org.junit.jupiter.api.Test;
 @QuarkusTest
 @Tag("integration")
 class ApiIntegrationTest {
+
+    @Inject
+    ScanJobService jobService;
 
     @Test
     void anonymousRequestIsDenied() {
@@ -245,6 +251,79 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void scanVisibilityEndpointsRequireSession() {
+        given()
+                .when().get("/api/scans/overview")
+                .then()
+                .statusCode(401)
+                .body("error", equalTo("unauthorized"));
+
+        given()
+                .when().get("/api/scans?imageId=1")
+                .then()
+                .statusCode(401);
+    }
+
+    @Test
+    void scanOverviewAndHistoryExposeLatestJobPerImage() {
+        Image unscanned = persistImage("integration/overview-unscanned:1.0");
+        OverviewFixture fixture = persistScanOverviewFixture();
+        String cookie = loginCookie();
+
+        given()
+                .cookie("tidecheck_session", cookie)
+                .when().get("/api/scans/overview")
+                .then()
+                .statusCode(200)
+                .body("find { it.imageId == " + unscanned.id + " }.scanCount", equalTo(0))
+                .body("find { it.imageId == " + unscanned.id + " }.lastJob", nullValue())
+                .body("find { it.imageId == " + fixture.imageId() + " }.scanCount", equalTo(2))
+                .body("find { it.imageId == " + fixture.imageId() + " }.lastJob.status", equalTo("FAILED"))
+                .body("find { it.imageId == " + fixture.imageId() + " }.lastJob.errorMessage",
+                        containsString("trivy: boom"));
+
+        given()
+                .cookie("tidecheck_session", cookie)
+                .when().get("/api/scans?imageId=" + fixture.imageId())
+                .then()
+                .statusCode(200)
+                .body("$", hasSize(2))
+                .body("[0].id", equalTo(fixture.latestJobId().intValue()))
+                .body("[1].id", equalTo(fixture.olderJobId().intValue()));
+
+        given()
+                .cookie("tidecheck_session", cookie)
+                .when().get("/api/scans?imageId=" + fixture.imageId() + "&limit=1")
+                .then()
+                .statusCode(200)
+                .body("$", hasSize(1));
+
+        given()
+                .cookie("tidecheck_session", cookie)
+                .when().get("/api/scans?imageId=999999")
+                .then()
+                .statusCode(404)
+                .body("error", equalTo("image not found"));
+    }
+
+    @Test
+    void interruptedRunningJobsAreRecoveredAsFailures() {
+        Image image = persistImage("integration/stale-scan:1.0");
+        Long jobId = persistRunningJob(image.id);
+        jobService.recoverStale();
+        String cookie = loginCookie();
+
+        given()
+                .cookie("tidecheck_session", cookie)
+                .when().get("/api/scans?imageId=" + image.id)
+                .then()
+                .statusCode(200)
+                .body("find { it.id == " + jobId + " }.status", equalTo("FAILED"))
+                .body("find { it.id == " + jobId + " }.errorMessage", containsString("interrupted"))
+                .body("find { it.id == " + jobId + " }.finishedAt", notNullValue());
+    }
+
+    @Test
     void malformedCronIsRejected() {
         Image image = persistImage("integration/fixture:latest");
         String cookie = loginCookie();
@@ -300,7 +379,48 @@ class ApiIntegrationTest {
         return new FixtureIds(image.id, job.id, finding.id);
     }
 
+    @Transactional
+    OverviewFixture persistScanOverviewFixture() {
+        Image image = new Image();
+        image.reference = "integration/overview-latest:1.0";
+        image.architecture = "amd64";
+        image.persist();
+
+        ScanJob older = new ScanJob();
+        older.imageId = image.id;
+        older.status = ScanJob.Status.COMPLETED;
+        older.scanners = new String[] {"trivy"};
+        older.triggeredBy = "user";
+        older.createdAt = Instant.now().minusSeconds(120);
+        older.persist();
+
+        ScanJob latest = new ScanJob();
+        latest.imageId = image.id;
+        latest.status = ScanJob.Status.FAILED;
+        latest.scanners = new String[] {"trivy", "grype"};
+        latest.triggeredBy = "scheduler";
+        latest.errorMessage = "trivy: boom";
+        latest.persist();
+
+        return new OverviewFixture(image.id, older.id, latest.id);
+    }
+
+    @Transactional
+    Long persistRunningJob(Long imageId) {
+        ScanJob job = new ScanJob();
+        job.imageId = imageId;
+        job.status = ScanJob.Status.RUNNING;
+        job.scanners = new String[] {"trivy"};
+        job.triggeredBy = "user";
+        job.startedAt = Instant.now();
+        job.persist();
+        return job.id;
+    }
+
     private record FixtureIds(Long imageId, Long jobId, Long findingId) {
+    }
+
+    private record OverviewFixture(Long imageId, Long olderJobId, Long latestJobId) {
     }
 
     private static String loginCookie() {

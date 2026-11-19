@@ -1,6 +1,7 @@
 package io.tidecheck.scan;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
@@ -86,6 +87,30 @@ class ScanExecutorTest {
     }
 
     @Test
+    void failureDiagnosticsAreSanitizedAndCapped() throws Exception {
+        when(imageService.findEntity(7L)).thenReturn(Optional.of(image()));
+        when(jobService.claimQueued(5)).thenReturn(List.of(job(List.of("grype"))));
+        String noisy = "\u001B[31m" + "x".repeat(2_000) + "\u001B[0m";
+        when(registry.get("grype")).thenReturn(Optional.of(failingScanner("grype", noisy)));
+
+        executor.processQueuedJobs();
+
+        ArgumentCaptor<byte[]> raw = ArgumentCaptor.forClass(byte[].class);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<String>> warnings = ArgumentCaptor.forClass(List.class);
+        verify(jobService).finish(eq(42L), raw.capture(), eq(false), warnings.capture());
+
+        String diagnostic = warnings.getValue().getFirst();
+        assertTrue(diagnostic.startsWith("grype: "));
+        assertFalse(diagnostic.contains("\u001B"));
+        assertTrue(diagnostic.length() <= ScanDiagnostics.MAX_CAUSE_LENGTH);
+        assertTrue(diagnostic.endsWith("…"));
+
+        JsonNode artifacts = mapper.readTree(raw.getValue());
+        assertEquals(diagnostic, artifacts.get("grype").get("error").asText());
+    }
+
+    @Test
     void unknownScannerIsRecordedWithoutAbortingTheJob() {
         when(imageService.findEntity(7L)).thenReturn(Optional.of(image()));
         when(jobService.claimQueued(5)).thenReturn(List.of(job(List.of("missing"))));
@@ -145,6 +170,10 @@ class ScanExecutorTest {
     }
 
     private static Scanner failingScanner(String name) {
+        return failingScanner(name, "boom");
+    }
+
+    private static Scanner failingScanner(String name, String message) {
         return new Scanner() {
             @Override
             public String name() {
@@ -153,7 +182,7 @@ class ScanExecutorTest {
 
             @Override
             public ScanReport scan(ScanTarget target) {
-                throw new IllegalStateException("boom");
+                throw new IllegalStateException(message);
             }
         };
     }
