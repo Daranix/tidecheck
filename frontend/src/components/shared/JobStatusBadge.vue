@@ -36,7 +36,7 @@ const config = computed(() => STATUS_CONFIG[status] ?? STATUS_CONFIG.QUEUED)
 </script>
 
 <template>
-  <Badge variant="outline" :class="cn('font-medium', config.classes)">
+  <Badge variant="outline" :class="cn('font-medium uppercase tracking-wider', config.classes)">
     <component
       :is="config.icon"
       :class="cn(config.spin && 'motion-safe:animate-spin')"

@@ -23,6 +23,7 @@ import TriggerScanSheet from '@/components/images/TriggerScanSheet.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ImageScanHistorySheet from '@/components/scans/ImageScanHistorySheet.vue'
 import ImageScanTable from '@/components/scans/ImageScanTable.vue'
+import ScanSummaryBar from '@/components/scans/ScanSummaryBar.vue'
 import DataTableContainer from '@/components/shared/DataTableContainer.vue'
 import SeverityBadge from '@/components/shared/SeverityBadge.vue'
 import TableSkeleton from '@/components/shared/TableSkeleton.vue'
@@ -64,6 +65,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import FindingDetailSheet from '@/components/vulnerabilities/FindingDetailSheet.vue'
 import { useTidecheckI18n } from '@/i18n'
 import { useDomainLabels } from '@/i18n/domain'
+import type { ScanFilter } from '@/lib/scanFilters'
 import { useFindingsStore } from '@/stores/findings'
 import { useImagesStore } from '@/stores/images'
 import { useScansStore } from '@/stores/scans'
@@ -91,6 +93,7 @@ const scanSheetOpen = shallowRef(false)
 const scanTarget = shallowRef<Pick<ImageView, 'id' | 'reference' | 'architecture'> | null>(null)
 const historyOpen = shallowRef(false)
 const historyTarget = shallowRef<{ id: number; reference: string } | null>(null)
+const scanFilter = shallowRef<ScanFilter>('all')
 
 const selectedFinding = computed<FindingView | null>(
   () => findings.items.find((item) => item.id === selectedFindingId.value) ?? null,
@@ -264,7 +267,22 @@ function onScanQueued(): void {
 
 <template>
   <div class="flex flex-col gap-6 p-6 lg:p-8">
-    <PageHeader :title="t('findings.title')" :description="t('findings.description')" />
+    <PageHeader
+      :title="t('findings.title')"
+      :description="activeTab === 'images' ? t('scans.imagesDescription') : t('findings.description')"
+    >
+      <template v-if="activeTab === 'images'" #actions>
+        <Button
+          type="button"
+          variant="outline"
+          :disabled="scans.overviewLoading"
+          @click="refreshOverview"
+        >
+          <RefreshCw data-icon="inline-start" aria-hidden="true" />
+          {{ t('scans.refresh') }}
+        </Button>
+      </template>
+    </PageHeader>
 
     <Tabs
       :model-value="activeTab"
@@ -474,32 +492,19 @@ function onScanQueued(): void {
         </Empty>
       </TabsContent>
 
-      <TabsContent value="images" class="flex flex-col gap-6">
-        <div class="flex flex-wrap items-start justify-between gap-3">
-          <div class="flex flex-col gap-1">
-            <h2 class="text-base font-semibold text-foreground">{{ t('scans.imagesTitle') }}</h2>
-            <p class="text-sm text-muted-foreground">{{ t('scans.imagesDescription') }}</p>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            :disabled="scans.overviewLoading"
-            @click="refreshOverview"
-          >
-            <RefreshCw data-icon="inline-start" aria-hidden="true" />
-            {{ t('scans.refresh') }}
-          </Button>
-        </div>
-
+      <TabsContent value="images" class="flex flex-col gap-4">
         <Alert v-if="scans.overviewError" variant="destructive">
           <AlertCircle aria-hidden="true" />
           <AlertTitle>{{ t('common.errorPrefix') }}</AlertTitle>
           <AlertDescription>{{ scans.overviewError }}</AlertDescription>
         </Alert>
 
+        <ScanSummaryBar v-model:filter="scanFilter" :items="scans.overview" />
+
         <ImageScanTable
           :items="scans.overview"
           :loading="scans.overviewLoading"
+          :filter="scanFilter"
           @history="openHistory"
           @scan="openScanSheet"
         />

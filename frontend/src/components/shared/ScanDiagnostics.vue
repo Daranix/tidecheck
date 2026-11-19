@@ -17,11 +17,15 @@ const causes = computed(() =>
 </script>
 
 <template>
-  <span v-if="truncate && text" class="block max-w-xs truncate text-xs" :title="text">
+  <span v-if="truncate && text" class="block max-w-sm truncate text-xs" :title="text">
     {{ text }}
   </span>
-  <ul v-else-if="causes.length" class="flex flex-col gap-1 text-xs">
-    <li v-for="(cause, index) in causes" :key="index" class="break-words">
+  <ul v-else-if="causes.length" class="flex flex-col gap-1">
+    <li
+      v-for="(cause, index) in causes"
+      :key="index"
+      class="border-s-2 border-current/40 ps-2 font-mono text-xs leading-relaxed break-words"
+    >
       {{ cause }}
     </li>
   </ul>

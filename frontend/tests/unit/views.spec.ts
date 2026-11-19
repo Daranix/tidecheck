@@ -240,7 +240,7 @@ describe('Views and AppShell', () => {
     await flushPromises()
 
     expect(router.currentRoute.value.query).toEqual({ severity: 'HIGH', tab: 'images' })
-    expect(wrapper.text()).toContain('Image scan status')
+    expect(wrapper.text()).toContain('Latest scan per tracked image')
 
     const findingsTab = wrapper.findAll('[role="tab"]').find((tab) => tab.text() === 'Findings')
     await findingsTab!.trigger('mousedown')
@@ -248,6 +248,83 @@ describe('Views and AppShell', () => {
 
     expect(router.currentRoute.value.query).toEqual({ severity: 'HIGH' })
     expect(wrapper.find('search').exists()).toBe(true)
+  })
+
+  it('filters the scan overview by outcome', async () => {
+    const i18n = createTestI18n('en')
+    const router = makeRouter()
+    await router.push('/vulnerabilities?tab=images')
+    await router.isReady()
+
+    const baseJob = {
+      id: 1,
+      imageId: 1,
+      imageReference: 'ghcr.io/acme/api:1.4.0',
+      scheduleId: null,
+      status: 'FAILED',
+      scanners: ['trivy'],
+      triggeredBy: 'scheduler',
+      errorMessage: 'trivy: exit code 1',
+      createdAt: '2026-11-18T10:00:00Z',
+      startedAt: '2026-11-18T10:00:01Z',
+      finishedAt: '2026-11-18T10:02:11Z',
+    }
+
+    mockedApiFetch.mockImplementation(async (path: string) => {
+      if (path === '/scans/overview') {
+        return [
+          {
+            imageId: 1,
+            reference: 'ghcr.io/acme/api:1.4.0',
+            architecture: 'amd64',
+            sourceType: 'REGISTRY',
+            scanCount: 1,
+            lastJob: baseJob,
+          },
+          {
+            imageId: 2,
+            reference: 'ghcr.io/acme/worker:2.0.1',
+            architecture: 'arm64',
+            sourceType: 'ARCHIVE',
+            scanCount: 2,
+            lastJob: { ...baseJob, id: 2, status: 'COMPLETED', errorMessage: null },
+          },
+          {
+            imageId: 3,
+            reference: 'alpine:3.20',
+            architecture: 'amd64',
+            sourceType: 'REGISTRY',
+            scanCount: 0,
+            lastJob: null,
+          },
+        ]
+      }
+      return []
+    })
+
+    const wrapper = mount(VulnerabilitiesView, {
+      global: { plugins: [i18n, router] },
+    })
+    await flushPromises()
+
+    const summary = wrapper.get('[role="group"]')
+    expect(summary.text()).toContain('All images')
+
+    const failing = summary.findAll('button').find((button) => button.text().includes('Failing'))
+    await failing!.trigger('click')
+    await flushPromises()
+
+    expect(failing!.attributes('aria-pressed')).toBe('true')
+    expect(wrapper.text()).toContain('ghcr.io/acme/api:1.4.0')
+    expect(wrapper.text()).not.toContain('ghcr.io/acme/worker:2.0.1')
+    expect(wrapper.text()).not.toContain('alpine:3.20')
+
+    const never = summary.findAll('button').find((button) => button.text().includes('Never scanned'))
+    await never!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('alpine:3.20')
+    expect(wrapper.text()).not.toContain('ghcr.io/acme/api:1.4.0')
   })
 
   it('loads scan history when the history action is used', async () => {
@@ -296,7 +373,7 @@ describe('Views and AppShell', () => {
 
     const historyButton = wrapper
       .findAll('button')
-      .find((button) => button.text().includes('History'))
+      .find((button) => (button.attributes('aria-label') ?? '').startsWith('Open scan history'))
     expect(historyButton).toBeTruthy()
     await historyButton!.trigger('click')
     await flushPromises()
@@ -304,7 +381,7 @@ describe('Views and AppShell', () => {
     expect(mockedApiFetch).toHaveBeenCalledWith('/scans?imageId=1&limit=100', {
       signal: expect.any(AbortSignal),
     })
-    expect(document.body.textContent).toContain('#42')
+    expect(document.body.textContent).toContain('Scan failed')
   })
 
   it('mounts RepositoriesView and ScheduledScansView with API data', async () => {

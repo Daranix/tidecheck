@@ -194,6 +194,13 @@ export interface MessageSchema {
     warnings: string
     refresh: string
     scanNow: string
+    summaryAll: string
+    summaryFailing: string
+    summaryNeverScanned: string
+    filterEmpty: string
+    openHistory: string
+    startScan: string
+    scanFailedTitle: string
   }
   repositories: {
     title: string

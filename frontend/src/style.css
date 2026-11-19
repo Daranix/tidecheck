@@ -3,13 +3,16 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
-  --font-sans: "Public Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  /* Lyra: monospace-first, boxy, sharp. JetBrains Mono drives the whole console. */
+  --font-sans: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-prose: "Public Sans Variable", ui-sans-serif, system-ui, sans-serif;
 
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
+  /* Lyra locks the radius to zero: every surface is a hard-edged plane. */
+  --radius-sm: 0rem;
+  --radius-md: 0rem;
+  --radius-lg: 0rem;
+  --radius-xl: 0rem;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -62,7 +65,7 @@
 
 :root {
   color-scheme: light dark;
-  --radius: 0.625rem;
+  --radius: 0rem;
 
   --background: oklch(0.985 0.004 220);
   --foreground: oklch(0.18 0.024 240);
@@ -224,6 +227,15 @@
 }
 
 .tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Lyra micro-label: uppercase tracked type used for table heads and section markers. */
+.label-micro {
+  font-size: 0.6875rem;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   font-variant-numeric: tabular-nums;
 }
 

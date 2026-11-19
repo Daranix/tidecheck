@@ -89,8 +89,32 @@ export function formatScanDuration(
   })
 }
 
-/** Produces an ISO-8601 string suitable for `<time datetime="...">`. */
-export function toIsoAttribute(value: DateInput): string | undefined {
+/**
+ * Formats elapsed duration compactly for dense technical tables (e.g. "2m 10s", "1h 04m", "48s").
+ * Returns null when either timestamp is missing or the range is inverted.
+ */
+export function formatCompactDuration(
+  startedAt: DateInput,
+  finishedAt: DateInput,
+  subSecondLabel = '<1s',
+): string | null {
+  const start = parseTimestamp(startedAt)
+  const end = parseTimestamp(finishedAt)
+  if (!start || !end) return null
+  const seconds = differenceInSeconds(end, start)
+  if (seconds < 0) return null
+  if (seconds === 0) return subSecondLabel
+
+  const hours = Math.floor(seconds / 3600)
+  const minutes = Math.floor((seconds % 3600) / 60)
+  const remainder = seconds % 60
+
+  if (hours > 0) return `${hours}h ${String(minutes).padStart(2, '0')}m`
+  if (minutes > 0) return `${minutes}m ${String(remainder).padStart(2, '0')}s`
+  return `${remainder}s`
+}
+
+/** Produces an ISO-8601 string suitable for `<time datetime="...">`. */export function toIsoAttribute(value: DateInput): string | undefined {
   const date = parseTimestamp(value)
   return date ? date.toISOString() : undefined
 }

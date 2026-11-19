@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  formatCompactDuration,
   formatDateShort,
   formatDateTime,
   formatRelativeTime,
@@ -58,5 +59,16 @@ describe('date-fns utilities', () => {
     ).toBe('<1s')
     expect(formatScanDuration('2026-11-18T10:00:05Z', '2026-11-18T10:00:00Z', 'en')).toBeNull()
     expect(formatScanDuration('2026-11-18T10:00:00Z', null, 'en')).toBeNull()
+  })
+
+  it('formats compact durations for dense tables', () => {
+    expect(formatCompactDuration('2026-11-18T10:00:00Z', '2026-11-18T10:02:10Z')).toBe('2m 10s')
+    expect(formatCompactDuration('2026-11-18T10:00:00Z', '2026-11-18T10:00:48Z')).toBe('48s')
+    expect(formatCompactDuration('2026-11-18T10:00:00Z', '2026-11-18T11:04:00Z')).toBe('1h 04m')
+    expect(
+      formatCompactDuration('2026-11-18T10:00:00.100Z', '2026-11-18T10:00:00.800Z', '<1s'),
+    ).toBe('<1s')
+    expect(formatCompactDuration('2026-11-18T10:00:05Z', '2026-11-18T10:00:00Z')).toBeNull()
+    expect(formatCompactDuration('2026-11-18T10:00:00Z', null)).toBeNull()
   })
 })

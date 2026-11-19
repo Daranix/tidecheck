@@ -334,11 +334,11 @@ test('vulnerabilities images tab shows last scan status, failure reason, and his
   })
 
   await page.goto('/vulnerabilities?tab=images')
-  await expect(page.getByRole('cell', { name: 'ghcr.io/acme/api:1.4.0' })).toBeVisible()
+  await expect(page.getByText('ghcr.io/acme/api:1.4.0', { exact: true }).first()).toBeVisible()
   await expect(page.getByText('Failed', { exact: true })).toBeVisible()
   await expect(page.getByText('trivy: exit code 1', { exact: false })).toBeVisible()
 
-  await page.getByRole('button', { name: 'History' }).click()
+  await page.getByRole('button', { name: /Open scan history/ }).click()
   const sheet = page.getByRole('dialog')
   await expect(sheet.getByText('Scan history')).toBeVisible()
   await expect(sheet.getByText('grype: database download failed')).toBeVisible()

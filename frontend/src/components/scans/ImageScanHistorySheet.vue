@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { AlertCircle, History } from '@lucide/vue'
+import { AlertCircle, History, ShieldX } from '@lucide/vue'
 import { computed, watch } from 'vue'
-import DataTableContainer from '@/components/shared/DataTableContainer.vue'
 import JobStatusBadge from '@/components/shared/JobStatusBadge.vue'
 import ScanDiagnostics from '@/components/shared/ScanDiagnostics.vue'
 import TableSkeleton from '@/components/shared/TableSkeleton.vue'
@@ -25,8 +24,8 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { useTidecheckI18n, type AppLocale } from '@/i18n'
-import { formatScanDuration } from '@/lib/date'
+import { useTidecheckI18n } from '@/i18n'
+import { formatCompactDuration } from '@/lib/date'
 import { useScansStore } from '@/stores/scans'
 
 const open = defineModel<boolean>('open', { default: false })
@@ -36,9 +35,11 @@ const { image } = defineProps<{
 }>()
 
 const scans = useScansStore()
-const { t, locale } = useTidecheckI18n()
+const { t } = useTidecheckI18n()
 
-const currentLocale = computed(() => (locale.value === 'es' ? 'es' : 'en') as AppLocale)
+const failedCount = computed(
+  () => scans.history.filter((job) => job.status === 'FAILED').length,
+)
 
 watch(
   () => [open.value, image?.id] as const,
@@ -52,10 +53,9 @@ watch(
 
 function duration(job: { startedAt: string | null; createdAt: string; finishedAt: string | null }): string {
   return (
-    formatScanDuration(
+    formatCompactDuration(
       job.startedAt ?? job.createdAt,
       job.finishedAt,
-      currentLocale.value,
       t('common.durationLessThanSecond'),
     ) ?? t('common.noValue')
   )
@@ -64,12 +64,26 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
 
 <template>
   <Sheet v-model:open="open">
-    <SheetContent class="sm:max-w-4xl">
+    <SheetContent class="sm:max-w-5xl">
       <SheetHeader>
-        <SheetTitle>{{ t('scans.historyTitle') }}</SheetTitle>
-        <SheetDescription>
-          {{ t('scans.historyDescription', { reference: image?.reference ?? '' }) }}
-        </SheetDescription>
+        <SheetTitle class="flex items-center gap-2">
+          <History class="size-4 text-muted-foreground" aria-hidden="true" />
+          {{ t('scans.historyTitle') }}
+        </SheetTitle>
+        <SheetDescription>{{ t('scans.historyDescription') }}</SheetDescription>
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          <Badge v-if="image" variant="secondary">{{ image.reference }}</Badge>
+          <Badge v-if="scans.history.length" variant="outline">
+            {{ t('scans.scanCount') }}: {{ scans.history.length }}
+          </Badge>
+          <Badge
+            v-if="failedCount > 0"
+            variant="outline"
+            class="border-severity-critical/40 text-severity-critical"
+          >
+            {{ t('scans.summaryFailing') }}: {{ failedCount }}
+          </Badge>
+        </div>
       </SheetHeader>
 
       <ScrollArea class="flex-1 px-4 pb-6">
@@ -81,26 +95,23 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
 
         <TableSkeleton v-if="scans.historyLoading" :rows="5" :columns="6" />
 
-        <DataTableContainer
-          v-else-if="scans.history.length"
-          :aria-label="t('scans.historyTitle')"
-        >
+        <div v-else-if="scans.history.length" class="border border-border">
           <Table>
             <TableHeader>
-              <TableRow>
-                <TableHead>#</TableHead>
+              <TableRow class="hover:bg-transparent">
+                <TableHead class="w-0">#</TableHead>
                 <TableHead>{{ t('scans.lastScan') }}</TableHead>
                 <TableHead>{{ t('schedules.scanners') }}</TableHead>
                 <TableHead>{{ t('scans.started') }}</TableHead>
-                <TableHead>{{ t('scans.duration') }}</TableHead>
+                <TableHead class="text-right">{{ t('scans.duration') }}</TableHead>
                 <TableHead>{{ t('schedules.runTrigger') }}</TableHead>
                 <TableHead>{{ t('scans.failureReason') }}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               <TableRow v-for="job in scans.history" :key="job.id">
-                <TableCell class="font-mono text-xs text-muted-foreground tabular-nums">
-                  #{{ job.id }}
+                <TableCell class="font-mono text-xs tabular-nums text-muted-foreground">
+                  {{ job.id }}
                 </TableCell>
                 <TableCell>
                   <JobStatusBadge :status="job.status" />
@@ -111,7 +122,6 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
                       v-for="scanner in job.scanners"
                       :key="scanner"
                       variant="secondary"
-                      class="font-mono text-xs"
                     >
                       {{ scanner }}
                     </Badge>
@@ -120,26 +130,29 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
                 <TableCell class="text-xs">
                   <TimestampCell :value="job.startedAt ?? job.createdAt" mode="relative" />
                 </TableCell>
-                <TableCell class="font-mono text-xs text-muted-foreground tabular-nums">
+                <TableCell class="text-right font-mono text-xs tabular-nums text-muted-foreground">
                   {{ duration(job) }}
                 </TableCell>
-                <TableCell class="font-mono text-xs text-muted-foreground">
-                  {{ job.triggeredBy }}
+                <TableCell>
+                  <span class="label-micro">{{ job.triggeredBy }}</span>
                 </TableCell>
-                <TableCell class="max-w-md align-top">
+                <TableCell class="min-w-56 whitespace-normal align-top">
                   <Alert
                     v-if="job.status === 'FAILED' && job.errorMessage"
                     variant="destructive"
                     class="px-3 py-2"
                   >
-                    <AlertCircle aria-hidden="true" />
-                    <AlertTitle>{{ t('scans.failureReason') }}</AlertTitle>
+                    <ShieldX aria-hidden="true" />
+                    <AlertTitle>{{ t('scans.scanFailedTitle') }}</AlertTitle>
                     <AlertDescription>
                       <ScanDiagnostics :message="job.errorMessage" />
                     </AlertDescription>
                   </Alert>
-                  <div v-else-if="job.errorMessage" class="flex flex-col gap-1 text-muted-foreground">
-                    <span class="text-xs font-medium">{{ t('scans.warnings') }}</span>
+                  <div
+                    v-else-if="job.errorMessage"
+                    class="flex flex-col gap-1 text-muted-foreground"
+                  >
+                    <span class="label-micro">{{ t('scans.warnings') }}</span>
                     <ScanDiagnostics :message="job.errorMessage" />
                   </div>
                   <span v-else class="text-xs text-muted-foreground">{{ t('common.noValue') }}</span>
@@ -147,7 +160,7 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
               </TableRow>
             </TableBody>
           </Table>
-        </DataTableContainer>
+        </div>
 
         <Empty v-else class="border border-dashed border-border py-12">
           <EmptyHeader>
