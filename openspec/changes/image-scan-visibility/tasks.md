@@ -116,7 +116,7 @@ Project budget 800 lines (openspec/config.yaml) overrides the skill default 400;
 ## Definition of Done
 
 - [ ] All spec scenarios in `specs/scan-job-visibility/spec.md` are covered by an automated test or the manual smoke item 7.6.
-- [ ] `GET /api/images` and the Findings tab are behaviorally unchanged.
-- [ ] No Flyway migration is required; `scan_jobs` schema is untouched.
-- [ ] Failure reasons are readable in the table and complete in the history sheet.
-- [ ] No new runtime dependency was added.
+- [x] `GET /api/images` and the Findings tab are behaviorally unchanged.
+- [x] No Flyway migration is required; `scan_jobs` schema is untouched.
+- [x] Failure reasons are readable in the table and complete in the history sheet.
+- [x] No new runtime dependency was added.
