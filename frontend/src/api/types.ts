@@ -110,6 +110,9 @@ export interface ImageScanOverviewView {
   architecture: string
   sourceType: 'REGISTRY' | 'ARCHIVE'
   scanCount: number
+  openFindings?: number
+  criticalFindings?: number
+  highFindings?: number
   lastJob: JobView | null
 }
 
@@ -120,4 +123,38 @@ export interface DashboardView {
   scansLast24Hours: number
   findingsBySeverity: Partial<Record<Severity, number>>
   recentJobs: JobView[]
+}
+
+export interface PageView<T> {
+  items: T[]
+  totalItems: number
+  totalPages: number
+  page: number
+  size: number
+}
+
+export function normalizePageView<T>(
+  payload: PageView<T> | T[] | null | undefined,
+  defaultSize = 100,
+): PageView<T> {
+  if (Array.isArray(payload)) {
+    const totalItems = payload.length
+    return {
+      items: payload,
+      totalItems,
+      totalPages: Math.max(1, Math.ceil(totalItems / defaultSize)),
+      page: 1,
+      size: defaultSize,
+    }
+  }
+  if (payload && Array.isArray(payload.items)) {
+    return payload
+  }
+  return {
+    items: [],
+    totalItems: 0,
+    totalPages: 1,
+    page: 1,
+    size: defaultSize,
+  }
 }

@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import {
+  BotMessageSquare,
   CalendarClock,
   Container,
   LayoutDashboard,
   LogOut,
   ScanSearch,
   ServerCog,
+  ShieldAlert,
 } from '@lucide/vue'
 import { RouterLink, useRoute } from 'vue-router'
 import LocaleSelector from '@/components/shared/LocaleSelector.vue'
@@ -30,8 +32,10 @@ const { t } = useTidecheckI18n()
 const navigation = [
   { key: 'dashboard', to: '/', icon: LayoutDashboard },
   { key: 'images', to: '/images', icon: Container },
+  { key: 'vulnerabilities', to: '/vulnerabilities', icon: ShieldAlert },
   { key: 'repositories', to: '/repositories', icon: ServerCog },
   { key: 'scheduledScans', to: '/scheduled-scans', icon: CalendarClock },
+  { key: 'aiChat', to: '/ai-chat', icon: BotMessageSquare },
 ] as const
 
 function isItemActive(to: string): boolean {

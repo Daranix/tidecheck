@@ -3,12 +3,13 @@ import { AlertCircle, Container, Plus, Radar } from '@lucide/vue'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import type { RepositoryCatalogView, RepositoryView } from '@/api/types'
+import TablePagination from '@/components/shared/TablePagination.vue'
+import TableSkeleton from '@/components/shared/TableSkeleton.vue'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import {
   Select,
   SelectContent,
@@ -25,6 +26,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { Spinner } from '@/components/ui/spinner'
+import { usePagination } from '@/composables/usePagination'
 import { useTidecheckI18n } from '@/i18n'
 import { SUPPORTED_ARCHITECTURES, type ImageArchitecture } from '@/schemas/constants'
 import { useImagesStore } from '@/stores/images'
@@ -47,10 +49,27 @@ const catalog = shallowRef<RepositoryCatalogView | null>(null)
 const selected = ref<Set<string>>(new Set())
 const architecture = shallowRef<ImageArchitecture>('amd64')
 
+const existingReferences = computed(
+  () => new Set(images.items.map((img) => img.reference.trim().toLowerCase())),
+)
+
+const discoveredImages = computed(() =>
+  (catalog.value?.images ?? []).filter(
+    (refName) => !existingReferences.value.has(refName.trim().toLowerCase()),
+  ),
+)
+const {
+  page,
+  pageSize,
+  totalItems,
+  totalPages,
+  paginatedItems,
+} = usePagination(discoveredImages, 100)
+
 const allSelected = computed(
   () =>
-    Boolean(catalog.value?.images.length)
-    && selected.value.size === catalog.value!.images.length,
+    discoveredImages.value.length > 0
+    && selected.value.size === discoveredImages.value.length,
 )
 
 watch(
@@ -72,7 +91,11 @@ async function loadCatalog(repoId: number): Promise<void> {
   error.value = null
   selected.value = new Set()
   try {
-    catalog.value = await repositories.discoverCatalog(repoId)
+    const [discovered] = await Promise.all([
+      repositories.discoverCatalog(repoId),
+      images.load(),
+    ])
+    catalog.value = discovered
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : t('common.errorPrefix')
   } finally {
@@ -81,9 +104,9 @@ async function loadCatalog(repoId: number): Promise<void> {
 }
 
 function toggleAll(checked: boolean | 'indeterminate'): void {
-  if (!catalog.value) return
+  if (!discoveredImages.value.length) return
   if (checked === true) {
-    selected.value = new Set(catalog.value.images)
+    selected.value = new Set(discoveredImages.value)
   } else {
     selected.value = new Set()
   }
@@ -121,7 +144,7 @@ async function registerSelected(): Promise<void> {
 
 <template>
   <Sheet v-model:open="open">
-    <SheetContent class="sm:max-w-2xl">
+    <SheetContent class="flex max-h-dvh flex-col overflow-hidden sm:max-w-2xl">
       <SheetHeader>
         <SheetTitle class="flex items-center gap-2">
           <Radar class="size-4 text-muted-foreground" aria-hidden="true" />
@@ -134,25 +157,23 @@ async function registerSelected(): Promise<void> {
         </div>
       </SheetHeader>
 
-      <ScrollArea class="flex-1 px-4 pb-6">
+      <div class="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
         <Alert v-if="error" variant="destructive" class="mb-4">
           <AlertCircle aria-hidden="true" />
           <AlertTitle>{{ t('common.errorPrefix') }}</AlertTitle>
           <AlertDescription>{{ error }}</AlertDescription>
         </Alert>
 
-        <div v-if="loading" class="flex items-center justify-center py-12">
-          <Spinner class="size-6" />
-        </div>
+        <TableSkeleton v-if="loading" :rows="6" :columns="2" />
 
         <template v-else-if="catalog">
           <p class="mb-3 text-xs text-muted-foreground">{{ catalog.message }}</p>
 
-          <div v-if="catalog.images.length" class="flex flex-col gap-3">
+          <div v-if="discoveredImages.length" class="flex flex-col gap-3">
             <div class="flex flex-wrap items-center justify-between gap-2 border border-border bg-card px-3 py-2">
               <label class="flex cursor-pointer items-center gap-2 text-xs font-medium">
                 <Checkbox :model-value="allSelected" @update:model-value="toggleAll" />
-                {{ t('repositories.discoverSelectAll') }} ({{ catalog.images.length }})
+                {{ t('repositories.discoverSelectAll') }} ({{ discoveredImages.length }})
               </label>
 
               <div class="flex items-center gap-2">
@@ -182,9 +203,9 @@ async function registerSelected(): Promise<void> {
               </div>
             </div>
 
-            <div class="divide-y divide-border border border-border bg-card">
+            <div class="max-h-[60vh] divide-y divide-border overflow-y-auto border border-border bg-card">
               <label
-                v-for="refName in catalog.images"
+                v-for="refName in paginatedItems"
                 :key="refName"
                 class="flex cursor-pointer items-center gap-3 px-3 py-2.5 hover:bg-muted/50"
               >
@@ -195,6 +216,13 @@ async function registerSelected(): Promise<void> {
                 <span class="font-mono text-xs text-foreground">{{ refName }}</span>
               </label>
             </div>
+
+            <TablePagination
+              v-model:page="page"
+              v-model:page-size="pageSize"
+              :total-items="totalItems"
+              :total-pages="totalPages"
+            />
           </div>
 
           <Empty v-else class="border border-dashed border-border bg-card py-12">
@@ -206,7 +234,7 @@ async function registerSelected(): Promise<void> {
             </EmptyHeader>
           </Empty>
         </template>
-      </ScrollArea>
+      </div>
     </SheetContent>
   </Sheet>
 </template>

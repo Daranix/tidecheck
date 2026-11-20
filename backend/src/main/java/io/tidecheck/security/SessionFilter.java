@@ -33,10 +33,15 @@ public class SessionFilter implements ContainerRequestFilter {
             return;
         }
 
-        Cookie cookie = context.getCookies().get(authService.cookieName());
-        Optional<AuthService.Session> session = cookie == null
-                ? Optional.empty()
-                : authService.verifySession(cookie.getValue());
+        String authHeader = context.getHeaderString("Authorization");
+        String token = (authHeader != null && authHeader.regionMatches(true, 0, "Bearer ", 0, 7))
+                ? authHeader.substring(7).trim()
+                : null;
+        if (token == null || token.isEmpty()) {
+            Cookie cookie = context.getCookies().get(authService.cookieName());
+            token = cookie == null ? null : cookie.getValue();
+        }
+        Optional<AuthService.Session> session = authService.verifySession(token);
 
         if (session.isEmpty()) {
             context.abortWith(Response.status(Response.Status.UNAUTHORIZED)
@@ -73,7 +78,7 @@ public class SessionFilter implements ContainerRequestFilter {
 
         @Override
         public String getAuthenticationScheme() {
-            return "TIDECHECK_SESSION";
+            return "BEARER";
         }
     }
 }

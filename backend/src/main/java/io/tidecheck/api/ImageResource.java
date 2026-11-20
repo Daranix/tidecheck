@@ -34,8 +34,12 @@ public class ImageResource {
     private final ImageService imageService;
 
     @GET
-    public List<ImageView> list() {
-        return imageService.list();
+    public PageView<ImageView> list(
+            @QueryParam("sortBy") String sortBy,
+            @QueryParam("sortDir") String sortDir,
+            @QueryParam("page") Integer page,
+            @QueryParam("size") Integer size) {
+        return imageService.listPage(sortBy, sortDir, page, size);
     }
 
     @POST

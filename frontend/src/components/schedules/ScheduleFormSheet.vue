@@ -7,6 +7,14 @@ import type { ScheduleView } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
   Field,
   FieldDescription,
   FieldError,
@@ -24,14 +32,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet'
 import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -169,21 +169,21 @@ const submit = handleSubmit(
 </script>
 
 <template>
-  <Sheet v-model:open="open">
-    <SheetContent class="sm:max-w-md">
-      <SheetHeader>
-        <SheetTitle>
+  <Dialog v-model:open="open">
+    <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+      <DialogHeader>
+        <DialogTitle>
           {{ isEditing ? t('schedules.editTitle') : t('schedules.addTitle') }}
-        </SheetTitle>
-        <SheetDescription>
+        </DialogTitle>
+        <DialogDescription>
           {{ isEditing ? t('schedules.editDescription') : t('schedules.addDescription') }}
-        </SheetDescription>
-      </SheetHeader>
+        </DialogDescription>
+      </DialogHeader>
 
       <form
         ref="formElement"
         novalidate
-        class="flex flex-1 flex-col gap-5 overflow-y-auto px-4 pb-4"
+        class="flex flex-col gap-5"
         @submit="submit"
       >
         <FieldGroup>
@@ -315,7 +315,7 @@ const submit = handleSubmit(
           </Field>
         </FieldGroup>
 
-        <SheetFooter class="mt-auto px-0">
+        <DialogFooter class="pt-2">
           <Button type="button" variant="outline" @click="open = false">
             {{ t('common.cancel') }}
           </Button>
@@ -323,8 +323,8 @@ const submit = handleSubmit(
             <Spinner v-if="isSubmitting" data-icon="inline-start" />
             {{ isEditing ? t('common.save') : t('schedules.create') }}
           </Button>
-        </SheetFooter>
+        </DialogFooter>
       </form>
-    </SheetContent>
-  </Sheet>
+    </DialogContent>
+  </Dialog>
 </template>

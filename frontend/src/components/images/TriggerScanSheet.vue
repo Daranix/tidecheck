@@ -32,8 +32,9 @@ type ScanTarget = Pick<ImageView, 'id' | 'reference' | 'architecture'>
 
 const open = defineModel<boolean>('open', { default: false })
 
-const { image } = defineProps<{
-  image: ScanTarget | null
+const { image, targets } = defineProps<{
+  image?: ScanTarget | null
+  targets?: ScanTarget[]
 }>()
 
 const emit = defineEmits<{
@@ -43,20 +44,24 @@ const emit = defineEmits<{
 const images = useImagesStore()
 const { t } = useTidecheckI18n()
 
+const effectiveTargets = computed<ScanTarget[]>(() =>
+  targets && targets.length ? targets : image ? [image] : [],
+)
+
 const formRef = useTemplateRef<HTMLFormElement>('formElement')
 const validationSchema = computed(() => toZodTypedSchema(createTriggerScanSchema(t)))
 
 const { handleSubmit, errors, isSubmitting, resetForm, setFieldValue, values } = useForm({
   validationSchema,
   initialValues: {
-    imageId: image?.id ?? 0,
+    imageId: effectiveTargets.value[0]?.id ?? 0,
     scanners: ['trivy', 'grype'] as ScannerName[],
   },
   validateOnMount: false,
 })
 
 watch(
-  () => [open.value, image?.id] as const,
+  () => [open.value, effectiveTargets.value[0]?.id] as const,
   ([isOpen, nextId]) => {
     if (isOpen && nextId) {
       resetForm({
@@ -80,7 +85,9 @@ function toggleScanner(scanner: ScannerName, checked: boolean | 'indeterminate')
 const submit = handleSubmit(
   async (formValues) => {
     try {
-      await images.triggerScan(formValues.imageId, formValues.scanners)
+      for (const target of effectiveTargets.value) {
+        await images.triggerScan(target.id, formValues.scanners)
+      }
       toast.success(t('images.scanQueued'))
       open.value = false
       emit('queued')
@@ -100,7 +107,13 @@ const submit = handleSubmit(
       <SheetHeader>
         <SheetTitle>{{ t('images.scanTitle') }}</SheetTitle>
         <SheetDescription>
-          {{ image ? `${image.reference} (${image.architecture})` : t('images.scanDescription') }}
+          {{
+            effectiveTargets.length > 1
+              ? t('images.bulkScanDescription', { count: effectiveTargets.length })
+              : effectiveTargets[0]
+                ? `${effectiveTargets[0].reference} (${effectiveTargets[0].architecture})`
+                : t('images.scanDescription')
+          }}
         </SheetDescription>
       </SheetHeader>
 

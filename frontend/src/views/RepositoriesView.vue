@@ -11,7 +11,8 @@ import {
   Trash2,
   XCircle,
 } from '@lucide/vue'
-import { onMounted, shallowRef } from 'vue'
+import { computed, onMounted, shallowRef } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import type { RepositoryView } from '@/api/types'
 import PageHeader from '@/components/PageHeader.vue'
@@ -19,6 +20,8 @@ import RepositoryCatalogSheet from '@/components/repositories/RepositoryCatalogS
 import RepositoryFormSheet from '@/components/repositories/RepositoryFormSheet.vue'
 import ConfirmDeleteDialog from '@/components/shared/ConfirmDeleteDialog.vue'
 import DataTableContainer from '@/components/shared/DataTableContainer.vue'
+import SortableTableHead from '@/components/shared/SortableTableHead.vue'
+import TablePagination from '@/components/shared/TablePagination.vue'
 import TableSkeleton from '@/components/shared/TableSkeleton.vue'
 import TimestampCell from '@/components/shared/TimestampCell.vue'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -41,12 +44,34 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { usePagination } from '@/composables/usePagination'
 import { useTidecheckI18n } from '@/i18n'
+import {
+  parseQueryDir,
+  parseQueryPage,
+  parseQuerySort,
+  type ListQueryParams,
+  type SortDirection,
+} from '@/lib/imageSort'
+import { filterRepositoryImages } from '@/lib/repositoryImages'
 import { useImagesStore } from '@/stores/images'
 import { useRepositoriesStore } from '@/stores/repositories'
 
+type RepoSort = 'name' | 'type' | 'url' | 'images' | 'credential' | 'validation' | 'created'
+const REPO_SORTS: readonly RepoSort[] = [
+  'name',
+  'type',
+  'url',
+  'images',
+  'credential',
+  'validation',
+  'created',
+]
+
 const repositories = useRepositoriesStore()
 const images = useImagesStore()
+const route = useRoute()
+const router = useRouter()
 const { t } = useTidecheckI18n()
 
 const formOpen = shallowRef(false)
@@ -59,25 +84,113 @@ const deleteDialogOpen = shallowRef(false)
 const deleteTarget = shallowRef<RepositoryView | null>(null)
 const deleting = shallowRef(false)
 
-onMounted(() => {
-  void Promise.all([repositories.load(), repositories.loadTypes(), images.load()])
-})
-
-function extractRepoPrefix(repo: RepositoryView): string {
-  const raw = repo.url.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '')
-  if (repo.repositoryType === 'DOCKER_HUB') {
-    const parts = raw.split('/').filter(Boolean)
-    return parts.length > 1 ? `${parts[parts.length - 1]}/` : ''
-  }
-  const slashIdx = raw.indexOf('/')
-  const host = slashIdx >= 0 ? raw.slice(0, slashIdx) : raw
-  return host ? `${host}/` : ''
+function relatedImageCount(repo: RepositoryView): number {
+  return filterRepositoryImages(images.items, repo).length
 }
 
-function relatedImageCount(repo: RepositoryView): number {
-  const prefix = extractRepoPrefix(repo).toLowerCase()
-  if (!prefix) return 0
-  return images.items.filter((img) => img.reference.toLowerCase().startsWith(prefix)).length
+const hasInitialQuery = Boolean(
+  route?.query?.sortBy || route?.query?.sortDir || route?.query?.page,
+)
+const sortBy = shallowRef<RepoSort>(parseQuerySort(route?.query?.sortBy, REPO_SORTS, 'name'))
+const sortDir = shallowRef<SortDirection>(parseQueryDir(route?.query?.sortDir, 'asc'))
+
+function validationRank(repo: RepositoryView): number {
+  const result = repositories.validationResults[repo.id]
+  if (!result) return 0
+  return result.valid ? 2 : 1
+}
+
+function compareRepositories(a: RepositoryView, b: RepositoryView, col: RepoSort): number {
+  switch (col) {
+    case 'name':
+      return a.name.localeCompare(b.name)
+    case 'type':
+      return t(`repositories.types.${a.repositoryType}`).localeCompare(
+        t(`repositories.types.${b.repositoryType}`),
+      )
+    case 'url':
+      return a.url.localeCompare(b.url)
+    case 'images':
+      return relatedImageCount(a) - relatedImageCount(b)
+    case 'credential':
+      return (a.credentialFingerprint ?? '').localeCompare(b.credentialFingerprint ?? '')
+    case 'validation':
+      return validationRank(a) - validationRank(b)
+    case 'created':
+      return a.createdAt.localeCompare(b.createdAt)
+  }
+}
+
+const sortedRepositories = computed(() => {
+  const dir = sortDir.value === 'asc' ? 1 : -1
+  return [...repositories.items].sort((a, b) => {
+    const diff = compareRepositories(a, b, sortBy.value)
+    if (diff !== 0) return diff * dir
+    return a.name.localeCompare(b.name) || a.id - b.id
+  })
+})
+
+const {
+  page,
+  pageSize,
+  totalItems,
+  totalPages,
+  paginatedItems,
+} = usePagination(sortedRepositories, 100, computed(() => repositories.totalItems))
+
+page.value = parseQueryPage(route?.query?.page, 1)
+
+function buildBackendParams(): ListQueryParams {
+  return {
+    sortBy: sortBy.value,
+    sortDir: sortDir.value,
+    page: page.value,
+    size: pageSize.value,
+  }
+}
+
+function syncRouteAndFetch(): void {
+  void router?.replace({
+    query: {
+      ...(route?.query ?? {}),
+      sortBy: sortBy.value,
+      sortDir: sortDir.value,
+      page: String(page.value),
+    },
+  })
+  void repositories.loadWithQuery(buildBackendParams())
+}
+
+function toggleSort(column: RepoSort): void {
+  if (sortBy.value === column) {
+    sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc'
+  } else {
+    sortBy.value = column
+    sortDir.value = column === 'images' || column === 'created' || column === 'validation' ? 'desc' : 'asc'
+  }
+  page.value = 1
+  syncRouteAndFetch()
+}
+
+function onPageChange(nextPage: number): void {
+  page.value = nextPage
+  syncRouteAndFetch()
+}
+
+onMounted(() => {
+  if (hasInitialQuery) {
+    void Promise.all([
+      repositories.loadWithQuery(buildBackendParams()),
+      repositories.loadTypes(),
+      images.load(),
+    ])
+  } else {
+    void Promise.all([repositories.load(), repositories.loadTypes(), images.load()])
+  }
+})
+
+function openDetail(repo: RepositoryView): void {
+  void router.push({ name: 'repository-detail', params: { id: repo.id } })
 }
 
 async function syncRepo(id: number): Promise<void> {
@@ -177,19 +290,67 @@ async function confirmDelete(): Promise<void> {
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>{{ t('repositories.name') }}</TableHead>
-            <TableHead>{{ t('repositories.type') }}</TableHead>
-            <TableHead>{{ t('repositories.url') }}</TableHead>
-            <TableHead>{{ t('repositories.imagesColumn') }}</TableHead>
-            <TableHead>{{ t('repositories.credentialColumn') }}</TableHead>
-            <TableHead>{{ t('repositories.validationStatus') }}</TableHead>
-            <TableHead>{{ t('repositories.created') }}</TableHead>
+            <SortableTableHead
+              :label="t('repositories.name')"
+              :active="sortBy === 'name'"
+              :direction="sortDir"
+              @sort="toggleSort('name')"
+            />
+            <SortableTableHead
+              :label="t('repositories.type')"
+              :active="sortBy === 'type'"
+              :direction="sortDir"
+              @sort="toggleSort('type')"
+            />
+            <SortableTableHead
+              :label="t('repositories.url')"
+              :active="sortBy === 'url'"
+              :direction="sortDir"
+              @sort="toggleSort('url')"
+            />
+            <SortableTableHead
+              :label="t('repositories.imagesColumn')"
+              :active="sortBy === 'images'"
+              :direction="sortDir"
+              @sort="toggleSort('images')"
+            />
+            <SortableTableHead
+              :label="t('repositories.credentialColumn')"
+              :active="sortBy === 'credential'"
+              :direction="sortDir"
+              @sort="toggleSort('credential')"
+            />
+            <SortableTableHead
+              :label="t('repositories.validationStatus')"
+              :active="sortBy === 'validation'"
+              :direction="sortDir"
+              @sort="toggleSort('validation')"
+            />
+            <SortableTableHead
+              :label="t('repositories.created')"
+              :active="sortBy === 'created'"
+              :direction="sortDir"
+              @sort="toggleSort('created')"
+            />
             <TableHead class="text-right">{{ t('common.actions') }}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          <TableRow v-for="repo in repositories.items" :key="repo.id">
-            <TableCell class="font-medium text-foreground">{{ repo.name }}</TableCell>
+          <TableRow
+            v-for="repo in paginatedItems"
+            :key="repo.id"
+            class="cursor-pointer"
+            @click="openDetail(repo)"
+          >
+            <TableCell class="font-medium text-foreground">
+              <button
+                type="button"
+                class="text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                @click.stop="openDetail(repo)"
+              >
+                {{ repo.name }}
+              </button>
+            </TableCell>
             <TableCell>
               <Badge variant="secondary">{{ t(`repositories.types.${repo.repositoryType}`) }}</Badge>
             </TableCell>
@@ -252,7 +413,7 @@ async function confirmDelete(): Promise<void> {
                   variant="outline"
                   size="sm"
                   :disabled="validatingId === repo.id"
-                  @click="validate(repo.id)"
+                  @click.stop="validate(repo.id)"
                 >
                   <Spinner v-if="validatingId === repo.id" data-icon="inline-start" />
                   <ShieldCheck v-else data-icon="inline-start" aria-hidden="true" />
@@ -263,7 +424,7 @@ async function confirmDelete(): Promise<void> {
                   variant="outline"
                   size="sm"
                   :disabled="syncingId === repo.id"
-                  @click="syncRepo(repo.id)"
+                  @click.stop="syncRepo(repo.id)"
                 >
                   <RefreshCw
                     data-icon="inline-start"
@@ -278,7 +439,7 @@ async function confirmDelete(): Promise<void> {
                   size="icon-sm"
                   :aria-label="t('repositories.discover')"
                   :title="t('repositories.discover')"
-                  @click="openCatalog(repo)"
+                  @click.stop="openCatalog(repo)"
                 >
                   <Radar aria-hidden="true" />
                 </Button>
@@ -288,7 +449,7 @@ async function confirmDelete(): Promise<void> {
                   size="icon-sm"
                   :aria-label="t('repositories.edit')"
                   :title="t('repositories.edit')"
-                  @click="openEdit(repo)"
+                  @click.stop="openEdit(repo)"
                 >
                   <Pencil aria-hidden="true" />
                 </Button>
@@ -299,7 +460,7 @@ async function confirmDelete(): Promise<void> {
                   class="text-destructive hover:text-destructive"
                   :aria-label="t('repositories.remove')"
                   :title="t('repositories.remove')"
-                  @click="askDelete(repo)"
+                  @click.stop="askDelete(repo)"
                 >
                   <Trash2 aria-hidden="true" />
                 </Button>
@@ -309,6 +470,15 @@ async function confirmDelete(): Promise<void> {
         </TableBody>
       </Table>
     </DataTableContainer>
+
+    <TablePagination
+      v-if="repositories.items.length"
+      :page="page"
+      v-model:page-size="pageSize"
+      :total-items="totalItems"
+      :total-pages="totalPages"
+      @update:page="onPageChange"
+    />
 
     <Empty v-else class="border border-dashed border-border bg-card py-12">
       <EmptyHeader>

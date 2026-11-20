@@ -12,8 +12,8 @@ import {
 import { useClipboard, useIntervalFn } from '@vueuse/core'
 import type { AcceptableValue } from 'reka-ui'
 import { Field as VeeField, useForm } from 'vee-validate'
-import { computed, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import type { ImageScanOverviewView, ImageView } from '@/api/types'
 import ImportArchiveSheet from '@/components/images/ImportArchiveSheet.vue'
@@ -23,12 +23,15 @@ import ScanSummaryBar from '@/components/scans/ScanSummaryBar.vue'
 import ConfirmDeleteDialog from '@/components/shared/ConfirmDeleteDialog.vue'
 import DataTableContainer from '@/components/shared/DataTableContainer.vue'
 import JobStatusBadge from '@/components/shared/JobStatusBadge.vue'
+import SortableTableHead from '@/components/shared/SortableTableHead.vue'
+import TablePagination from '@/components/shared/TablePagination.vue'
 import TableSkeleton from '@/components/shared/TableSkeleton.vue'
 import TimestampCell from '@/components/shared/TimestampCell.vue'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Empty,
   EmptyDescription,
@@ -55,7 +58,18 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { usePagination } from '@/composables/usePagination'
 import { useTidecheckI18n } from '@/i18n'
+import {
+  parseQueryDir,
+  parseQueryPage,
+  parseQuerySort,
+  sortImages,
+  type ImageSort,
+  type ListQueryParams,
+  type SortDirection,
+} from '@/lib/imageSort'
 import { matchesScanFilter, type ScanFilter } from '@/lib/scanFilters'
 import { focusFirstInvalidField, toZodTypedSchema } from '@/lib/zod-schema'
 import { SUPPORTED_ARCHITECTURES, type ImageArchitecture } from '@/schemas/constants'
@@ -63,8 +77,20 @@ import { createRegisterImageSchema } from '@/schemas/images'
 import { useImagesStore } from '@/stores/images'
 import { useScansStore } from '@/stores/scans'
 
+const IMAGE_SORTS: readonly ImageSort[] = [
+  'risk',
+  'name',
+  'lastScan',
+  'source',
+  'arch',
+  'digest',
+  'size',
+  'created',
+]
+
 const images = useImagesStore()
 const scans = useScansStore()
+const route = useRoute()
 const router = useRouter()
 const { t } = useTidecheckI18n()
 
@@ -72,9 +98,17 @@ const formRef = useTemplateRef<HTMLFormElement>('formElement')
 const importOpen = shallowRef(false)
 const scanSheetOpen = shallowRef(false)
 const scanTarget = shallowRef<ImageView | null>(null)
+const scanTargets = shallowRef<ImageView[]>([])
 const scanFilter = shallowRef<ScanFilter>('all')
+const hasInitialQuery = Boolean(
+  route?.query?.sortBy || route?.query?.sortDir || route?.query?.page,
+)
+const sortBy = shallowRef<ImageSort>(parseQuerySort(route?.query?.sortBy, IMAGE_SORTS, 'risk'))
+const sortDir = shallowRef<SortDirection>(parseQueryDir(route?.query?.sortDir, 'desc'))
+const selectedIds = ref<Set<number>>(new Set())
 const deleteDialogOpen = shallowRef(false)
 const deleteTarget = shallowRef<ImageView | null>(null)
+const bulkDeleteMode = shallowRef(false)
 const deleting = shallowRef(false)
 const { copy, copied, text: copiedText, isSupported: clipboardSupported } = useClipboard({
   copiedDuring: 1500,
@@ -100,23 +134,39 @@ const overviewByImageId = computed(() => {
 })
 
 const filteredImages = computed(() => {
-  if (scanFilter.value === 'all') return images.items
-  return images.items.filter((image) => {
-    const overview = overviewByImageId.value.get(image.id) ?? {
-      imageId: image.id,
-      reference: image.reference,
-      architecture: image.architecture,
-      sourceType: image.sourceType,
-      scanCount: 0,
-      lastJob: null,
-    }
-    return matchesScanFilter(overview, scanFilter.value)
-  })
+  const list =
+    scanFilter.value === 'all'
+      ? images.items
+      : images.items.filter((image) => {
+          const overview = overviewByImageId.value.get(image.id) ?? {
+            imageId: image.id,
+            reference: image.reference,
+            architecture: image.architecture,
+            sourceType: image.sourceType,
+            scanCount: 0,
+            lastJob: null,
+          }
+          return matchesScanFilter(overview, scanFilter.value)
+        })
+  return sortImages(list, overviewByImageId.value, sortBy.value, sortDir.value)
 })
 
+function buildBackendParams(): ListQueryParams {
+  return {
+    sortBy: sortBy.value,
+    sortDir: sortDir.value,
+    page: page.value,
+    size: pageSize.value,
+  }
+}
+
 onMounted(() => {
-  void images.load()
-  void scans.load()
+  if (hasInitialQuery) {
+    const params = buildBackendParams()
+    void Promise.all([images.loadWithQuery(params), scans.loadOverviewWithQuery(params)])
+  } else {
+    void Promise.all([images.load(), scans.load()])
+  }
 })
 
 const { pause: pausePoll, resume: resumePoll } = useIntervalFn(
@@ -185,28 +235,135 @@ async function copyDigest(image: ImageView): Promise<void> {
   }
 }
 
+const serverImageTotal = computed(() =>
+  scanFilter.value === 'all' ? images.totalItems : filteredImages.value.length,
+)
+
+const {
+  page,
+  pageSize,
+  totalItems,
+  totalPages,
+  paginatedItems,
+} = usePagination(filteredImages, 100, serverImageTotal)
+
+page.value = parseQueryPage(route?.query?.page, 1)
+
+watch(scanFilter, () => {
+  page.value = 1
+})
+
+function syncRouteAndFetch(): void {
+  void router?.replace({
+    query: {
+      ...(route?.query ?? {}),
+      sortBy: sortBy.value,
+      sortDir: sortDir.value,
+      page: String(page.value),
+    },
+  })
+  const params = buildBackendParams()
+  void Promise.all([images.loadWithQuery(params), scans.loadOverviewWithQuery(params)])
+}
+
+function toggleSort(column: ImageSort): void {
+  if (sortBy.value === column) {
+    sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc'
+  } else {
+    sortBy.value = column
+    sortDir.value =
+      column === 'name' || column === 'source' || column === 'arch' || column === 'digest'
+        ? 'asc'
+        : 'desc'
+  }
+  page.value = 1
+  syncRouteAndFetch()
+}
+
+function onPageChange(nextPage: number): void {
+  page.value = nextPage
+  syncRouteAndFetch()
+}
+
+const allVisibleSelected = computed(
+  () =>
+    paginatedItems.value.length > 0
+    && paginatedItems.value.every((img) => selectedIds.value.has(img.id)),
+)
+
+function toggleAllVisible(checked: boolean | 'indeterminate'): void {
+  const next = new Set(selectedIds.value)
+  if (checked === true) {
+    for (const img of paginatedItems.value) next.add(img.id)
+  } else {
+    for (const img of paginatedItems.value) next.delete(img.id)
+  }
+  selectedIds.value = next
+}
+
+function toggleSelect(id: number, checked: boolean | 'indeterminate'): void {
+  const next = new Set(selectedIds.value)
+  if (checked === true) next.add(id)
+  else next.delete(id)
+  selectedIds.value = next
+}
+
 function openDetail(image: ImageView): void {
   void router.push({ name: 'image-detail', params: { id: image.id } })
 }
 
 function openScanSheet(image: ImageView): void {
   scanTarget.value = image
+  scanTargets.value = [image]
+  scanSheetOpen.value = true
+}
+
+function openBulkScan(): void {
+  const list = images.items.filter((img) => selectedIds.value.has(img.id))
+  if (!list.length) return
+  scanTarget.value = list[0]
+  scanTargets.value = list
   scanSheetOpen.value = true
 }
 
 function askDelete(image: ImageView): void {
+  bulkDeleteMode.value = false
   deleteTarget.value = image
   deleteDialogOpen.value = true
 }
 
+function askBulkDelete(): void {
+  if (selectedIds.value.size === 0) return
+  bulkDeleteMode.value = true
+  deleteTarget.value = null
+  deleteDialogOpen.value = true
+}
+
 async function confirmDelete(): Promise<void> {
-  if (!deleteTarget.value) return
   deleting.value = true
   try {
-    await images.remove(deleteTarget.value.id)
-    toast.success(t('images.removed'))
+    if (bulkDeleteMode.value) {
+      const ids = Array.from(selectedIds.value)
+      let count = 0
+      for (const id of ids) {
+        await images.remove(id)
+        count++
+      }
+      selectedIds.value = new Set()
+      void scans.load()
+      toast.success(t('images.bulkRemoved', { count }))
+    } else if (deleteTarget.value) {
+      const removedId = deleteTarget.value.id
+      await images.remove(removedId)
+      const next = new Set(selectedIds.value)
+      next.delete(removedId)
+      selectedIds.value = next
+      void scans.load()
+      toast.success(t('images.removed'))
+    }
     deleteDialogOpen.value = false
     deleteTarget.value = null
+    bulkDeleteMode.value = false
   } catch (cause) {
     toast.error(cause instanceof Error ? cause.message : t('images.remove'))
   } finally {
@@ -308,8 +465,33 @@ async function confirmDelete(): Promise<void> {
         :items="scans.overview"
       />
 
+      <div
+        v-if="selectedIds.size > 0"
+        class="flex flex-wrap items-center justify-between gap-3 border border-border bg-card px-4 py-2.5"
+      >
+        <span class="text-xs font-medium text-foreground">
+          {{ t('images.selectedCount', { count: selectedIds.size }) }}
+        </span>
+        <div class="flex flex-wrap items-center gap-2">
+          <Button type="button" variant="outline" size="sm" @click="openBulkScan">
+            <Play data-icon="inline-start" aria-hidden="true" />
+            {{ t('images.scanSelected', { count: selectedIds.size }) }}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            class="text-destructive hover:text-destructive"
+            @click="askBulkDelete"
+          >
+            <Trash2 data-icon="inline-start" aria-hidden="true" />
+            {{ t('images.removeSelected', { count: selectedIds.size }) }}
+          </Button>
+        </div>
+      </div>
+
       <Card v-if="images.loading && !images.items.length">
-        <TableSkeleton :rows="4" :columns="6" />
+        <TableSkeleton :rows="5" :columns="9" />
       </Card>
 
       <DataTableContainer
@@ -319,23 +501,73 @@ async function confirmDelete(): Promise<void> {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>{{ t('images.referenceColumn') }}</TableHead>
-              <TableHead>{{ t('images.lastScan') }}</TableHead>
-              <TableHead>{{ t('images.source') }}</TableHead>
-              <TableHead>{{ t('images.arch') }}</TableHead>
-              <TableHead>{{ t('images.digest') }}</TableHead>
-              <TableHead>{{ t('images.size') }}</TableHead>
-              <TableHead>{{ t('images.created') }}</TableHead>
+              <TableHead class="w-10">
+                <Checkbox :model-value="allVisibleSelected" @update:model-value="toggleAllVisible" />
+              </TableHead>
+              <SortableTableHead
+                :label="t('images.referenceColumn')"
+                :active="sortBy === 'name'"
+                :direction="sortDir"
+                @sort="toggleSort('name')"
+              />
+              <SortableTableHead
+                :label="t('images.lastScan')"
+                :active="sortBy === 'lastScan'"
+                :direction="sortDir"
+                @sort="toggleSort('lastScan')"
+              />
+              <SortableTableHead
+                :label="t('images.vulnerabilitiesColumn')"
+                :active="sortBy === 'risk'"
+                :direction="sortDir"
+                @sort="toggleSort('risk')"
+              />
+              <SortableTableHead
+                :label="t('images.source')"
+                :active="sortBy === 'source'"
+                :direction="sortDir"
+                @sort="toggleSort('source')"
+              />
+              <SortableTableHead
+                :label="t('images.arch')"
+                :active="sortBy === 'arch'"
+                :direction="sortDir"
+                @sort="toggleSort('arch')"
+              />
+              <SortableTableHead
+                :label="t('images.digest')"
+                :active="sortBy === 'digest'"
+                :direction="sortDir"
+                @sort="toggleSort('digest')"
+              />
+              <SortableTableHead
+                :label="t('images.size')"
+                :active="sortBy === 'size'"
+                :direction="sortDir"
+                @sort="toggleSort('size')"
+              />
+              <SortableTableHead
+                :label="t('images.created')"
+                :active="sortBy === 'created'"
+                :direction="sortDir"
+                @sort="toggleSort('created')"
+              />
               <TableHead class="text-right">{{ t('common.actions') }}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             <TableRow
-              v-for="image in filteredImages"
+              v-for="image in paginatedItems"
               :key="image.id"
               class="cursor-pointer"
               @click="openDetail(image)"
             >
+              <TableCell @click.stop>
+                <Checkbox
+                  :model-value="selectedIds.has(image.id)"
+                  @update:model-value="(val) => toggleSelect(image.id, val)"
+                />
+              </TableCell>
               <TableCell class="font-mono text-xs font-medium text-foreground">
                 <button
                   type="button"
@@ -353,6 +585,38 @@ async function confirmDelete(): Promise<void> {
                 <span v-else class="text-xs text-muted-foreground">
                   {{ t('scans.neverScanned') }}
                 </span>
+              </TableCell>
+              <TableCell>
+                <div class="flex items-center gap-1.5 font-mono text-xs tabular-nums">
+                  <Badge
+                    :variant="(overviewByImageId.get(image.id)?.openFindings ?? 0) > 0 ? 'outline' : 'secondary'"
+                  >
+                    {{ overviewByImageId.get(image.id)?.openFindings ?? 0 }}
+                  </Badge>
+                  <Tooltip
+                    v-if="(overviewByImageId.get(image.id)?.criticalFindings ?? 0) + (overviewByImageId.get(image.id)?.highFindings ?? 0) > 0"
+                  >
+                    <TooltipTrigger as-child>
+                      <Badge
+                        variant="outline"
+                        class="border-severity-critical/40 text-severity-critical"
+                      >
+                        {{
+                          (overviewByImageId.get(image.id)?.criticalFindings ?? 0)
+                          + (overviewByImageId.get(image.id)?.highFindings ?? 0)
+                        }} C/H
+                      </Badge>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {{
+                        t('images.criticalHighTooltip', {
+                          critical: overviewByImageId.get(image.id)?.criticalFindings ?? 0,
+                          high: overviewByImageId.get(image.id)?.highFindings ?? 0,
+                        })
+                      }}
+                    </TooltipContent>
+                  </Tooltip>
+                </div>
               </TableCell>
               <TableCell>
                 <Badge variant="secondary">
@@ -414,6 +678,15 @@ async function confirmDelete(): Promise<void> {
         </Table>
       </DataTableContainer>
 
+      <TablePagination
+        v-if="filteredImages.length"
+        :page="page"
+        v-model:page-size="pageSize"
+        :total-items="totalItems"
+        :total-pages="totalPages"
+        @update:page="onPageChange"
+      />
+
       <Empty v-else-if="images.items.length" class="border border-dashed border-border bg-card py-12">
         <EmptyHeader>
           <EmptyMedia variant="icon">
@@ -435,11 +708,15 @@ async function confirmDelete(): Promise<void> {
     </section>
 
     <ImportArchiveSheet v-model:open="importOpen" />
-    <TriggerScanSheet v-model:open="scanSheetOpen" :image="scanTarget" />
+    <TriggerScanSheet v-model:open="scanSheetOpen" :image="scanTarget" :targets="scanTargets" />
     <ConfirmDeleteDialog
       v-model:open="deleteDialogOpen"
       :title="t('images.deleteTitle')"
-      :description="t('images.deleteDescription', { reference: deleteTarget?.reference ?? '' })"
+      :description="
+        bulkDeleteMode
+          ? t('images.bulkDeleteDescription', { count: selectedIds.size })
+          : t('images.deleteDescription', { reference: deleteTarget?.reference ?? '' })
+      "
       :pending="deleting"
       @confirm="confirmDelete"
     />

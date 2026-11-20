@@ -9,6 +9,7 @@ import {
   Trash2,
 } from '@lucide/vue'
 import { computed, onMounted, shallowRef } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import type { ScheduleView } from '@/api/types'
 import PageHeader from '@/components/PageHeader.vue'
@@ -16,6 +17,8 @@ import ScheduleFormSheet from '@/components/schedules/ScheduleFormSheet.vue'
 import ScheduleRunsSheet from '@/components/schedules/ScheduleRunsSheet.vue'
 import ConfirmDeleteDialog from '@/components/shared/ConfirmDeleteDialog.vue'
 import DataTableContainer from '@/components/shared/DataTableContainer.vue'
+import SortableTableHead from '@/components/shared/SortableTableHead.vue'
+import TablePagination from '@/components/shared/TablePagination.vue'
 import TableSkeleton from '@/components/shared/TableSkeleton.vue'
 import TimestampCell from '@/components/shared/TimestampCell.vue'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -38,12 +41,33 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { usePagination } from '@/composables/usePagination'
 import { useTidecheckI18n } from '@/i18n'
+import {
+  parseQueryDir,
+  parseQueryPage,
+  parseQuerySort,
+  type ListQueryParams,
+  type SortDirection,
+} from '@/lib/imageSort'
 import { useImagesStore } from '@/stores/images'
 import { useSchedulesStore } from '@/stores/schedules'
 
+type ScheduleSort = 'name' | 'image' | 'cron' | 'scanners' | 'enabled' | 'nextRun' | 'lastRun'
+const SCHEDULE_SORTS: readonly ScheduleSort[] = [
+  'name',
+  'image',
+  'cron',
+  'scanners',
+  'enabled',
+  'nextRun',
+  'lastRun',
+]
+
 const schedules = useSchedulesStore()
 const images = useImagesStore()
+const route = useRoute()
+const router = useRouter()
 const { t } = useTidecheckI18n()
 
 const formOpen = shallowRef(false)
@@ -62,8 +86,96 @@ const imageReferences = computed(() => {
   return map
 })
 
+const hasInitialQuery = Boolean(
+  route?.query?.sortBy || route?.query?.sortDir || route?.query?.page,
+)
+const sortBy = shallowRef<ScheduleSort>(parseQuerySort(route?.query?.sortBy, SCHEDULE_SORTS, 'name'))
+const sortDir = shallowRef<SortDirection>(parseQueryDir(route?.query?.sortDir, 'asc'))
+
+function compareSchedules(a: ScheduleView, b: ScheduleView, col: ScheduleSort): number {
+  switch (col) {
+    case 'name':
+      return a.name.localeCompare(b.name)
+    case 'image': {
+      const refA = imageReferences.value.get(a.imageId) ?? `#${a.imageId}`
+      const refB = imageReferences.value.get(b.imageId) ?? `#${b.imageId}`
+      return refA.localeCompare(refB)
+    }
+    case 'cron':
+      return a.cron.localeCompare(b.cron)
+    case 'scanners':
+      return a.scanners.join(',').localeCompare(b.scanners.join(','))
+    case 'enabled':
+      return Number(a.enabled) - Number(b.enabled)
+    case 'nextRun':
+      return (a.nextRunAt ?? '').localeCompare(b.nextRunAt ?? '')
+    case 'lastRun':
+      return (a.lastRunAt ?? '').localeCompare(b.lastRunAt ?? '')
+  }
+}
+
+const sortedSchedules = computed(() => {
+  const dir = sortDir.value === 'asc' ? 1 : -1
+  return [...schedules.items].sort((a, b) => {
+    const diff = compareSchedules(a, b, sortBy.value)
+    if (diff !== 0) return diff * dir
+    return a.name.localeCompare(b.name) || a.id - b.id
+  })
+})
+
+const {
+  page,
+  pageSize,
+  totalItems,
+  totalPages,
+  paginatedItems,
+} = usePagination(sortedSchedules, 100, computed(() => schedules.totalItems))
+
+page.value = parseQueryPage(route?.query?.page, 1)
+
+function buildBackendParams(): ListQueryParams {
+  return {
+    sortBy: sortBy.value,
+    sortDir: sortDir.value,
+    page: page.value,
+    size: pageSize.value,
+  }
+}
+
+function syncRouteAndFetch(): void {
+  void router?.replace({
+    query: {
+      ...(route?.query ?? {}),
+      sortBy: sortBy.value,
+      sortDir: sortDir.value,
+      page: String(page.value),
+    },
+  })
+  void schedules.loadWithQuery(buildBackendParams())
+}
+
+function toggleSort(column: ScheduleSort): void {
+  if (sortBy.value === column) {
+    sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc'
+  } else {
+    sortBy.value = column
+    sortDir.value = column === 'nextRun' || column === 'lastRun' || column === 'enabled' ? 'desc' : 'asc'
+  }
+  page.value = 1
+  syncRouteAndFetch()
+}
+
+function onPageChange(nextPage: number): void {
+  page.value = nextPage
+  syncRouteAndFetch()
+}
+
 onMounted(() => {
-  void Promise.all([schedules.load(), images.load()])
+  if (hasInitialQuery) {
+    void Promise.all([schedules.loadWithQuery(buildBackendParams()), images.load()])
+  } else {
+    void Promise.all([schedules.load(), images.load()])
+  }
 })
 
 function openCreate(): void {
@@ -155,18 +267,53 @@ async function confirmDelete(): Promise<void> {
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>{{ t('schedules.name') }}</TableHead>
-            <TableHead>{{ t('schedules.image') }}</TableHead>
-            <TableHead>{{ t('schedules.cron') }}</TableHead>
-            <TableHead>{{ t('schedules.scanners') }}</TableHead>
-            <TableHead>{{ t('schedules.enabled') }}</TableHead>
-            <TableHead>{{ t('schedules.nextRun') }}</TableHead>
-            <TableHead>{{ t('schedules.lastRun') }}</TableHead>
+            <SortableTableHead
+              :label="t('schedules.name')"
+              :active="sortBy === 'name'"
+              :direction="sortDir"
+              @sort="toggleSort('name')"
+            />
+            <SortableTableHead
+              :label="t('schedules.image')"
+              :active="sortBy === 'image'"
+              :direction="sortDir"
+              @sort="toggleSort('image')"
+            />
+            <SortableTableHead
+              :label="t('schedules.cron')"
+              :active="sortBy === 'cron'"
+              :direction="sortDir"
+              @sort="toggleSort('cron')"
+            />
+            <SortableTableHead
+              :label="t('schedules.scanners')"
+              :active="sortBy === 'scanners'"
+              :direction="sortDir"
+              @sort="toggleSort('scanners')"
+            />
+            <SortableTableHead
+              :label="t('schedules.enabled')"
+              :active="sortBy === 'enabled'"
+              :direction="sortDir"
+              @sort="toggleSort('enabled')"
+            />
+            <SortableTableHead
+              :label="t('schedules.nextRun')"
+              :active="sortBy === 'nextRun'"
+              :direction="sortDir"
+              @sort="toggleSort('nextRun')"
+            />
+            <SortableTableHead
+              :label="t('schedules.lastRun')"
+              :active="sortBy === 'lastRun'"
+              :direction="sortDir"
+              @sort="toggleSort('lastRun')"
+            />
             <TableHead class="text-right">{{ t('common.actions') }}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          <TableRow v-for="schedule in schedules.items" :key="schedule.id">
+          <TableRow v-for="schedule in paginatedItems" :key="schedule.id">
             <TableCell class="font-medium text-foreground">{{ schedule.name }}</TableCell>
             <TableCell
               class="max-w-44 truncate font-mono text-xs text-muted-foreground"
@@ -247,6 +394,15 @@ async function confirmDelete(): Promise<void> {
         </TableBody>
       </Table>
     </DataTableContainer>
+
+    <TablePagination
+      v-if="schedules.items.length"
+      :page="page"
+      v-model:page-size="pageSize"
+      :total-items="totalItems"
+      :total-pages="totalPages"
+      @update:page="onPageChange"
+    />
 
     <Empty v-else class="border border-dashed border-border bg-card py-12">
       <EmptyHeader>

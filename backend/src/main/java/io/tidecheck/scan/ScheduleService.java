@@ -5,7 +5,10 @@ import com.cronutils.model.CronType;
 import com.cronutils.model.definition.CronDefinitionBuilder;
 import com.cronutils.model.time.ExecutionTime;
 import com.cronutils.parser.CronParser;
+import io.quarkus.hibernate.orm.panache.PanacheQuery;
+import io.quarkus.panache.common.Page;
 import io.quarkus.panache.common.Sort;
+import io.tidecheck.api.PageView;
 import io.tidecheck.domain.Image;
 import io.tidecheck.domain.Schedule;
 import io.tidecheck.mapper.EntityMapper;
@@ -51,9 +54,45 @@ public class ScheduleService {
             Instant lastRunAt) {
     }
 
+    private static Sort resolveSort(String sortBy, String sortDir) {
+        String field = switch (sortBy == null ? "" : sortBy.trim()) {
+            case "name" -> "name";
+            case "image" -> "imageId";
+            case "cron" -> "cron";
+            case "enabled" -> "enabled";
+            case "nextRun" -> "nextRunAt";
+            case "lastRun" -> "lastRunAt";
+            default -> "id";
+        };
+        Sort.Direction direction = "asc".equalsIgnoreCase(sortDir)
+                ? Sort.Direction.Ascending
+                : Sort.Direction.Descending;
+        return Sort.by(field, direction);
+    }
+
     public List<ScheduleView> list() {
-        List<Schedule> schedules = Schedule.findAll(Sort.by("id").descending()).list();
+        return list(null, null);
+    }
+
+    public List<ScheduleView> list(String sortBy, String sortDir) {
+        List<Schedule> schedules = Schedule.findAll(resolveSort(sortBy, sortDir)).list();
         return schedules.stream().map(mapper::toScheduleView).toList();
+    }
+
+    public PageView<ScheduleView> listPage(
+            String sortBy, String sortDir, Integer page, Integer size) {
+        int resolvedPage = PageView.normalizePage(page);
+        int resolvedSize = PageView.normalizeSize(size);
+        PanacheQuery<Schedule> query = Schedule.findAll(resolveSort(sortBy, sortDir));
+        long totalItems = query.count();
+        int totalPages = Math.max(1, (int) Math.ceil((double) totalItems / resolvedSize));
+        int effectivePage = Math.min(resolvedPage, totalPages);
+        List<ScheduleView> items = query.page(Page.of(effectivePage - 1, resolvedSize))
+                .list()
+                .stream()
+                .map(mapper::toScheduleView)
+                .toList();
+        return PageView.of(items, totalItems, effectivePage, resolvedSize);
     }
 
     @Transactional

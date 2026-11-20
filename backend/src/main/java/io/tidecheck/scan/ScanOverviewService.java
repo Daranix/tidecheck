@@ -1,5 +1,6 @@
 package io.tidecheck.scan;
 
+import io.tidecheck.domain.Finding;
 import io.tidecheck.domain.Image;
 import io.tidecheck.domain.ScanJob;
 import io.tidecheck.image.ImageService;
@@ -9,6 +10,7 @@ import io.tidecheck.scan.ScanJobService.JobView;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -30,6 +32,9 @@ public class ScanOverviewService {
             String architecture,
             Image.SourceType sourceType,
             long scanCount,
+            long openFindings,
+            long criticalFindings,
+            long highFindings,
             JobView lastJob) {
     }
 
@@ -43,12 +48,42 @@ public class ScanOverviewService {
         Map<Long, ScanJob> latest = jobService.latestByImage().stream()
                 .collect(Collectors.toMap(job -> job.imageId, Function.identity(), (first, second) -> first));
         Map<Long, Long> counts = jobService.countsByImage();
+        Map<Long, long[]> vulnCounts = openFindingCountsByImage();
         return images.stream()
-                .map(image -> toOverview(image, latest.get(image.id()), counts.getOrDefault(image.id(), 0L)))
+                .map(image -> toOverview(
+                        image,
+                        latest.get(image.id()),
+                        counts.getOrDefault(image.id(), 0L),
+                        vulnCounts.getOrDefault(image.id(), new long[3])))
                 .toList();
     }
 
-    private ImageScanOverview toOverview(ImageView image, ScanJob lastJob, long scanCount) {
+    private Map<Long, long[]> openFindingCountsByImage() {
+        List<Object[]> findingRows = Finding.getEntityManager()
+                .createQuery(
+                        "select j.imageId, f.severity, count(f) from Finding f, ScanJob j "
+                                + "where f.scanJobId = j.id and f.status = :status group by j.imageId, f.severity",
+                        Object[].class)
+                .setParameter("status", Finding.Status.OPEN)
+                .getResultList();
+        Map<Long, long[]> vulnCounts = new HashMap<>();
+        for (Object[] row : findingRows) {
+            if (row != null && row.length >= 3
+                    && row[0] instanceof Number imgId
+                    && row[1] instanceof Finding.Severity sev
+                    && row[2] instanceof Number cnt) {
+                long[] arr = vulnCounts.computeIfAbsent(imgId.longValue(), k -> new long[3]);
+                long c = cnt.longValue();
+                arr[0] += c;
+                if (sev == Finding.Severity.CRITICAL) arr[1] += c;
+                else if (sev == Finding.Severity.HIGH) arr[2] += c;
+            }
+        }
+        return vulnCounts;
+    }
+
+    private ImageScanOverview toOverview(
+            ImageView image, ScanJob lastJob, long scanCount, long[] vulns) {
         JobView job = lastJob == null ? null : mapper.toJobView(lastJob, image.reference());
         return new ImageScanOverview(
                 image.id(),
@@ -56,6 +91,9 @@ public class ScanOverviewService {
                 image.architecture(),
                 image.sourceType(),
                 scanCount,
+                vulns[0],
+                vulns[1],
+                vulns[2],
                 job);
     }
 }

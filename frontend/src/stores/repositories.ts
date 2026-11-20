@@ -1,14 +1,17 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { apiFetch } from '@/api/client'
-import type {
-  RepositoryCatalogView,
-  RepositoryInput,
-  RepositorySyncView,
-  RepositoryType,
-  RepositoryView,
+import {
+  normalizePageView,
+  type PageView,
+  type RepositoryCatalogView,
+  type RepositoryInput,
+  type RepositorySyncView,
+  type RepositoryType,
+  type RepositoryView,
 } from '@/api/types'
 import { useAsyncData } from '@/composables/useAsyncData'
+import { buildListQueryString, type ListQueryParams } from '@/lib/imageSort'
 
 export interface ValidationResult {
   valid: boolean
@@ -18,14 +21,31 @@ export interface ValidationResult {
 
 export const useRepositoriesStore = defineStore('repositories', () => {
   const validationResults = ref<Record<number, ValidationResult>>({})
+  const queryParams = shallowRef<ListQueryParams>({})
 
-  const list = useAsyncData(
-    ({ signal }) => apiFetch<RepositoryView[]>('/repositories', { signal }),
+  const list = useAsyncData<PageView<RepositoryView> | RepositoryView[], PageView<RepositoryView>>(
+    ({ signal }) =>
+      apiFetch<PageView<RepositoryView> | RepositoryView[]>(
+        `/repositories${buildListQueryString(queryParams.value)}`,
+        { signal },
+      ),
     {
-      default: () => [] as RepositoryView[],
+      default: () => normalizePageView<RepositoryView>(null),
+      transform: (raw) => normalizePageView(raw),
       immediate: false,
     },
   )
+
+  const items = computed(() => list.data.value.items)
+  const totalItems = computed(() => list.data.value.totalItems)
+  const totalPages = computed(() => list.data.value.totalPages)
+  const currentPage = computed(() => list.data.value.page)
+  const pageSize = computed(() => list.data.value.size)
+
+  async function loadWithQuery(params: ListQueryParams): Promise<void> {
+    queryParams.value = params
+    await list.refresh()
+  }
 
   const typesResource = useAsyncData(
     ({ signal }) => apiFetch<RepositoryType[]>('/repositories/types', { signal }),
@@ -78,13 +98,20 @@ export const useRepositoriesStore = defineStore('repositories', () => {
   }
 
   function clear(): void {
+    queryParams.value = {}
     list.clear()
     typesResource.clear()
     validationResults.value = {}
   }
 
   return {
-    items: list.data,
+    items,
+    pageData: list.data,
+    totalItems,
+    totalPages,
+    currentPage,
+    pageSize,
+    queryParams,
     types: typesResource.data,
     validationResults,
     loading: list.pending,
@@ -92,6 +119,7 @@ export const useRepositoriesStore = defineStore('repositories', () => {
     status: list.status,
     error: list.error,
     load: list.refresh,
+    loadWithQuery,
     refresh: list.refresh,
     loadTypes: typesResource.refresh,
     clear,

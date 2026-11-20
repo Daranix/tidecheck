@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { AlertCircle, History, ShieldX } from '@lucide/vue'
-import { computed, watch } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 import JobStatusBadge from '@/components/shared/JobStatusBadge.vue'
 import ScanDiagnostics from '@/components/shared/ScanDiagnostics.vue'
+import SortableTableHead from '@/components/shared/SortableTableHead.vue'
 import TableSkeleton from '@/components/shared/TableSkeleton.vue'
 import TimestampCell from '@/components/shared/TimestampCell.vue'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -20,12 +21,12 @@ import {
   Table,
   TableBody,
   TableCell,
-  TableHead,
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
 import { useTidecheckI18n } from '@/i18n'
 import { formatCompactDuration } from '@/lib/date'
+import { sortJobs, type JobSort, type SortDirection } from '@/lib/imageSort'
 import { useScansStore } from '@/stores/scans'
 
 const open = defineModel<boolean>('open', { default: false })
@@ -40,6 +41,22 @@ const { t } = useTidecheckI18n()
 const failedCount = computed(
   () => scans.history.filter((job) => job.status === 'FAILED').length,
 )
+
+const jobSortBy = shallowRef<JobSort>('id')
+const jobSortDir = shallowRef<SortDirection>('desc')
+
+const sortedJobs = computed(() =>
+  sortJobs(scans.history, jobSortBy.value, jobSortDir.value),
+)
+
+function toggleJobSort(column: JobSort): void {
+  if (jobSortBy.value === column) {
+    jobSortDir.value = jobSortDir.value === 'asc' ? 'desc' : 'asc'
+  } else {
+    jobSortBy.value = column
+    jobSortDir.value = column === 'id' || column === 'started' || column === 'duration' ? 'desc' : 'asc'
+  }
+}
 
 watch(
   () => [open.value, image?.id] as const,
@@ -99,17 +116,54 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
           <Table>
             <TableHeader>
               <TableRow class="hover:bg-transparent">
-                <TableHead class="w-0">#</TableHead>
-                <TableHead>{{ t('scans.lastScan') }}</TableHead>
-                <TableHead>{{ t('schedules.scanners') }}</TableHead>
-                <TableHead>{{ t('scans.started') }}</TableHead>
-                <TableHead class="text-right">{{ t('scans.duration') }}</TableHead>
-                <TableHead>{{ t('schedules.runTrigger') }}</TableHead>
-                <TableHead>{{ t('scans.failureReason') }}</TableHead>
+                <SortableTableHead
+                  :label="'#'"
+                  :active="jobSortBy === 'id'"
+                  :direction="jobSortDir"
+                  class="w-0"
+                  @sort="toggleJobSort('id')"
+                />
+                <SortableTableHead
+                  :label="t('scans.lastScan')"
+                  :active="jobSortBy === 'status'"
+                  :direction="jobSortDir"
+                  @sort="toggleJobSort('status')"
+                />
+                <SortableTableHead
+                  :label="t('schedules.scanners')"
+                  :active="jobSortBy === 'scanners'"
+                  :direction="jobSortDir"
+                  @sort="toggleJobSort('scanners')"
+                />
+                <SortableTableHead
+                  :label="t('scans.started')"
+                  :active="jobSortBy === 'started'"
+                  :direction="jobSortDir"
+                  @sort="toggleJobSort('started')"
+                />
+                <SortableTableHead
+                  :label="t('scans.duration')"
+                  :active="jobSortBy === 'duration'"
+                  :direction="jobSortDir"
+                  class="text-right"
+                  @sort="toggleJobSort('duration')"
+                />
+                <SortableTableHead
+                  :label="t('schedules.runTrigger')"
+                  :active="jobSortBy === 'trigger'"
+                  :direction="jobSortDir"
+                  @sort="toggleJobSort('trigger')"
+                />
+                <SortableTableHead
+                  :label="t('scans.failureReason')"
+                  :active="jobSortBy === 'failureReason'"
+                  :direction="jobSortDir"
+                  @sort="toggleJobSort('failureReason')"
+                />
               </TableRow>
             </TableHeader>
             <TableBody>
-              <TableRow v-for="job in scans.history" :key="job.id">
+              <TableRow v-for="job in sortedJobs" :key="job.id">
                 <TableCell class="font-mono text-xs tabular-nums text-muted-foreground">
                   {{ job.id }}
                 </TableCell>

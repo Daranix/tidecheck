@@ -1,7 +1,10 @@
 package io.tidecheck.image;
 
+import io.quarkus.hibernate.orm.panache.PanacheQuery;
 import io.quarkus.narayana.jta.QuarkusTransaction;
+import io.quarkus.panache.common.Page;
 import io.quarkus.panache.common.Sort;
+import io.tidecheck.api.PageView;
 import io.tidecheck.domain.Image;
 import io.tidecheck.mapper.EntityMapper;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -38,11 +41,46 @@ public class ImageService {
             @Size(max = 16) String architecture) {
     }
 
+    private static Sort resolveSort(String sortBy, String sortDir) {
+        String field = switch (sortBy == null ? "" : sortBy.trim()) {
+            case "name", "reference" -> "reference";
+            case "source" -> "sourceType";
+            case "arch" -> "architecture";
+            case "digest" -> "digest";
+            case "size" -> "sizeBytes";
+            case "created" -> "createdAt";
+            default -> "createdAt";
+        };
+        Sort.Direction direction = "asc".equalsIgnoreCase(sortDir)
+                ? Sort.Direction.Ascending
+                : Sort.Direction.Descending;
+        return Sort.by(field, direction);
+    }
+
     public List<ImageView> list() {
-        List<Image> images = Image.find(
-                        "status", Sort.by("createdAt").descending(), Image.Status.ACTIVE)
+        return list(null, null, null, null);
+    }
+
+    public List<ImageView> list(String sortBy, String sortDir, Integer page, Integer size) {
+        List<Image> images = Image.find("status", resolveSort(sortBy, sortDir), Image.Status.ACTIVE)
                 .list();
         return images.stream().map(mapper::toImageView).toList();
+    }
+
+    public PageView<ImageView> listPage(String sortBy, String sortDir, Integer page, Integer size) {
+        int resolvedPage = PageView.normalizePage(page);
+        int resolvedSize = PageView.normalizeSize(size);
+        PanacheQuery<Image> query = Image.find(
+                "status", resolveSort(sortBy, sortDir), Image.Status.ACTIVE);
+        long totalItems = query.count();
+        int totalPages = Math.max(1, (int) Math.ceil((double) totalItems / resolvedSize));
+        int effectivePage = Math.min(resolvedPage, totalPages);
+        List<ImageView> items = query.page(Page.of(effectivePage - 1, resolvedSize))
+                .list()
+                .stream()
+                .map(mapper::toImageView)
+                .toList();
+        return PageView.of(items, totalItems, effectivePage, resolvedSize);
     }
 
     public Optional<ImageView> find(Long id) {
@@ -62,8 +100,40 @@ public class ImageService {
         String reference = request.reference().trim();
         String architecture = normalizeArchitecture(request.architecture());
         // Fetch metadata outside the DB transaction so remote registry I/O does not pin a JDBC connection.
-        ImageFetcher.Result result = fetcher.fetch(reference, architecture);
-        return QuarkusTransaction.requiringNew().call(() -> {
+        ImageFetcher.Result result;
+        try {
+            result = fetcher.fetch(reference, architecture);
+        } catch (RuntimeException ignored) {
+            result = new ImageFetcher.Result(null, -1L);
+        }
+        return persistRegistryImage(reference, architecture, result);
+    }
+
+    @Transactional
+    public ImageView registerDiscovered(String reference, String architecture) {
+        if (reference == null || reference.isBlank()) {
+            throw new IllegalArgumentException("Image reference is required");
+        }
+        return persistRegistryImage(
+                reference.trim(),
+                normalizeArchitecture(architecture),
+                new ImageFetcher.Result(null, -1L));
+    }
+
+    private ImageView persistRegistryImage(
+            String reference, String architecture, ImageFetcher.Result result) {
+        return QuarkusTransaction.joiningExisting().call(() -> {
+            Optional<Image> existing = Image.<Image>find("reference", reference)
+                    .firstResultOptional();
+            if (existing.isPresent()) {
+                Image found = existing.get();
+                if (found.status == Image.Status.DELETED) {
+                    found.status = Image.Status.ACTIVE;
+                    found.architecture = architecture;
+                    found.updatedAt = Instant.now();
+                }
+                return mapper.toImageView(found);
+            }
             Image image = new Image();
             image.reference = reference;
             image.digest = result.digest();

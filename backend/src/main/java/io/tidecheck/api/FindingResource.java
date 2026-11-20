@@ -30,11 +30,17 @@ public class FindingResource {
     }
 
     @GET
-    public List<FindingView> search(
+    public PageView<FindingView> search(
             @QueryParam("severity") String severity,
             @QueryParam("status") String status,
-            @QueryParam("imageId") Long imageId) {
-        return triageService.search(parseSeverity(severity), parseStatus(status), imageId);
+            @QueryParam("imageId") Long imageId,
+            @QueryParam("q") String q,
+            @QueryParam("sortBy") String sortBy,
+            @QueryParam("sortDir") String sortDir,
+            @QueryParam("page") Integer page,
+            @QueryParam("size") Integer size) {
+        return triageService.searchPage(
+                parseSeverity(severity), parseStatus(status), imageId, sortBy, sortDir, page, size);
     }
 
     @PATCH

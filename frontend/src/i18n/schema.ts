@@ -11,6 +11,7 @@ export interface MessageSchema {
     vulnerabilities: string
     repositories: string
     scheduledScans: string
+    aiChat: string
   }
   shell: {
     navigation: string
@@ -107,6 +108,11 @@ export interface MessageSchema {
     triggeredBy: string
     viewAll: string
     filterBySeverity: string
+    scanStatusBreakdown: string
+    scannerActivity: string
+    successRate: string
+    totalFindings: string
+    recentJobsCount: string
   }
   images: {
     title: string
@@ -164,6 +170,21 @@ export interface MessageSchema {
     logsEmpty: string
     logsUnavailable: string
     logsLive: string
+    selectedCount: string
+    scanSelected: string
+    removeSelected: string
+    bulkScanDescription: string
+    bulkDeleteDescription: string
+    bulkRemoved: string
+    vulnerabilitiesColumn: string
+    sortBy: string
+    sortRisk: string
+    sortName: string
+    sortLastScan: string
+    chartBySeverity: string
+    chartByScanner: string
+    chartTopComponents: string
+    criticalHighTooltip: string
   }
   findings: {
     title: string
@@ -188,6 +209,9 @@ export interface MessageSchema {
     triageTitle: string
     triageDescription: string
     openDetails: string
+    chartBySeverity: string
+    chartByStatus: string
+    chartTopComponents: string
   }
   scans: {
     tabFindings: string
@@ -273,6 +297,10 @@ export interface MessageSchema {
     imagesColumn: string
     sync: string
     syncDone: string
+    detailTitle: string
+    detailDescription: string
+    associatedImages: string
+    associatedImagesEmpty: string
     created: string
     validationStatus: string
     validationValid: string
@@ -353,6 +381,82 @@ export interface MessageSchema {
     RUNNING: string
     COMPLETED: string
     FAILED: string
+  }
+  aiChat: {
+    title: string
+    description: string
+    newChat: string
+    configureEndpoint: string
+    configTitle: string
+    configDescription: string
+    endpointLabel: string
+    endpointPlaceholder: string
+    endpointHint: string
+    apiKeyLabel: string
+    apiKeyPlaceholder: string
+    apiKeyHint: string
+    modelIdLabel: string
+    modelIdPlaceholder: string
+    requireConfirmationLabel: string
+    saveConfig: string
+    resetEndpoint: string
+    configSaved: string
+    localAgentBadge: string
+    customEndpointBadge: string
+    endpointInvalid: string
+    promptPlaceholder: string
+    attachImage: string
+    noImagesAttached: string
+    send: string
+    stop: string
+    modelSelectorLabel: string
+    reasoningEffortLabel: string
+    effortLow: string
+    effortMedium: string
+    effortHigh: string
+    welcomeTitle: string
+    welcomeSubtitle: string
+    suggestionsTitle: string
+    suggestionScanNow: string
+    suggestionScheduleDaily: string
+    suggestionScheduleWeekly: string
+    suggestionListStatus: string
+    chainOfThought: string
+    stepsCount: string
+    checkpointRestore: string
+    checkpointRestored: string
+    confirmationTitle: string
+    confirmationApprove: string
+    confirmationDeny: string
+    confirmationPending: string
+    confirmationApproved: string
+    confirmationDenied: string
+    contextLabel: string
+    contextWindow: string
+    inputTokens: string
+    outputTokens: string
+    reasoningTokens: string
+    totalTokens: string
+    fileTreeTitle: string
+    citationOpen: string
+    planTitle: string
+    queueTitle: string
+    queuePending: string
+    queueCompleted: string
+    reasoningThinking: string
+    reasoningThoughtFor: string
+    sourcesUsed: string
+    stackTraceTitle: string
+    subagentTitle: string
+    taskTitle: string
+    terminalTitle: string
+    terminalLive: string
+    testResultsTitle: string
+    testsPassed: string
+    testsFailed: string
+    toolTitle: string
+    toolInput: string
+    toolOutput: string
   }
 }
 

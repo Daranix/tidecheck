@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { apiFetch, ApiError } from '@/api/client'
 import AppShell from '@/layouts/AppShell.vue'
+import RepositoryCatalogSheet from '@/components/repositories/RepositoryCatalogSheet.vue'
 import ImagesView from '@/views/ImagesView.vue'
 import LoginView from '@/views/LoginView.vue'
 import RepositoriesView from '@/views/RepositoriesView.vue'
@@ -32,6 +33,7 @@ function makeRouter() {
       { path: '/vulnerabilities', name: 'vulnerabilities', component: { template: '<div />' } },
       { path: '/repositories', name: 'repositories', component: { template: '<div />' } },
       { path: '/scheduled-scans', name: 'scheduled-scans', component: { template: '<div />' } },
+      { path: '/ai-chat', name: 'ai-chat', component: { template: '<div />' } },
     ],
   })
 }
@@ -90,9 +92,10 @@ describe('Views and AppShell', () => {
 
     expect(wrapper.text()).toContain('Dashboard')
     expect(wrapper.text()).toContain('Images')
-    expect(wrapper.text()).not.toContain('Vulnerabilities')
+    expect(wrapper.text()).toContain('Vulnerabilities')
     expect(wrapper.text()).toContain('Repositories')
     expect(wrapper.text()).toContain('Scheduled Scans')
+    expect(wrapper.text()).toContain('AI Chat')
   })
 
   it('mounts ImagesView with populated rows', async () => {
@@ -441,5 +444,55 @@ describe('Views and AppShell', () => {
     expect(reposWrapper.text()).toContain('GitHub Container Registry')
     expect(schedWrapper.text()).toContain('nightly')
     expect(schedWrapper.text()).toContain('alpine:3.20')
+  })
+
+  it('filters already-added images out of RepositoryCatalogSheet discovery', async () => {
+    const i18n = createTestI18n('en')
+    mockedApiFetch.mockImplementation(async (path: string) => {
+      if (path === '/images') {
+        return [
+          {
+            id: 1,
+            reference: 'ghcr.io/tidecheck/already-added:1.0',
+            digest: null,
+            sourceType: 'REGISTRY',
+            architecture: 'amd64',
+            sizeBytes: null,
+            status: 'ACTIVE',
+            createdAt: '2026-11-18T10:00:00Z',
+          },
+        ]
+      }
+      if (path === '/repositories/1/catalog') {
+        return {
+          images: [
+            'ghcr.io/tidecheck/already-added:1.0',
+            'ghcr.io/tidecheck/brand-new:2.0',
+          ],
+          message: 'Discovered 2 image(s)',
+        }
+      }
+      return []
+    })
+
+    mount(RepositoryCatalogSheet, {
+      props: {
+        open: true,
+        repository: {
+          id: 1,
+          name: 'prod-ghcr',
+          url: 'https://ghcr.io',
+          repositoryType: 'GHCR',
+          credentialFingerprint: 'abc',
+          createdAt: '2026-11-18T10:00:00Z',
+        },
+      },
+      global: { plugins: [i18n] },
+    })
+    await flushPromises()
+
+    expect(document.body.textContent).not.toContain('ghcr.io/tidecheck/already-added:1.0')
+    expect(document.body.textContent).toContain('ghcr.io/tidecheck/brand-new:2.0')
+    expect(document.body.textContent).toContain('Select all (1)')
   })
 })

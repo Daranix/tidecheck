@@ -56,24 +56,33 @@ public class ScanResource {
 
     @GET
     @Path("/overview")
-    public List<ImageScanOverview> overview() {
-        return overviewService.list();
+    public PageView<ImageScanOverview> overview(
+            @QueryParam("sortBy") String sortBy,
+            @QueryParam("sortDir") String sortDir,
+            @QueryParam("page") Integer page,
+            @QueryParam("size") Integer size) {
+        return PageView.slice(overviewService.list(), page, size);
     }
 
     @GET
     public Response history(
             @QueryParam("imageId") Long imageId,
-            @QueryParam("limit") Integer limit) {
+            @QueryParam("limit") Integer limit,
+            @QueryParam("sortBy") String sortBy,
+            @QueryParam("sortDir") String sortDir,
+            @QueryParam("page") Integer page,
+            @QueryParam("size") Integer size) {
         if (imageId != null && Image.findById(imageId) == null) {
             return notFound("image").build();
         }
         int pageSize = limit == null ? ScanJobService.DEFAULT_HISTORY_LIMIT : limit;
-        List<ScanJob> jobs = jobService.history(imageId, pageSize);
+        List<ScanJob> jobs = jobService.history(imageId, pageSize, sortBy, sortDir);
         Map<Long, String> imageReferences = jobService.imageReferencesFor(jobs);
         List<JobView> views = jobs.stream()
                 .map(job -> mapper.toJobView(job, imageReferences.get(job.imageId)))
                 .toList();
-        return Response.ok(views).build();
+        Integer effectiveSize = size != null ? size : limit;
+        return Response.ok(PageView.slice(views, page, effectiveSize)).build();
     }
 
     @POST

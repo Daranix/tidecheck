@@ -1,5 +1,6 @@
 package io.tidecheck.triage;
 
+import io.tidecheck.api.PageView;
 import io.tidecheck.domain.Finding;
 import io.tidecheck.mapper.EntityMapper;
 import io.tidecheck.scan.FindingService;
@@ -34,6 +35,28 @@ public class TriageService {
         return findingService.search(severity, status, imageId).stream()
                 .map(mapper::toFindingView)
                 .toList();
+    }
+
+    public List<FindingView> search(
+            Finding.Severity severity,
+            Finding.Status status,
+            Long imageId,
+            String sortBy,
+            String sortDir) {
+        return findingService.search(severity, status, imageId, sortBy, sortDir).stream()
+                .map(mapper::toFindingView)
+                .toList();
+    }
+
+    public PageView<FindingView> searchPage(
+            Finding.Severity severity,
+            Finding.Status status,
+            Long imageId,
+            String sortBy,
+            String sortDir,
+            Integer page,
+            Integer size) {
+        return PageView.slice(search(severity, status, imageId, sortBy, sortDir), page, size);
     }
 
     public boolean setStatus(Long findingId, Finding.Status status) {

@@ -41,6 +41,15 @@ public class FindingService {
     }
 
     public List<Finding> search(Finding.Severity severity, Finding.Status status, Long imageId) {
+        return search(severity, status, imageId, null, null);
+    }
+
+    public List<Finding> search(
+            Finding.Severity severity,
+            Finding.Status status,
+            Long imageId,
+            String sortBy,
+            String sortDir) {
         StringBuilder query = new StringBuilder("1=1");
         java.util.List<Object> parameters = new java.util.ArrayList<>();
         if (severity != null) {
@@ -56,9 +65,21 @@ public class FindingService {
                     .append(parameters.size() + 1).append(")");
             parameters.add(imageId);
         }
+        String field = switch (sortBy == null ? "" : sortBy.trim()) {
+            case "vulnerability", "vulnId" -> "vulnId";
+            case "severity" -> "severity";
+            case "component" -> "component";
+            case "scanner" -> "scanner";
+            case "status" -> "status";
+            case "created" -> "createdAt";
+            default -> "id";
+        };
+        io.quarkus.panache.common.Sort.Direction direction = "asc".equalsIgnoreCase(sortDir)
+                ? io.quarkus.panache.common.Sort.Direction.Ascending
+                : io.quarkus.panache.common.Sort.Direction.Descending;
         return Finding.find(
                         query.toString(),
-                        io.quarkus.panache.common.Sort.by("id").descending(),
+                        io.quarkus.panache.common.Sort.by(field, direction),
                         parameters.toArray())
                 .list();
     }

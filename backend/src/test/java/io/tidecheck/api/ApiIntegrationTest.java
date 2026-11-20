@@ -123,6 +123,21 @@ class ApiIntegrationTest {
 
         given()
                 .cookie("tidecheck_session", cookie)
+                .when().get("/api/repositories/" + id + "/catalog")
+                .then()
+                .statusCode(200)
+                .body("images", hasSize(0));
+
+        given()
+                .cookie("tidecheck_session", cookie)
+                .when().post("/api/repositories/" + id + "/sync")
+                .then()
+                .statusCode(200)
+                .body("discovered", equalTo(0))
+                .body("added", equalTo(0));
+
+        given()
+                .cookie("tidecheck_session", cookie)
                 .when().delete("/api/repositories/" + id)
                 .then()
                 .statusCode(204);
@@ -138,7 +153,7 @@ class ApiIntegrationTest {
                 .when().get("/api/images")
                 .then()
                 .statusCode(200)
-                .body("reference", hasItem("integration/images-list:1.0"));
+                .body("items.reference", hasItem("integration/images-list:1.0"));
 
         given()
                 .cookie("tidecheck_session", cookie)
@@ -175,7 +190,7 @@ class ApiIntegrationTest {
                 .when().get("/api/findings?status=OPEN")
                 .then()
                 .statusCode(200)
-                .body("vulnId", hasItem("CVE-2026-9999"));
+                .body("items.vulnId", hasItem("CVE-2026-9999"));
 
         given()
                 .cookie("tidecheck_session", cookie)
@@ -275,11 +290,11 @@ class ApiIntegrationTest {
                 .when().get("/api/scans/overview")
                 .then()
                 .statusCode(200)
-                .body("find { it.imageId == " + unscanned.id + " }.scanCount", equalTo(0))
-                .body("find { it.imageId == " + unscanned.id + " }.lastJob", nullValue())
-                .body("find { it.imageId == " + fixture.imageId() + " }.scanCount", equalTo(2))
-                .body("find { it.imageId == " + fixture.imageId() + " }.lastJob.status", equalTo("FAILED"))
-                .body("find { it.imageId == " + fixture.imageId() + " }.lastJob.errorMessage",
+                .body("items.find { it.imageId == " + unscanned.id + " }.scanCount", equalTo(0))
+                .body("items.find { it.imageId == " + unscanned.id + " }.lastJob", nullValue())
+                .body("items.find { it.imageId == " + fixture.imageId() + " }.scanCount", equalTo(2))
+                .body("items.find { it.imageId == " + fixture.imageId() + " }.lastJob.status", equalTo("FAILED"))
+                .body("items.find { it.imageId == " + fixture.imageId() + " }.lastJob.errorMessage",
                         containsString("trivy: boom"));
 
         given()
@@ -287,16 +302,18 @@ class ApiIntegrationTest {
                 .when().get("/api/scans?imageId=" + fixture.imageId())
                 .then()
                 .statusCode(200)
-                .body("$", hasSize(2))
-                .body("[0].id", equalTo(fixture.latestJobId().intValue()))
-                .body("[1].id", equalTo(fixture.olderJobId().intValue()));
+                .body("items", hasSize(2))
+                .body("items[0].id", equalTo(fixture.latestJobId().intValue()))
+                .body("items[1].id", equalTo(fixture.olderJobId().intValue()))
+                .body("page", equalTo(1))
+                .body("totalItems", equalTo(2));
 
         given()
                 .cookie("tidecheck_session", cookie)
                 .when().get("/api/scans?imageId=" + fixture.imageId() + "&limit=1")
                 .then()
                 .statusCode(200)
-                .body("$", hasSize(1));
+                .body("items", hasSize(1));
 
         given()
                 .cookie("tidecheck_session", cookie)
@@ -318,9 +335,9 @@ class ApiIntegrationTest {
                 .when().get("/api/scans?imageId=" + image.id)
                 .then()
                 .statusCode(200)
-                .body("find { it.id == " + jobId + " }.status", equalTo("FAILED"))
-                .body("find { it.id == " + jobId + " }.errorMessage", containsString("interrupted"))
-                .body("find { it.id == " + jobId + " }.finishedAt", notNullValue());
+                .body("items.find { it.id == " + jobId + " }.status", equalTo("FAILED"))
+                .body("items.find { it.id == " + jobId + " }.errorMessage", containsString("interrupted"))
+                .body("items.find { it.id == " + jobId + " }.finishedAt", notNullValue());
     }
 
     @Test

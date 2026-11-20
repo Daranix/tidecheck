@@ -18,6 +18,7 @@ import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.util.List;
@@ -40,8 +41,12 @@ public class RepositoryResource {
     }
 
     @GET
-    public List<RepositoryView> list() {
-        return repositoryService.list();
+    public PageView<RepositoryView> list(
+            @QueryParam("sortBy") String sortBy,
+            @QueryParam("sortDir") String sortDir,
+            @QueryParam("page") Integer page,
+            @QueryParam("size") Integer size) {
+        return repositoryService.listPage(sortBy, sortDir, page, size);
     }
 
     @GET
@@ -90,7 +95,13 @@ public class RepositoryResource {
         if (repository == null) {
             return notFound("repository").build();
         }
-        return Response.ok(catalogService.discover(repository)).build();
+        RegistryCatalogService.CatalogResult catalog = catalogService.discover(repository);
+        Set<String> existing = activeImageReferences();
+        List<String> untracked = catalog.images().stream()
+                .filter(ref -> !existing.contains(ref.trim()))
+                .toList();
+        return Response.ok(new RegistryCatalogService.CatalogResult(untracked, catalog.message()))
+                .build();
     }
 
     @POST
@@ -101,23 +112,27 @@ public class RepositoryResource {
             return notFound("repository").build();
         }
         RegistryCatalogService.CatalogResult catalog = catalogService.discover(repository);
-        Set<String> existing = Image.<Image>list("status", Image.Status.ACTIVE)
-                .stream()
-                .map(img -> img.reference)
-                .collect(Collectors.toSet());
+        Set<String> existing = activeImageReferences();
         int added = 0;
         for (String ref : catalog.images()) {
             if (!existing.contains(ref)) {
                 try {
-                    imageService.register(new ImageService.RegisterImage(ref, "amd64"));
+                    imageService.registerDiscovered(ref, "amd64");
                     existing.add(ref);
                     added++;
                 } catch (RuntimeException ignored) {
-                    // Skip references that fail validation/fetch so other discovered images still sync.
+                    // Skip references that fail validation/persistence so other discovered images still sync.
                 }
             }
         }
         return Response.ok(new SyncResult(catalog.images().size(), added, catalog.message())).build();
+    }
+
+    private static Set<String> activeImageReferences() {
+        return Image.<Image>list("status", Image.Status.ACTIVE)
+                .stream()
+                .map(img -> img.reference)
+                .collect(Collectors.toSet());
     }
 
     private static Response.ResponseBuilder notFound(String entity) {

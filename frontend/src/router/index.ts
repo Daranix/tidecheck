@@ -53,10 +53,22 @@ const router = createRouter({
           meta: { titleKey: 'nav.repositories' },
         },
         {
+          path: 'repositories/:id',
+          name: 'repository-detail',
+          component: () => import('@/views/RepositoryDetailView.vue'),
+          meta: { titleKey: 'repositories.detailTitle' },
+        },
+        {
           path: 'scheduled-scans',
           name: 'scheduled-scans',
           component: () => import('@/views/ScheduledScansView.vue'),
           meta: { titleKey: 'nav.scheduledScans' },
+        },
+        {
+          path: 'ai-chat',
+          name: 'ai-chat',
+          component: () => import('@/views/AiChatView.vue'),
+          meta: { titleKey: 'nav.aiChat' },
         },
         {
           path: ':pathMatch(.*)*',

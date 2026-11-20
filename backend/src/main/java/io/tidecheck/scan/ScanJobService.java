@@ -150,7 +150,22 @@ public class ScanJobService {
     }
 
     public List<ScanJob> history(Long imageId, int limit) {
-        Sort sort = Sort.by("id").descending();
+        return history(imageId, limit, null, null);
+    }
+
+    public List<ScanJob> history(Long imageId, int limit, String sortBy, String sortDir) {
+        String field = switch (sortBy == null ? "" : sortBy.trim()) {
+            case "id" -> "id";
+            case "status" -> "status";
+            case "started" -> "startedAt";
+            case "trigger" -> "triggeredBy";
+            case "failureReason" -> "errorMessage";
+            default -> "id";
+        };
+        Sort.Direction direction = "asc".equalsIgnoreCase(sortDir)
+                ? Sort.Direction.Ascending
+                : Sort.Direction.Descending;
+        Sort sort = Sort.by(field, direction);
         int pageSize = clampHistoryLimit(limit);
         if (imageId == null) {
             return ScanJob.findAll(sort).page(0, pageSize).list();

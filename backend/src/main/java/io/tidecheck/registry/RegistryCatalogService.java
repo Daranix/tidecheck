@@ -149,35 +149,99 @@ public class RegistryCatalogService {
 
     private CatalogResult discoverGhcr(String rawUrl, String credential)
             throws IOException, InterruptedException {
+        URI uri = normalizeBaseUri(rawUrl);
+        String path = uri.getPath() == null ? "" : uri.getPath().replaceAll("^/+|/+$", "");
+        String credUser = credential != null && credential.contains(":")
+                ? credential.substring(0, credential.indexOf(':')).trim()
+                : "";
+
+        if (path.contains("/")) {
+            List<String> tags = listGhcrTags(path, credential);
+            List<String> discovered = new ArrayList<>();
+            if (tags.isEmpty()) {
+                discovered.add("ghcr.io/" + path + ":latest");
+            } else {
+                for (String tag : tags) {
+                    discovered.add("ghcr.io/" + path + ":" + tag);
+                }
+            }
+            return new CatalogResult(discovered, "Discovered " + discovered.size() + " image(s)");
+        }
+
         if (credential == null || credential.isBlank()) {
             return new CatalogResult(List.of(), "GHCR catalog discovery requires a GitHub token");
         }
-        URI uri = normalizeBaseUri(rawUrl);
-        String org = uri.getPath().replaceAll("^/+|/+$", "");
-        String apiUrl = org.isBlank()
-                ? "https://api.github.com/user/packages?package_type=container&per_page=30"
-                : "https://api.github.com/orgs/" + URLEncoder.encode(org, StandardCharsets.UTF_8)
-                        + "/packages?package_type=container&per_page=30";
 
-        HttpRequest.Builder req = HttpRequest.newBuilder(URI.create(apiUrl))
-                .timeout(TIMEOUT)
-                .header("Accept", "application/vnd.github+json")
-                .GET();
-        applyCredentialHeader(req, credential, true);
-        HttpResponse<String> res = http.send(req.build(), HttpResponse.BodyHandlers.ofString());
-        if (res.statusCode() < 200 || res.statusCode() >= 300) {
-            return new CatalogResult(List.of(), "GitHub API returned HTTP " + res.statusCode());
+        String owner = !path.isBlank() ? path : credUser;
+        List<String> candidates = new ArrayList<>();
+        candidates.add("https://api.github.com/user/packages?package_type=container&per_page=100");
+        if (!owner.isBlank()) {
+            String encodedOwner = URLEncoder.encode(owner, StandardCharsets.UTF_8);
+            candidates.add("https://api.github.com/users/" + encodedOwner + "/packages?package_type=container&per_page=100");
+            candidates.add("https://api.github.com/orgs/" + encodedOwner + "/packages?package_type=container&per_page=100");
+        }
+
+        HttpResponse<String> okResponse = null;
+        int lastStatus = 404;
+        for (String apiUrl : candidates) {
+            HttpRequest.Builder req = HttpRequest.newBuilder(URI.create(apiUrl))
+                    .timeout(TIMEOUT)
+                    .header("Accept", "application/vnd.github+json")
+                    .header("User-Agent", "tidecheck")
+                    .GET();
+            applyCredentialHeader(req, credential, true);
+            HttpResponse<String> res = http.send(req.build(), HttpResponse.BodyHandlers.ofString());
+            lastStatus = res.statusCode();
+            if (lastStatus >= 200 && lastStatus < 300) {
+                okResponse = res;
+                break;
+            }
+        }
+        if (okResponse == null) {
+            return new CatalogResult(
+                    List.of(),
+                    "GitHub API returned HTTP " + lastStatus
+                            + " (verify the owner path and that your token has 'read:packages' scope)");
         }
 
         List<String> discovered = new ArrayList<>();
-        for (JsonNode pkg : mapper.readTree(res.body())) {
+        for (JsonNode pkg : mapper.readTree(okResponse.body())) {
             String pkgName = pkg.path("name").asText();
-            String owner = pkg.path("owner").path("login").asText(org);
-            if (!owner.isBlank() && !pkgName.isBlank()) {
-                discovered.add("ghcr.io/" + owner + "/" + pkgName + ":latest");
+            String pkgOwner = pkg.path("owner").path("login").asText(owner);
+            if (pkgOwner.isBlank() || pkgName.isBlank()) {
+                continue;
+            }
+            String repoPath = pkgOwner + "/" + pkgName;
+            List<String> tags = listGhcrTags(repoPath, credential);
+            if (tags.isEmpty()) {
+                discovered.add("ghcr.io/" + repoPath + ":latest");
+            } else {
+                for (String tag : tags) {
+                    discovered.add("ghcr.io/" + repoPath + ":" + tag);
+                }
             }
         }
-        return new CatalogResult(discovered, "Discovered " + discovered.size() + " package(s)");
+        return new CatalogResult(discovered, "Discovered " + discovered.size() + " image(s)");
+    }
+
+    private List<String> listGhcrTags(String repoPath, String credential)
+            throws IOException, InterruptedException {
+        HttpResponse<String> tagsRes = sendWithOciAuth(
+                "https://ghcr.io/v2/" + repoPath + "/tags/list?n=" + MAX_TAGS_PER_REPO, credential);
+        if (tagsRes.statusCode() < 200 || tagsRes.statusCode() >= 300) {
+            return List.of();
+        }
+        JsonNode tags = mapper.readTree(tagsRes.body()).path("tags");
+        if (!tags.isArray() || tags.isEmpty()) {
+            return List.of();
+        }
+        List<String> result = new ArrayList<>();
+        int count = 0;
+        for (JsonNode tag : tags) {
+            if (count++ >= 10) break;
+            result.add(tag.asText());
+        }
+        return result;
     }
 
     private CatalogResult discoverGitLab(String rawUrl, String credential)

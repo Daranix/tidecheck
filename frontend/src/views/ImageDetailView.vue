@@ -13,14 +13,27 @@ import {
 } from '@lucide/vue'
 import { useIntervalFn } from '@vueuse/core'
 import { computed, nextTick, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import { apiFetch } from '@/api/client'
-import type { FindingView, ImageView, JobView, ScanLogsView } from '@/api/types'
+import {
+  normalizePageView,
+  type FindingStatus,
+  type FindingView,
+  type ImageView,
+  type JobView,
+  type PageView,
+  type ScanLogsView,
+  type Severity,
+} from '@/api/types'
+import DonutChart, { type DonutSegment } from '@/components/charts/DonutChart.vue'
+import HorizontalBarChart, { type HorizontalBarItem } from '@/components/charts/HorizontalBarChart.vue'
 import TriggerScanSheet from '@/components/images/TriggerScanSheet.vue'
 import JobStatusBadge from '@/components/shared/JobStatusBadge.vue'
 import ScanDiagnostics from '@/components/shared/ScanDiagnostics.vue'
 import SeverityBadge from '@/components/shared/SeverityBadge.vue'
+import SortableTableHead from '@/components/shared/SortableTableHead.vue'
+import TablePagination from '@/components/shared/TablePagination.vue'
 import TableSkeleton from '@/components/shared/TableSkeleton.vue'
 import TimestampCell from '@/components/shared/TimestampCell.vue'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -28,35 +41,70 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
+import { Skeleton } from '@/components/ui/skeleton'
 import {
   Table,
   TableBody,
   TableCell,
-  TableHead,
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import FindingDetailSheet from '@/components/vulnerabilities/FindingDetailSheet.vue'
 import { useAsyncData } from '@/composables/useAsyncData'
+import { usePagination } from '@/composables/usePagination'
 import { useTidecheckI18n } from '@/i18n'
 import { useDomainLabels } from '@/i18n/domain'
 import { parseAnsiSegments } from '@/lib/ansi'
+import {
+  buildListQueryString,
+  parseQueryDir,
+  parseQueryPage,
+  parseQuerySort,
+  sortFindings,
+  sortJobs,
+  type FindingSort,
+  type JobSort,
+  type ListQueryParams,
+  type SortDirection,
+} from '@/lib/imageSort'
 import { formatCompactDuration } from '@/lib/date'
 import { useImagesStore } from '@/stores/images'
 import { useScansStore } from '@/stores/scans'
 
+const SCAN_SORTS: readonly JobSort[] = [
+  'id',
+  'status',
+  'scanners',
+  'started',
+  'duration',
+  'trigger',
+  'failureReason',
+]
+const FINDING_SORTS: readonly FindingSort[] = [
+  'vulnerability',
+  'severity',
+  'component',
+  'scanner',
+  'status',
+  'created',
+]
+
 const route = useRoute()
+const router = useRouter()
 const images = useImagesStore()
 const scans = useScansStore()
-const { t } = useTidecheckI18n()
-const { findingStatusLabels } = useDomainLabels()
+const { t, n } = useTidecheckI18n()
+const { severityLabels, findingStatusLabels } = useDomainLabels()
 
 const imageId = computed(() => Number(route.params.id))
 const image = computed<ImageView | null>(
   () => images.items.find((item) => item.id === imageId.value) ?? null,
 )
 
-const activeTab = shallowRef<'scans' | 'vulnerabilities'>('scans')
+const activeTab = shallowRef<'scans' | 'vulnerabilities'>(
+  route?.query?.tab === 'vulnerabilities' ? 'vulnerabilities' : 'scans',
+)
 const scanSheetOpen = shallowRef(false)
 const clearingHistory = shallowRef(false)
 const selectedScanId = shallowRef<number | null>(null)
@@ -66,10 +114,27 @@ const logFinished = shallowRef(false)
 const logError = shallowRef<string | null>(null)
 const logPreRef = useTemplateRef<HTMLPreElement>('logPre')
 
-const findingsResource = useAsyncData<FindingView[], FindingView[], [id: number]>(
-  ({ signal }, id) => apiFetch<FindingView[]>(`/findings?imageId=${id}`, { signal }),
+const findingsTotalItems = shallowRef(0)
+
+const findingsResource = useAsyncData<
+  PageView<FindingView> | FindingView[],
+  FindingView[],
+  [id: number, params?: ListQueryParams]
+>(
+  ({ signal }, id, params) => {
+    const qs = buildListQueryString(params).replace(/^\?/, '&')
+    return apiFetch<PageView<FindingView> | FindingView[]>(
+      `/findings?imageId=${id}${qs}`,
+      { signal },
+    )
+  },
   {
     default: () => [] as FindingView[],
+    transform: (raw) => {
+      const pageView = normalizePageView(raw)
+      findingsTotalItems.value = pageView.totalItems
+      return pageView.items
+    },
     immediate: false,
     resetOnExecute: true,
   },
@@ -79,13 +144,226 @@ const selectedScan = computed<JobView | null>(
   () => scans.history.find((job) => job.id === selectedScanId.value) ?? null,
 )
 
+const hasInitialScanQuery = Boolean(
+  route?.query?.scanSortBy || route?.query?.scanSortDir || route?.query?.scanPage,
+)
+const scanSortBy = shallowRef<JobSort>(parseQuerySort(route?.query?.scanSortBy, SCAN_SORTS, 'id'))
+const scanSortDir = shallowRef<SortDirection>(parseQueryDir(route?.query?.scanSortDir, 'desc'))
+
+const sortedScans = computed(() =>
+  sortJobs(scans.history, scanSortBy.value, scanSortDir.value),
+)
+
+const hasInitialFindingQuery = Boolean(
+  route?.query?.sortBy || route?.query?.sortDir || route?.query?.page,
+)
+const findingSortBy = shallowRef<FindingSort>(
+  parseQuerySort(route?.query?.sortBy, FINDING_SORTS, 'severity'),
+)
+const findingSortDir = shallowRef<SortDirection>(parseQueryDir(route?.query?.sortDir, 'desc'))
+
+const sortedFindings = computed(() =>
+  sortFindings(findingsResource.data.value, findingSortBy.value, findingSortDir.value),
+)
+
 const selectedScanFindings = computed(() =>
   selectedScanId.value === null
     ? []
-    : findingsResource.data.value.filter((f) => f.scanJobId === selectedScanId.value),
+    : sortedFindings.value.filter((f) => f.scanJobId === selectedScanId.value),
 )
 
-const totalScans = computed(() => scans.history.length)
+const totalScans = computed(() => Math.max(scans.history.length, scans.historyTotalItems))
+const scansPagination = usePagination(
+  sortedScans,
+  100,
+  computed(() => scans.historyTotalItems),
+)
+const findingsPagination = usePagination(sortedFindings, 100, findingsTotalItems)
+
+scansPagination.page.value = parseQueryPage(route?.query?.scanPage, 1)
+findingsPagination.page.value = parseQueryPage(route?.query?.page, 1)
+
+function buildScanParams(): ListQueryParams {
+  return {
+    sortBy: scanSortBy.value,
+    sortDir: scanSortDir.value,
+    page: scansPagination.page.value,
+    size: scansPagination.pageSize.value,
+  }
+}
+
+function buildFindingParams(): ListQueryParams {
+  return {
+    sortBy: findingSortBy.value,
+    sortDir: findingSortDir.value,
+    page: findingsPagination.page.value,
+    size: findingsPagination.pageSize.value,
+  }
+}
+
+const findingDetailOpen = shallowRef(false)
+const selectedFindingId = shallowRef<number | null>(null)
+const selectedFinding = computed<FindingView | null>(
+  () => findingsResource.data.value.find((item) => item.id === selectedFindingId.value) ?? null,
+)
+
+function openFindingDetails(finding: FindingView): void {
+  selectedFindingId.value = finding.id
+  findingDetailOpen.value = true
+}
+
+async function changeFindingStatus(id: number, next: FindingStatus): Promise<void> {
+  try {
+    await apiFetch<void>(`/findings/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: next }),
+    })
+    if (imageId.value > 0) {
+      await findingsResource.execute(imageId.value, buildFindingParams())
+    }
+    toast.success(t('findings.statusUpdated'))
+  } catch (cause) {
+    toast.error(cause instanceof Error ? cause.message : t('findings.updateStatusFailed'))
+  }
+}
+
+function syncScanRouteAndFetch(): void {
+  void router?.replace({
+    query: {
+      ...(route?.query ?? {}),
+      scanSortBy: scanSortBy.value,
+      scanSortDir: scanSortDir.value,
+      scanPage: String(scansPagination.page.value),
+    },
+  })
+  if (imageId.value > 0) {
+    void scans.loadHistory(imageId.value, buildScanParams())
+  }
+}
+
+function syncFindingRouteAndFetch(): void {
+  void router?.replace({
+    query: {
+      ...(route?.query ?? {}),
+      sortBy: findingSortBy.value,
+      sortDir: findingSortDir.value,
+      page: String(findingsPagination.page.value),
+    },
+  })
+  if (imageId.value > 0) {
+    void findingsResource.execute(imageId.value, buildFindingParams())
+  }
+}
+
+function toggleScanSort(column: JobSort): void {
+  if (scanSortBy.value === column) {
+    scanSortDir.value = scanSortDir.value === 'asc' ? 'desc' : 'asc'
+  } else {
+    scanSortBy.value = column
+    scanSortDir.value =
+      column === 'id' || column === 'started' || column === 'duration' ? 'desc' : 'asc'
+  }
+  scansPagination.page.value = 1
+  syncScanRouteAndFetch()
+}
+
+function onScanPageChange(nextPage: number): void {
+  scansPagination.page.value = nextPage
+  syncScanRouteAndFetch()
+}
+
+function toggleFindingSort(column: FindingSort): void {
+  if (findingSortBy.value === column) {
+    findingSortDir.value = findingSortDir.value === 'asc' ? 'desc' : 'asc'
+  } else {
+    findingSortBy.value = column
+    findingSortDir.value = column === 'severity' || column === 'created' ? 'desc' : 'asc'
+  }
+  findingsPagination.page.value = 1
+  syncFindingRouteAndFetch()
+}
+
+function onFindingPageChange(nextPage: number): void {
+  findingsPagination.page.value = nextPage
+  syncFindingRouteAndFetch()
+}
+
+const SEVERITY_ORDER: readonly Severity[] = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO', 'UNKNOWN']
+
+const SEVERITY_COLOR: Record<Severity, string> = {
+  CRITICAL: 'var(--severity-critical)',
+  HIGH: 'var(--severity-high)',
+  MEDIUM: 'var(--severity-medium)',
+  LOW: 'var(--severity-low)',
+  INFO: 'var(--severity-info)',
+  UNKNOWN: 'var(--severity-unknown)',
+}
+
+const findingSeveritySegments = computed<DonutSegment[]>(() => {
+  const counts = new Map<Severity, number>()
+  for (const finding of findingsResource.data.value) {
+    counts.set(finding.severity, (counts.get(finding.severity) ?? 0) + 1)
+  }
+  return SEVERITY_ORDER
+    .map((severity) => ({
+      id: severity,
+      label: severityLabels.value[severity],
+      value: counts.get(severity) ?? 0,
+      color: SEVERITY_COLOR[severity],
+    }))
+    .filter((segment) => segment.value > 0)
+})
+
+function buildStackedFindingBars(
+  items: readonly FindingView[],
+  keyOf: (finding: FindingView) => string,
+  limit?: number,
+): HorizontalBarItem[] {
+  const grouped = new Map<string, Map<Severity, number>>()
+  for (const finding of items) {
+    const key = keyOf(finding)
+    let bySeverity = grouped.get(key)
+    if (!bySeverity) {
+      bySeverity = new Map<Severity, number>()
+      grouped.set(key, bySeverity)
+    }
+    bySeverity.set(finding.severity, (bySeverity.get(finding.severity) ?? 0) + 1)
+  }
+  const bars: HorizontalBarItem[] = Array.from(grouped.entries()).map(([key, bySeverity]) => {
+    let total = 0
+    const segments = SEVERITY_ORDER
+      .map((severity) => {
+        const count = bySeverity.get(severity) ?? 0
+        total += count
+        return {
+          id: severity,
+          label: severityLabels.value[severity],
+          value: count,
+          color: SEVERITY_COLOR[severity],
+        }
+      })
+      .filter((segment) => segment.value > 0)
+    return { id: key, label: key, value: total, segments }
+  })
+  bars.sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
+  return limit ? bars.slice(0, limit) : bars
+}
+
+const findingScannerBars = computed(() =>
+  buildStackedFindingBars(findingsResource.data.value, (f) => f.scanner),
+)
+
+const topComponentBars = computed(() =>
+  buildStackedFindingBars(findingsResource.data.value, (f) => f.component, 5),
+)
+
+function focusFindingsTab(sort: FindingSort): void {
+  activeTab.value = 'vulnerabilities'
+  findingSortBy.value = sort
+  findingSortDir.value = sort === 'severity' || sort === 'created' ? 'desc' : 'asc'
+  findingsPagination.page.value = 1
+  syncFindingRouteAndFetch()
+}
 const completedScans = computed(
   () => scans.history.filter((job) => job.status === 'COMPLETED').length,
 )
@@ -158,8 +436,16 @@ watch(
   (id) => {
     closeScanDetail()
     if (id > 0) {
-      void scans.loadHistory(id)
-      void findingsResource.execute(id)
+      if (hasInitialScanQuery) {
+        void scans.loadHistory(id, buildScanParams())
+      } else {
+        void scans.loadHistory(id)
+      }
+      if (hasInitialFindingQuery) {
+        void findingsResource.execute(id, buildFindingParams())
+      } else {
+        void findingsResource.execute(id)
+      }
     }
   },
   { immediate: true },
@@ -254,13 +540,15 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
       <Card>
         <CardContent class="pt-5">
           <p class="text-xs text-muted-foreground">{{ t('images.statsTotalScans') }}</p>
-          <p class="mt-1 font-mono text-2xl font-semibold tabular-nums">{{ totalScans }}</p>
+          <Skeleton v-if="scans.historyLoading && !scans.history.length" class="mt-1 h-8 w-16" />
+          <p v-else class="mt-1 font-mono text-2xl font-semibold tabular-nums">{{ totalScans }}</p>
         </CardContent>
       </Card>
       <Card>
         <CardContent class="pt-5">
           <p class="text-xs text-muted-foreground">{{ t('images.statsCompletedScans') }}</p>
-          <p class="mt-1 font-mono text-2xl font-semibold tabular-nums">
+          <Skeleton v-if="scans.historyLoading && !scans.history.length" class="mt-1 h-8 w-16" />
+          <p v-else class="mt-1 font-mono text-2xl font-semibold tabular-nums">
             {{ completedScans }}
             <span v-if="failedScans > 0" class="text-xs font-normal text-severity-critical">
               ({{ failedScans }} {{ t('scans.summaryFailing').toLowerCase() }})
@@ -271,13 +559,24 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
       <Card>
         <CardContent class="pt-5">
           <p class="text-xs text-muted-foreground">{{ t('images.statsOpenVulns') }}</p>
-          <p class="mt-1 font-mono text-2xl font-semibold tabular-nums">{{ openFindings.length }}</p>
+          <Skeleton
+            v-if="findingsResource.pending.value && !findingsResource.data.value.length"
+            class="mt-1 h-8 w-16"
+          />
+          <p v-else class="mt-1 font-mono text-2xl font-semibold tabular-nums">
+            {{ openFindings.length }}
+          </p>
         </CardContent>
       </Card>
       <Card>
         <CardContent class="pt-5">
           <p class="text-xs text-muted-foreground">{{ t('images.statsCriticalHigh') }}</p>
+          <Skeleton
+            v-if="findingsResource.pending.value && !findingsResource.data.value.length"
+            class="mt-1 h-8 w-16"
+          />
           <p
+            v-else
             class="mt-1 font-mono text-2xl font-semibold tabular-nums"
             :class="criticalHighCount > 0 ? 'text-severity-critical' : 'text-foreground'"
           >
@@ -286,6 +585,52 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
         </CardContent>
       </Card>
     </div>
+
+    <section
+      v-if="findingsResource.data.value.length"
+      class="grid gap-4 lg:grid-cols-3"
+    >
+      <Card>
+        <CardHeader>
+          <CardTitle class="text-sm font-medium">{{ t('images.chartBySeverity') }}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <DonutChart
+            :segments="findingSeveritySegments"
+            :center-value="n(findingsResource.data.value.length, 'integer')"
+            :center-label="t('dashboard.totalFindings')"
+            :aria-label="t('images.chartBySeverity')"
+            @select="focusFindingsTab('severity')"
+          />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle class="text-sm font-medium">{{ t('images.chartByScanner') }}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <HorizontalBarChart
+            :items="findingScannerBars"
+            :aria-label="t('images.chartByScanner')"
+            @select="focusFindingsTab('scanner')"
+          />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle class="text-sm font-medium">{{ t('images.chartTopComponents') }}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <HorizontalBarChart
+            :items="topComponentBars"
+            :aria-label="t('images.chartTopComponents')"
+            @select="focusFindingsTab('component')"
+          />
+        </CardContent>
+      </Card>
+    </section>
 
     <Tabs v-model="activeTab" class="w-full">
       <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -327,18 +672,55 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
           <Table>
             <TableHeader>
               <TableRow class="hover:bg-transparent">
-                <TableHead class="w-0">#</TableHead>
-                <TableHead>{{ t('scans.lastScan') }}</TableHead>
-                <TableHead>{{ t('schedules.scanners') }}</TableHead>
-                <TableHead>{{ t('scans.started') }}</TableHead>
-                <TableHead class="text-right">{{ t('scans.duration') }}</TableHead>
-                <TableHead>{{ t('schedules.runTrigger') }}</TableHead>
-                <TableHead>{{ t('scans.failureReason') }}</TableHead>
+                <SortableTableHead
+                  :label="'#'"
+                  :active="scanSortBy === 'id'"
+                  :direction="scanSortDir"
+                  class="w-0"
+                  @sort="toggleScanSort('id')"
+                />
+                <SortableTableHead
+                  :label="t('scans.lastScan')"
+                  :active="scanSortBy === 'status'"
+                  :direction="scanSortDir"
+                  @sort="toggleScanSort('status')"
+                />
+                <SortableTableHead
+                  :label="t('schedules.scanners')"
+                  :active="scanSortBy === 'scanners'"
+                  :direction="scanSortDir"
+                  @sort="toggleScanSort('scanners')"
+                />
+                <SortableTableHead
+                  :label="t('scans.started')"
+                  :active="scanSortBy === 'started'"
+                  :direction="scanSortDir"
+                  @sort="toggleScanSort('started')"
+                />
+                <SortableTableHead
+                  :label="t('scans.duration')"
+                  :active="scanSortBy === 'duration'"
+                  :direction="scanSortDir"
+                  class="text-right"
+                  @sort="toggleScanSort('duration')"
+                />
+                <SortableTableHead
+                  :label="t('schedules.runTrigger')"
+                  :active="scanSortBy === 'trigger'"
+                  :direction="scanSortDir"
+                  @sort="toggleScanSort('trigger')"
+                />
+                <SortableTableHead
+                  :label="t('scans.failureReason')"
+                  :active="scanSortBy === 'failureReason'"
+                  :direction="scanSortDir"
+                  @sort="toggleScanSort('failureReason')"
+                />
               </TableRow>
             </TableHeader>
             <TableBody>
               <TableRow
-                v-for="job in scans.history"
+                v-for="job in scansPagination.paginatedItems.value"
                 :key="job.id"
                 class="cursor-pointer"
                 :class="selectedScanId === job.id ? 'bg-muted/60' : ''"
@@ -374,6 +756,15 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
           </Table>
         </div>
 
+        <TablePagination
+          v-if="scans.history.length"
+          :page="scansPagination.page.value"
+          v-model:page-size="scansPagination.pageSize.value"
+          :total-items="scansPagination.totalItems.value"
+          :total-pages="scansPagination.totalPages.value"
+          @update:page="onScanPageChange"
+        />
+
         <Empty v-else class="border border-dashed border-border bg-card py-12">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -383,7 +774,7 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
           </EmptyHeader>
         </Empty>
 
-        <Card v-if="selectedScan">
+        <Card v-if="selectedScan" class="animate-in fade-in-0 slide-in-from-top-2 duration-200">
           <CardHeader class="flex flex-row items-center justify-between gap-2 pb-3">
             <div class="flex flex-wrap items-center gap-2">
               <CardTitle class="font-mono text-sm">
@@ -450,16 +841,54 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
                 <Table>
                   <TableHeader>
                     <TableRow class="hover:bg-transparent">
-                      <TableHead>{{ t('findings.vulnerability') }}</TableHead>
-                      <TableHead>{{ t('findings.severity') }}</TableHead>
-                      <TableHead>{{ t('findings.component') }}</TableHead>
-                      <TableHead>{{ t('findings.scanner') }}</TableHead>
-                      <TableHead>{{ t('findings.status') }}</TableHead>
+                      <SortableTableHead
+                        :label="t('findings.vulnerability')"
+                        :active="findingSortBy === 'vulnerability'"
+                        :direction="findingSortDir"
+                        @sort="toggleFindingSort('vulnerability')"
+                      />
+                      <SortableTableHead
+                        :label="t('findings.severity')"
+                        :active="findingSortBy === 'severity'"
+                        :direction="findingSortDir"
+                        @sort="toggleFindingSort('severity')"
+                      />
+                      <SortableTableHead
+                        :label="t('findings.component')"
+                        :active="findingSortBy === 'component'"
+                        :direction="findingSortDir"
+                        @sort="toggleFindingSort('component')"
+                      />
+                      <SortableTableHead
+                        :label="t('findings.scanner')"
+                        :active="findingSortBy === 'scanner'"
+                        :direction="findingSortDir"
+                        @sort="toggleFindingSort('scanner')"
+                      />
+                      <SortableTableHead
+                        :label="t('findings.status')"
+                        :active="findingSortBy === 'status'"
+                        :direction="findingSortDir"
+                        @sort="toggleFindingSort('status')"
+                      />
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    <TableRow v-for="finding in selectedScanFindings" :key="finding.id">
-                      <TableCell class="font-mono text-xs font-medium">{{ finding.vulnId }}</TableCell>
+                    <TableRow
+                      v-for="finding in selectedScanFindings"
+                      :key="finding.id"
+                      class="cursor-pointer"
+                      @click="openFindingDetails(finding)"
+                    >
+                      <TableCell>
+                        <button
+                          type="button"
+                          class="font-mono text-xs font-medium text-foreground underline-offset-4 hover:text-primary hover:underline"
+                          @click.stop="openFindingDetails(finding)"
+                        >
+                          {{ finding.vulnId }}
+                        </button>
+                      </TableCell>
                       <TableCell><SeverityBadge :severity="finding.severity" /></TableCell>
                       <TableCell class="font-mono text-xs">
                         {{ finding.component }}
@@ -493,17 +922,53 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
           <Table>
             <TableHeader>
               <TableRow class="hover:bg-transparent">
-                <TableHead>{{ t('findings.vulnerability') }}</TableHead>
-                <TableHead>{{ t('findings.severity') }}</TableHead>
-                <TableHead>{{ t('findings.component') }}</TableHead>
-                <TableHead>{{ t('findings.scanner') }}</TableHead>
-                <TableHead>{{ t('findings.status') }}</TableHead>
+                <SortableTableHead
+                  :label="t('findings.vulnerability')"
+                  :active="findingSortBy === 'vulnerability'"
+                  :direction="findingSortDir"
+                  @sort="toggleFindingSort('vulnerability')"
+                />
+                <SortableTableHead
+                  :label="t('findings.severity')"
+                  :active="findingSortBy === 'severity'"
+                  :direction="findingSortDir"
+                  @sort="toggleFindingSort('severity')"
+                />
+                <SortableTableHead
+                  :label="t('findings.component')"
+                  :active="findingSortBy === 'component'"
+                  :direction="findingSortDir"
+                  @sort="toggleFindingSort('component')"
+                />
+                <SortableTableHead
+                  :label="t('findings.scanner')"
+                  :active="findingSortBy === 'scanner'"
+                  :direction="findingSortDir"
+                  @sort="toggleFindingSort('scanner')"
+                />
+                <SortableTableHead
+                  :label="t('findings.status')"
+                  :active="findingSortBy === 'status'"
+                  :direction="findingSortDir"
+                  @sort="toggleFindingSort('status')"
+                />
               </TableRow>
             </TableHeader>
             <TableBody>
-              <TableRow v-for="finding in findingsResource.data.value" :key="finding.id">
-                <TableCell class="font-mono text-xs font-medium text-foreground">
-                  {{ finding.vulnId }}
+              <TableRow
+                v-for="finding in findingsPagination.paginatedItems.value"
+                :key="finding.id"
+                class="cursor-pointer"
+                @click="openFindingDetails(finding)"
+              >
+                <TableCell>
+                  <button
+                    type="button"
+                    class="font-mono text-xs font-medium text-foreground underline-offset-4 hover:text-primary hover:underline"
+                    @click.stop="openFindingDetails(finding)"
+                  >
+                    {{ finding.vulnId }}
+                  </button>
                 </TableCell>
                 <TableCell>
                   <SeverityBadge :severity="finding.severity" />
@@ -527,6 +992,15 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
           </Table>
         </div>
 
+        <TablePagination
+          v-if="findingsResource.data.value.length"
+          :page="findingsPagination.page.value"
+          v-model:page-size="findingsPagination.pageSize.value"
+          :total-items="findingsPagination.totalItems.value"
+          :total-pages="findingsPagination.totalPages.value"
+          @update:page="onFindingPageChange"
+        />
+
         <Empty v-else class="border border-dashed border-border bg-card py-12">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -539,5 +1013,10 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
     </Tabs>
 
     <TriggerScanSheet v-model:open="scanSheetOpen" :image="image" />
+    <FindingDetailSheet
+      v-model:open="findingDetailOpen"
+      :finding="selectedFinding"
+      @status-change="changeFindingStatus"
+    />
   </div>
 </template>

@@ -1,27 +1,34 @@
 package io.tidecheck.security;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.Map;
 import java.util.Optional;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 /**
- * Stateless signed sessions for the MVP dashboard. Password verification lives in
- * {@link UserService}; this service only issues and validates the session cookie.
+ * Stateless HS256 JWT token issuer and verifier. Password verification lives in
+ * {@link UserService}; this service issues and validates signed JWTs.
  */
 @ApplicationScoped
 public class AuthService {
 
-    private static final String SESSION_VERSION = "v1";
+    private static final String JWT_HEADER_B64 = Base64.getUrlEncoder().withoutPadding()
+            .encodeToString("{\"alg\":\"HS256\",\"typ\":\"JWT\"}".getBytes(StandardCharsets.UTF_8));
     private static final String MAC_ALGORITHM = "HmacSHA256";
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final byte[] sessionSecret;
     private final Duration sessionTtl;
@@ -56,36 +63,57 @@ public class AuthService {
     }
 
     public String issueSession(String sessionUsername) {
-        long expiresAt = Instant.now().plus(sessionTtl).toEpochMilli();
-        String payload = SESSION_VERSION + "." + expiresAt + "." + sessionUsername;
+        return issueToken(sessionUsername);
+    }
+
+    public String issueToken(String username) {
+        long nowSec = Instant.now().getEpochSecond();
+        long expSec = Instant.now().plus(sessionTtl).getEpochSecond();
         try {
-            return payload + "."
-                    + Base64.getUrlEncoder().withoutPadding().encodeToString(sign(payload));
-        } catch (GeneralSecurityException exception) {
-            throw new IllegalStateException("Unable to sign session", exception);
+            byte[] payloadBytes = JSON.writeValueAsBytes(Map.of(
+                    "iss", "tidecheck",
+                    "sub", username,
+                    "iat", nowSec,
+                    "exp", expSec));
+            String signingInput = JWT_HEADER_B64 + "."
+                    + Base64.getUrlEncoder().withoutPadding().encodeToString(payloadBytes);
+            return signingInput + "."
+                    + Base64.getUrlEncoder().withoutPadding().encodeToString(sign(signingInput));
+        } catch (JsonProcessingException | GeneralSecurityException exception) {
+            throw new IllegalStateException("Unable to sign JWT", exception);
         }
     }
 
     public Optional<Session> verifySession(String token) {
-        if (token == null) {
+        return verifyToken(token);
+    }
+
+    public Optional<Session> verifyToken(String token) {
+        if (token == null || token.isBlank()) {
             return Optional.empty();
         }
         String[] parts = token.split("\\.", -1);
-        if (parts.length != 4 || !SESSION_VERSION.equals(parts[0]) || parts[2].isBlank()) {
+        if (parts.length != 3 || parts[0].isEmpty() || parts[1].isEmpty() || parts[2].isEmpty()) {
             return Optional.empty();
         }
         try {
-            long expiresAt = Long.parseLong(parts[1]);
-            if (expiresAt <= Instant.now().toEpochMilli()) {
+            String signingInput = parts[0] + "." + parts[1];
+            byte[] presented = Base64.getUrlDecoder().decode(parts[2]);
+            if (!MessageDigest.isEqual(presented, sign(signingInput))) {
                 return Optional.empty();
             }
-            String payload = parts[0] + "." + parts[1] + "." + parts[2];
-            byte[] presented = Base64.getUrlDecoder().decode(parts[3]);
-            if (!MessageDigest.isEqual(presented, sign(payload))) {
+            JsonNode header = JSON.readTree(Base64.getUrlDecoder().decode(parts[0]));
+            if (!"HS256".equals(header.path("alg").asText())) {
                 return Optional.empty();
             }
-            return Optional.of(new Session(parts[2], Instant.ofEpochMilli(expiresAt)));
-        } catch (IllegalArgumentException | GeneralSecurityException exception) {
+            JsonNode payload = JSON.readTree(Base64.getUrlDecoder().decode(parts[1]));
+            String subject = payload.path("sub").asText("");
+            long expSec = payload.path("exp").asLong(0L);
+            if (subject.isBlank() || expSec <= Instant.now().getEpochSecond()) {
+                return Optional.empty();
+            }
+            return Optional.of(new Session(subject, Instant.ofEpochSecond(expSec)));
+        } catch (IllegalArgumentException | GeneralSecurityException | IOException exception) {
             return Optional.empty();
         }
     }

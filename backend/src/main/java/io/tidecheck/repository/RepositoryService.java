@@ -1,6 +1,9 @@
 package io.tidecheck.repository;
 
+import io.quarkus.hibernate.orm.panache.PanacheQuery;
+import io.quarkus.panache.common.Page;
 import io.quarkus.panache.common.Sort;
+import io.tidecheck.api.PageView;
 import io.tidecheck.crypto.CredentialCipher;
 import io.tidecheck.domain.Repository;
 import io.tidecheck.mapper.EntityMapper;
@@ -45,11 +48,45 @@ public class RepositoryService {
     public record ValidationView(boolean valid, String message, String credentialFingerprint) {
     }
 
+    private static Sort resolveSort(String sortBy, String sortDir) {
+        String field = switch (sortBy == null ? "" : sortBy.trim()) {
+            case "name" -> "name";
+            case "type" -> "repositoryType";
+            case "url" -> "url";
+            case "created" -> "createdAt";
+            default -> "createdAt";
+        };
+        Sort.Direction direction = "asc".equalsIgnoreCase(sortDir)
+                ? Sort.Direction.Ascending
+                : Sort.Direction.Descending;
+        return Sort.by(field, direction);
+    }
+
     public List<RepositoryView> list() {
-        List<Repository> repositories = Repository.findAll(Sort.by("createdAt").descending()).list();
+        return list(null, null);
+    }
+
+    public List<RepositoryView> list(String sortBy, String sortDir) {
+        List<Repository> repositories = Repository.findAll(resolveSort(sortBy, sortDir)).list();
         return repositories.stream()
                 .map(repository -> mapper.toRepositoryView(repository, cipher))
                 .toList();
+    }
+
+    public PageView<RepositoryView> listPage(
+            String sortBy, String sortDir, Integer page, Integer size) {
+        int resolvedPage = PageView.normalizePage(page);
+        int resolvedSize = PageView.normalizeSize(size);
+        PanacheQuery<Repository> query = Repository.findAll(resolveSort(sortBy, sortDir));
+        long totalItems = query.count();
+        int totalPages = Math.max(1, (int) Math.ceil((double) totalItems / resolvedSize));
+        int effectivePage = Math.min(resolvedPage, totalPages);
+        List<RepositoryView> items = query.page(Page.of(effectivePage - 1, resolvedSize))
+                .list()
+                .stream()
+                .map(repository -> mapper.toRepositoryView(repository, cipher))
+                .toList();
+        return PageView.of(items, totalItems, effectivePage, resolvedSize);
     }
 
     public Optional<RepositoryView> find(Long id) {

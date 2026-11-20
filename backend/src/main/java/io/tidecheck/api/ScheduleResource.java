@@ -17,6 +17,7 @@ import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.util.List;
@@ -34,8 +35,12 @@ public class ScheduleResource {
 
     @GET
     @Path("/schedules")
-    public List<ScheduleView> list() {
-        return scheduleService.list();
+    public PageView<ScheduleView> list(
+            @QueryParam("sortBy") String sortBy,
+            @QueryParam("sortDir") String sortDir,
+            @QueryParam("page") Integer page,
+            @QueryParam("size") Integer size) {
+        return scheduleService.listPage(sortBy, sortDir, page, size);
     }
 
     @POST
@@ -66,12 +71,16 @@ public class ScheduleResource {
 
     @GET
     @Path("/schedules/{id}/runs")
-    public List<JobView> runs(@PathParam("id") Long id) {
+    public PageView<JobView> runs(
+            @PathParam("id") Long id,
+            @QueryParam("page") Integer page,
+            @QueryParam("size") Integer size) {
         List<ScanJob> jobs = jobService.historyBySchedule(id);
         Map<Long, String> imageReferences = jobService.imageReferencesFor(jobs);
-        return jobs.stream()
+        List<JobView> views = jobs.stream()
                 .map(job -> mapper.toJobView(job, imageReferences.get(job.imageId)))
                 .toList();
+        return PageView.slice(views, page, size);
     }
 
     private static Response.ResponseBuilder notFound(String entity) {
