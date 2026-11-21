@@ -1,10 +1,12 @@
 package io.tidecheck.scan;
 
+import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.panache.common.Sort;
 import io.tidecheck.domain.Finding;
 import io.tidecheck.domain.Image;
 import io.tidecheck.domain.ScanJob;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.time.Instant;
 import java.util.HashMap;
@@ -13,9 +15,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import org.jboss.logging.Logger;
 
 @ApplicationScoped
+@RequiredArgsConstructor(onConstructor_ = @Inject)
 public class ScanJobService {
 
     public static final int DEFAULT_HISTORY_LIMIT = 100;
@@ -23,6 +27,8 @@ public class ScanJobService {
 
     private static final Logger LOG = Logger.getLogger(ScanJobService.class);
     private static final Set<String> SUPPORTED_SCANNERS = Set.of("trivy", "grype", "syft", "dockle");
+
+    private final WorkerIdentity workerIdentity;
 
     @Transactional
     public ScanJob enqueue(Long imageId, List<String> scanners, String triggeredBy, Long scheduleId) {
@@ -70,9 +76,15 @@ public class ScanJobService {
                         ScanJob.Status.QUEUED)
                 .page(0, limit)
                 .list();
+        if (jobs.isEmpty()) {
+            return jobs;
+        }
+        String workerId = workerIdentity.current();
+        Instant now = Instant.now();
         for (ScanJob job : jobs) {
             job.status = ScanJob.Status.RUNNING;
-            job.startedAt = Instant.now();
+            job.startedAt = now;
+            job.workerId = workerId;
         }
         return jobs;
     }
@@ -89,22 +101,70 @@ public class ScanJobService {
         job.finishedAt = Instant.now();
     }
 
-    /** Marks every job left {@code RUNNING} by a previous process as failed. */
-    @Transactional
+    /**
+     * Marks jobs left {@code RUNNING} by a dead owner as failed. A job is recoverable when
+     * it has no recorded owner (rows written before the worker_id column), when this node
+     * owned it (this node restarted) or when its owner stopped checking in to the cluster.
+     *
+     * <p>Identity and cluster state are resolved before the transaction opens: on SQLite
+     * the datasource allows a single connection, so a nested read transaction would block.
+     */
     public int recoverStale() {
+        String currentNodeId = workerIdentity.current();
+        Set<String> liveNodeIds = workerIdentity.live();
+        return QuarkusTransaction.requiringNew()
+                .call(() -> markStaleAsFailed(currentNodeId, liveNodeIds, true));
+    }
+
+    /**
+     * Periodic sweep for the jobs of nodes that stopped checking in while this node kept
+     * running. Unlike {@link #recoverStale()} this never touches this node's own jobs: a
+     * scan dispatched by the local pump may still be executing.
+     */
+    public int recoverAbandoned() {
+        String currentNodeId = workerIdentity.current();
+        Set<String> liveNodeIds = workerIdentity.live();
+        return QuarkusTransaction.requiringNew()
+                .call(() -> markStaleAsFailed(currentNodeId, liveNodeIds, false));
+    }
+
+    private int markStaleAsFailed(String currentNodeId, Set<String> liveNodeIds, boolean includeOwnJobs) {
         List<ScanJob> running = ScanJob.find("status", ScanJob.Status.RUNNING).list();
-        if (running.isEmpty()) {
+        List<ScanJob> stale = running.stream()
+                .filter(job -> includeOwnJobs
+                        ? isRecoverable(job.workerId, currentNodeId, liveNodeIds)
+                        : isAbandoned(job.workerId, currentNodeId, liveNodeIds))
+                .toList();
+        if (stale.isEmpty()) {
             return 0;
         }
         Instant now = Instant.now();
-        for (ScanJob job : running) {
+        for (ScanJob job : stale) {
             job.status = ScanJob.Status.FAILED;
             job.errorMessage = ScanDiagnostics.sanitize(
                     "interrupted: application restarted before the scan finished");
             job.finishedAt = now;
         }
-        LOG.warnf("Marked %d interrupted scan job(s) as FAILED", running.size());
-        return running.size();
+        LOG.warnf("Marked %d interrupted scan job(s) as FAILED", stale.size());
+        return stale.size();
+    }
+
+    static boolean isRecoverable(String workerId, String currentNodeId, Set<String> liveNodeIds) {
+        if (workerId == null || workerId.isBlank()) {
+            return true;
+        }
+        if (workerId.equals(currentNodeId)) {
+            return true;
+        }
+        return liveNodeIds == null || !liveNodeIds.contains(workerId);
+    }
+
+    /** A job is abandoned only when a peer owned it and that peer is no longer alive. */
+    static boolean isAbandoned(String workerId, String currentNodeId, Set<String> liveNodeIds) {
+        return workerId != null
+                && !workerId.isBlank()
+                && !workerId.equals(currentNodeId)
+                && (liveNodeIds == null || !liveNodeIds.contains(workerId));
     }
 
     /** Newest job per image, resolved with a single query ({@code max(id)} is monotonic). */

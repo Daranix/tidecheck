@@ -88,6 +88,11 @@ public class ImageService {
         return Optional.ofNullable(image).map(mapper::toImageView);
     }
 
+    /**
+     * Loads the entity for the scan executor, which runs on a scheduler thread where no
+     * request context (and therefore no Hibernate session) is active.
+     */
+    @Transactional
     public Optional<Image> findEntity(Long id) {
         Image image = Image.findById(id);
         return Optional.ofNullable(image);

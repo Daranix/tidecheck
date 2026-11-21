@@ -26,6 +26,19 @@ There is no default admin password. The application fails to start when these va
 | `TIDECHECK_SCANNER_ARCH` | `amd64` | Scanner architecture subdirectory; the images set this from `TARGETARCH`. |
 | `TIDECHECK_IMAGE_FETCHER` | `skopeo` | Executable used to inspect registry references and archives. |
 | `TIDECHECK_IMAGE` | `tidecheck:local` | Unified Tidecheck container image (UI + API + scanners) in Compose. |
+| `TIDECHECK_SCHEDULER_INTERVAL` | `30s` | How often the queued-scan dispatcher runs (ISO-8601 or `30s` style duration). |
+| `TIDECHECK_SCHEDULER_RECONCILE_INTERVAL` | `5m` | How often Quartz triggers are re-aligned with the `schedules` table. |
+| `TIDECHECK_SCHEDULER_CHECKIN_INTERVAL` | `15000` | Quartz cluster check-in interval in milliseconds. |
+| `TIDECHECK_SCHEDULER_INSTANCE_ID` | `AUTO` | Quartz node identity; `AUTO` derives a unique id per node. |
+
+## Scheduling
+
+Scheduled scans run on Quartz. The `schedules` table is the source of truth; Quartz only holds the triggers.
+
+- **PostgreSQL** (default): Quartz uses its JDBC job store (`jdbc-cmt`) with the cluster manager enabled, so every node shares the `QRTZ_*` tables and each trigger fires on exactly one node. Start several nodes against the same database behind your proxy; Flyway creates the `QRTZ_*` tables.
+- **SQLite**: a local file cannot be shared, so Quartz runs with an in-memory store and without clustering. All triggers are rebuilt from the `schedules` table at startup, so a restart reschedules everything correctly. Only run one node per SQLite file.
+
+Every change made through the API is applied to Quartz after the database transaction commits, and a periodic reconciler (`TIDECHECK_SCHEDULER_RECONCILE_INTERVAL`) removes triggers whose schedule was deleted out of band (for example by an image cascade delete) and fails scans abandoned by a node that stopped checking in. `scan_jobs.worker_id` records which node claimed a running scan: a node only fails scans it owned itself on restart, or scans owned by nodes that stopped checking in, never a live peer's scan.
 
 ## Registry providers
 

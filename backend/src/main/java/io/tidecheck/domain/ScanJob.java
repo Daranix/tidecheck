@@ -33,6 +33,9 @@ public class ScanJob extends IdentityEntity {
 
     public String errorMessage;
 
+    /** Quartz instance id of the node that claimed the job, used by multi-node recovery. */
+    public String workerId;
+
     @Column(nullable = false, updatable = false)
     public Instant createdAt = Instant.now();
 

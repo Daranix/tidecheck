@@ -1,28 +1,31 @@
 package io.tidecheck.scan;
 
 import io.quarkus.runtime.StartupEvent;
-import io.quarkus.scheduler.Scheduled;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 import jakarta.inject.Inject;
 import lombok.RequiredArgsConstructor;
+import org.jboss.logging.Logger;
 
+/**
+ * Scheduler bootstrap. Quartz itself is started by the extension before regular
+ * {@link StartupEvent} observers run, so the shared store is available here.
+ */
 @ApplicationScoped
 @RequiredArgsConstructor(onConstructor_ = @Inject)
 public class ScanScheduler {
 
-    private final ScheduledScanTrigger trigger;
-    private final ScanExecutor executor;
+    private static final Logger LOG = Logger.getLogger(ScanScheduler.class);
+
+    private final ScheduleJobRegistry registry;
     private final ScanJobService jobService;
 
-    /** Jobs left RUNNING by a previous process can never finish; fail them explicitly. */
     public void onStart(@Observes StartupEvent event) {
+        // Jobs left RUNNING by a previous process can never finish. Only this node's
+        // own jobs (and jobs of dead peers) are recovered, never a live peer's work.
         jobService.recoverStale();
-    }
-
-    @Scheduled(every = "{tidecheck.scheduler.interval:30s}", concurrentExecution = Scheduled.ConcurrentExecution.SKIP)
-    public void tick() {
-        trigger.triggerDue();
-        executor.processQueuedJobs();
+        registry.reconcile();
+        registry.registerInternalJobs();
+        LOG.info("Quartz scheduler ready");
     }
 }

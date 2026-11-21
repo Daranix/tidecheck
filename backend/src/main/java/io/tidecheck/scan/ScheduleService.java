@@ -13,6 +13,7 @@ import io.tidecheck.domain.Image;
 import io.tidecheck.domain.Schedule;
 import io.tidecheck.mapper.EntityMapper;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.event.Event;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import jakarta.validation.constraints.NotBlank;
@@ -22,6 +23,7 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -31,6 +33,7 @@ import lombok.RequiredArgsConstructor;
 public class ScheduleService {
 
     private final EntityMapper mapper;
+    private final Event<ScheduleChanged> scheduleChanged;
 
     private static final CronParser PARSER =
             new CronParser(CronDefinitionBuilder.instanceDefinitionFor(CronType.UNIX));
@@ -115,12 +118,17 @@ public class ScheduleService {
         schedule.enabled = !Boolean.FALSE.equals(request.enabled());
         schedule.nextRunAt = nextRun(cron);
         schedule.persist();
+        scheduleChanged.fire(new ScheduleChanged(schedule.id, false));
         return mapper.toScheduleView(schedule);
     }
 
     @Transactional
     public boolean delete(Long id) {
-        return Schedule.deleteById(id);
+        boolean deleted = Schedule.deleteById(id);
+        if (deleted) {
+            scheduleChanged.fire(new ScheduleChanged(id, true));
+        }
+        return deleted;
     }
 
     @Transactional
@@ -141,6 +149,7 @@ public class ScheduleService {
         schedule.enabled = !Boolean.FALSE.equals(request.enabled());
         schedule.nextRunAt = nextRun(cron);
         schedule.updatedAt = Instant.now();
+        scheduleChanged.fire(new ScheduleChanged(schedule.id, false));
         return Optional.of(mapper.toScheduleView(schedule));
     }
 
@@ -164,8 +173,13 @@ public class ScheduleService {
     }
 
     public static Instant nextRun(Cron cron) {
+        return nextRun(cron, Instant.now());
+    }
+
+    /** Next execution strictly after {@code from}, evaluated in UTC to match the Quartz trigger. */
+    public static Instant nextRun(Cron cron, Instant from) {
         return ExecutionTime.forCron(cron)
-                .nextExecution(java.time.ZonedDateTime.now(ZoneOffset.UTC))
+                .nextExecution(ZonedDateTime.ofInstant(from, ZoneOffset.UTC))
                 .map(value -> value.toInstant())
                 .orElseThrow(() -> new IllegalStateException("No future cron execution found"));
     }
