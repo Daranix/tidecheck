@@ -1,4 +1,5 @@
--- SQLite schema equivalent to PostgreSQL V1..V5.
+-- Consolidated Tidecheck SQLite schema (V1..V7).
+
 create table images (
     id integer primary key autoincrement,
     reference text not null,
@@ -36,7 +37,7 @@ create table repositories (
 create table schedules (
     id integer primary key autoincrement,
     name text not null,
-    image_id integer not null references images (id) on delete cascade,
+    image_id integer references images (id) on delete cascade,
     cron text not null,
     scanners text not null,
     enabled integer not null default 1,
@@ -61,6 +62,7 @@ create table scan_jobs (
     triggered_by text not null default 'user',
     raw_report blob,
     error_message text,
+    worker_id text,
     created_at timestamp not null default current_timestamp,
     started_at timestamp,
     finished_at timestamp
@@ -71,6 +73,7 @@ create index scan_jobs_schedule_id_idx on scan_jobs (schedule_id);
 create index scan_jobs_status_created_idx on scan_jobs (status, created_at);
 create index idx_scan_jobs_status_id on scan_jobs (status, id);
 create index idx_scan_jobs_schedule_id_desc on scan_jobs (schedule_id, id desc);
+create index scan_jobs_status_worker_idx on scan_jobs (status, worker_id);
 
 create table findings (
     id integer primary key autoincrement,
@@ -99,8 +102,55 @@ create unique index findings_job_scanner_vuln_component_idx
 create table users (
     id integer primary key autoincrement,
     username text not null,
-    password_hash text not null,
+    password_hash text,
+    email text,
+    display_name text,
+    role text not null default 'MEMBER'
+        check (role in ('ADMIN', 'MEMBER')),
+    status text not null default 'ACTIVE'
+        check (status in ('ACTIVE', 'DISABLED')),
+    session_epoch integer not null default 0,
+    last_login_at timestamp,
     created_at timestamp not null default current_timestamp,
     updated_at timestamp not null default current_timestamp,
     constraint users_username_key unique (username)
 );
+
+create unique index users_email_key on users (lower(email)) where email is not null;
+
+create table user_identities (
+    id integer primary key autoincrement,
+    user_id integer not null references users (id) on delete cascade,
+    issuer text not null,
+    subject text not null,
+    email text,
+    display_name text,
+    created_at timestamp not null default current_timestamp,
+    last_login_at timestamp,
+    constraint user_identities_issuer_subject_key unique (issuer, subject)
+);
+
+create index user_identities_user_id_idx on user_identities (user_id);
+
+create table app_settings (
+    setting_key text primary key,
+    setting_value text not null,
+    updated_at timestamp not null default current_timestamp,
+    updated_by text
+);
+
+create table api_keys (
+    id integer primary key autoincrement,
+    user_id integer not null references users (id) on delete cascade,
+    name text not null,
+    key_prefix text not null,
+    key_hash text not null,
+    expires_at timestamp,
+    last_used_at timestamp,
+    created_at timestamp not null default current_timestamp,
+    revoked_at timestamp,
+    constraint api_keys_key_hash_key unique (key_hash)
+);
+
+create index api_keys_user_id_idx on api_keys (user_id);
+create index api_keys_key_prefix_idx on api_keys (key_prefix);
