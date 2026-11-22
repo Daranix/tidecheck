@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.ws.rs.core.NewCookie;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -12,6 +13,7 @@ import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import javax.crypto.Mac;
@@ -21,9 +23,18 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 /**
  * Stateless HS256 JWT token issuer and verifier. Password verification lives in
  * {@link UserService}; this service issues and validates signed JWTs.
+ *
+ * <p>Tokens carry the authentication source and the account's revocation epoch. The epoch is
+ * compared against the stored row by {@link SessionFilter}, so a password change, a demotion or
+ * a disable takes effect on the next request instead of waiting for the token to expire.
  */
 @ApplicationScoped
 public class AuthService {
+
+    public enum Source {
+        LOCAL,
+        OIDC
+    }
 
     private static final String JWT_HEADER_B64 = Base64.getUrlEncoder().withoutPadding()
             .encodeToString("{\"alg\":\"HS256\",\"typ\":\"JWT\"}".getBytes(StandardCharsets.UTF_8));
@@ -62,19 +73,41 @@ public class AuthService {
         return sessionTtl;
     }
 
-    public String issueSession(String sessionUsername) {
-        return issueToken(sessionUsername);
+    public NewCookie sessionCookie(String token) {
+        return sessionCookie(token, Math.toIntExact(sessionTtl.getSeconds()));
     }
 
-    public String issueToken(String username) {
+    public NewCookie sessionCookie(String token, int maxAge) {
+        return new NewCookie.Builder(cookieName)
+                .value(token)
+                .path("/")
+                .httpOnly(true)
+                .secure(secureCookie)
+                .sameSite(NewCookie.SameSite.STRICT)
+                .maxAge(maxAge)
+                .build();
+    }
+
+    public NewCookie clearedSessionCookie() {
+        return sessionCookie("", 0);
+    }
+
+    public String issueSession(String username, Source source, int sessionEpoch) {
+        return issueToken(username, source, sessionEpoch);
+    }
+
+    public String issueToken(String username, Source source, int sessionEpoch) {
         long nowSec = Instant.now().getEpochSecond();
         long expSec = Instant.now().plus(sessionTtl).getEpochSecond();
         try {
-            byte[] payloadBytes = JSON.writeValueAsBytes(Map.of(
-                    "iss", "tidecheck",
-                    "sub", username,
-                    "iat", nowSec,
-                    "exp", expSec));
+            Map<String, Object> claims = new LinkedHashMap<>();
+            claims.put("iss", "tidecheck");
+            claims.put("sub", username);
+            claims.put("src", source.name());
+            claims.put("ep", sessionEpoch);
+            claims.put("iat", nowSec);
+            claims.put("exp", expSec);
+            byte[] payloadBytes = JSON.writeValueAsBytes(claims);
             String signingInput = JWT_HEADER_B64 + "."
                     + Base64.getUrlEncoder().withoutPadding().encodeToString(payloadBytes);
             return signingInput + "."
@@ -108,14 +141,29 @@ public class AuthService {
             }
             JsonNode payload = JSON.readTree(Base64.getUrlDecoder().decode(parts[1]));
             String subject = payload.path("sub").asText("");
+            JsonNode epoch = payload.get("ep");
             long expSec = payload.path("exp").asLong(0L);
-            if (subject.isBlank() || expSec <= Instant.now().getEpochSecond()) {
+            if (subject.isBlank() || epoch == null || !epoch.canConvertToInt() || expSec <= Instant.now().getEpochSecond()) {
                 return Optional.empty();
             }
-            return Optional.of(new Session(subject, Instant.ofEpochSecond(expSec)));
+            Optional<Source> source = parseSource(payload.path("src").asText(""));
+            if (source.isEmpty()) {
+                return Optional.empty();
+            }
+            return Optional.of(new Session(
+                    subject, source.get(), epoch.asInt(), Instant.ofEpochSecond(expSec)));
         } catch (IllegalArgumentException | GeneralSecurityException | IOException exception) {
             return Optional.empty();
         }
+    }
+
+    private static Optional<Source> parseSource(String value) {
+        for (Source candidate : Source.values()) {
+            if (candidate.name().equals(value)) {
+                return Optional.of(candidate);
+            }
+        }
+        return Optional.empty();
     }
 
     private byte[] sign(String payload) throws GeneralSecurityException {
@@ -124,6 +172,6 @@ public class AuthService {
         return mac.doFinal(payload.getBytes(StandardCharsets.UTF_8));
     }
 
-    public record Session(String username, Instant expiresAt) {
+    public record Session(String username, Source source, int sessionEpoch, Instant expiresAt) {
     }
 }

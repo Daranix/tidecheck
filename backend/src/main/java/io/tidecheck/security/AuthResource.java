@@ -1,5 +1,7 @@
 package io.tidecheck.security;
 
+import io.tidecheck.domain.User;
+import io.tidecheck.security.oidc.OidcSettings;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -11,10 +13,10 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.NewCookie;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.SecurityContext;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 
@@ -25,63 +27,106 @@ public class AuthResource {
 
     private final AuthService authService;
     private final UserService users;
+    private final OidcSettings oidcSettings;
 
     public record LoginRequest(
             @NotBlank(message = "Username is required") String username,
             @NotNull(message = "Password is required") char[] password) {
     }
 
+    public record ChangePasswordRequest(
+            @NotNull(message = "Current password is required") char[] currentPassword,
+            @NotNull(message = "New password is required") char[] newPassword) {
+    }
+
+    /** Public: the sign-in screen asks whether single sign-on is available. */
+    @GET
+    @Path("/config")
+    public Response config() {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("ssoEnabled", oidcSettings.enabled());
+        body.put("providerName", oidcSettings.providerName());
+        return Response.ok(body).build();
+    }
+
     @GET
     @Path("/me")
     public Response me(@Context SecurityContext securityContext) {
-        return Response.ok(Map.of("username", securityContext.getUserPrincipal().getName())).build();
+        String username = principalName(securityContext);
+        return users.findByUsername(username)
+                .map(user -> {
+                    Map<String, Object> body = new LinkedHashMap<>();
+                    body.put("username", user.username);
+                    body.put("role", user.role);
+                    body.put("authSource", securityContext.getAuthenticationScheme());
+                    body.put("hasPassword", user.hasPassword());
+                    body.put("email", user.email);
+                    return Response.ok(body).build();
+                })
+                .orElseGet(AuthResponses::unauthorized);
     }
 
     @POST
     @Path("/login")
     @Consumes(MediaType.APPLICATION_JSON)
     public Response login(@Valid LoginRequest request) {
-        String username = null;
+        User user = null;
         try {
             if (request != null) {
-                username = users.authenticate(request.username(), request.password())
-                        .map(user -> user.username)
-                        .orElse(null);
+                user = users.authenticate(request.username(), request.password()).orElse(null);
             }
         } finally {
             if (request != null && request.password() != null) {
                 Arrays.fill(request.password(), '\0');
             }
         }
-        if (username == null) {
+        if (user == null) {
             return Response.status(Response.Status.UNAUTHORIZED)
                     .entity(Map.of("error", "invalid credentials"))
                     .build();
         }
-        String token = authService.issueSession(username);
-        int maxAge = Math.toIntExact(authService.sessionTtl().getSeconds());
-        NewCookie cookie = new NewCookie.Builder(authService.cookieName())
-                .value(token)
-                .path("/")
-                .httpOnly(true)
-                .secure(authService.secureCookie())
-                .sameSite(NewCookie.SameSite.STRICT)
-                .maxAge(maxAge)
+        users.recordLogin(user.username);
+        String token = authService.issueSession(user.username, AuthService.Source.LOCAL, user.sessionEpoch);
+        return Response.ok(Map.of("username", user.username, "role", user.role))
+                .cookie(authService.sessionCookie(token))
                 .build();
-        return Response.ok(Map.of("username", username)).cookie(cookie).build();
+    }
+
+    /**
+     * Self-service password change. The response re-issues the caller's cookie because the
+     * rotation bumps the session epoch, which revokes every token minted before it.
+     */
+    @POST
+    @Path("/password")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response changePassword(
+            @Valid ChangePasswordRequest request,
+            @Context SecurityContext securityContext) {
+        String username = principalName(securityContext);
+        try {
+            User user = users.changeOwnPassword(username, request.currentPassword(), request.newPassword());
+            String token = authService.issueSession(user.username, AuthService.Source.LOCAL, user.sessionEpoch);
+            return Response.ok(Map.of("username", user.username, "role", user.role))
+                    .cookie(authService.sessionCookie(token))
+                    .build();
+        } catch (UserService.Rejected rejection) {
+            return AuthResponses.reject(rejection);
+        } finally {
+            Arrays.fill(request.currentPassword(), '\0');
+            Arrays.fill(request.newPassword(), '\0');
+        }
     }
 
     @POST
     @Path("/logout")
     public Response logout() {
-        NewCookie expired = new NewCookie.Builder(authService.cookieName())
-                .value("")
-                .path("/")
-                .httpOnly(true)
-                .secure(authService.secureCookie())
-                .sameSite(NewCookie.SameSite.STRICT)
-                .maxAge(0)
-                .build();
-        return Response.noContent().cookie(expired).build();
+        return Response.noContent().cookie(authService.clearedSessionCookie()).build();
+    }
+
+    private static String principalName(SecurityContext securityContext) {
+        if (securityContext == null || securityContext.getUserPrincipal() == null) {
+            return "";
+        }
+        return securityContext.getUserPrincipal().getName();
     }
 }
