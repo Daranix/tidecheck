@@ -22,8 +22,10 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
+import FindingExplanationPanel from '@/components/vulnerabilities/FindingExplanationPanel.vue'
 import { useTidecheckI18n } from '@/i18n'
 import { useDomainLabels } from '@/i18n/domain'
+import { useSettingsStore } from '@/stores/settings'
 
 const open = defineModel<boolean>('open', { default: false })
 
@@ -35,6 +37,7 @@ const emit = defineEmits<{
   statusChange: [id: number, status: FindingStatus]
 }>()
 
+const settings = useSettingsStore()
 const { t } = useTidecheckI18n()
 const { findingStatusLabels } = useDomainLabels()
 
@@ -101,10 +104,19 @@ function onStatusUpdate(value: AcceptableValue): void {
             </Select>
           </Field>
 
+          <FindingExplanationPanel
+            v-if="settings.findingExplanationAvailable"
+            :finding="finding"
+            :can-explain="settings.findingExplanationAvailable"
+          />
+
           <Separator />
 
           <div class="flex flex-col gap-2">
-            <h3 class="text-sm font-semibold text-foreground">{{ t('findings.detail') }}</h3>
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="text-sm font-semibold text-foreground">{{ t('findings.detail') }}</h3>
+              <span class="text-xs text-muted-foreground">{{ t('findings.scannerOutputLabel') }}</span>
+            </div>
             <p class="rounded-lg border border-border bg-muted/30 p-3 text-sm leading-relaxed whitespace-pre-wrap text-foreground">
               {{ finding.detail || t('findings.noDetail') }}
             </p>

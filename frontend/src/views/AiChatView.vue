@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { BotMessageSquare, RotateCcw, Settings2 } from '@lucide/vue'
 import { computed, onMounted, shallowRef } from 'vue'
+import { RouterLink } from 'vue-router'
 import { toast } from 'vue-sonner'
 import {
   AiChat,
   AiCheckpoint,
   AiContext,
-  AiEndpointConfigDialog,
   AiMessage,
   AiPromptInput,
   AiSuggestion,
@@ -16,26 +16,28 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
 } from '@/components/ui/empty'
 import { useTidecheckI18n } from '@/i18n'
-import { BUILTIN_LOCAL_MODEL_ID } from '@/lib/ai/types'
 import { useAiChatStore } from '@/stores/aiChat'
 import { useImagesStore } from '@/stores/images'
 import { useSchedulesStore } from '@/stores/schedules'
+import { useSettingsStore } from '@/stores/settings'
 
 const aiChat = useAiChatStore()
 const imagesStore = useImagesStore()
 const schedulesStore = useSchedulesStore()
+const settings = useSettingsStore()
 const { t } = useTidecheckI18n()
 
 const promptDraft = shallowRef('')
-const configDialogOpen = shallowRef(false)
 
 onMounted(() => {
+  void settings.ensureLoaded()
   void imagesStore.load()
   void schedulesStore.load()
 })
@@ -43,18 +45,23 @@ onMounted(() => {
 const messageIds = computed(() => aiChat.messages.map((m) => m.id))
 
 const endpointBadgeLabel = computed(() => {
-  if (aiChat.endpointHost && aiChat.config.modelId !== BUILTIN_LOCAL_MODEL_ID) {
-    return t('aiChat.customEndpointBadge', { host: aiChat.endpointHost })
+  if (aiChat.config.mode === 'openai-compatible') {
+    if (aiChat.endpointHost) {
+      return t('aiChat.customEndpointBadge', { host: aiChat.endpointHost })
+    }
+    return t('aiChat.modelBadge', { model: aiChat.config.modelId })
   }
   return t('aiChat.localAgentBadge')
 })
 
 async function handleSubmitPrompt(text: string): Promise<void> {
+  if (!settings.aiChatAvailable) return
   promptDraft.value = ''
   await aiChat.sendPrompt(text)
 }
 
 async function handleSuggestionSelect(prompt: string): Promise<void> {
+  if (!settings.aiChatAvailable) return
   promptDraft.value = ''
   await aiChat.sendPrompt(prompt)
 }
@@ -67,7 +74,27 @@ function handleRestoreCheckpoint(messageId: string): void {
 
 <template>
   <div class="mx-auto flex h-[calc(100dvh-3.5rem)] w-full max-w-7xl flex-col gap-4 px-4 py-5 sm:px-6 lg:h-dvh">
-    <AiChat :message-ids="messageIds">
+    <div v-if="!settings.aiChatAvailable" class="flex flex-1 items-center justify-center">
+      <Empty class="max-w-lg border border-dashed border-border bg-card">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <BotMessageSquare aria-hidden="true" />
+          </EmptyMedia>
+          <EmptyTitle>{{ t('aiChat.providerNotConfigured') }}</EmptyTitle>
+          <EmptyDescription>{{ t('aiChat.providerNotConfiguredDescription') }}</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button as-child variant="outline">
+            <RouterLink to="/settings">
+              <Settings2 data-icon="inline-start" aria-hidden="true" />
+              {{ t('aiChat.openSettings') }}
+            </RouterLink>
+          </Button>
+        </EmptyContent>
+      </Empty>
+    </div>
+
+    <AiChat v-else :message-ids="messageIds">
       <template #header>
         <div class="flex min-w-0 flex-col gap-0.5">
           <div class="flex flex-wrap items-center gap-2">
@@ -77,23 +104,21 @@ function handleRestoreCheckpoint(messageId: string): void {
             <Badge variant="outline" class="font-mono text-xs">
               {{ endpointBadgeLabel }}
             </Badge>
+            <Badge
+              v-if="aiChat.config.mode === 'openai-compatible' && aiChat.config.modelId"
+              variant="secondary"
+              class="font-mono text-xs"
+            >
+              {{ aiChat.config.modelId }}
+            </Badge>
           </div>
           <p class="truncate text-xs text-muted-foreground">
-            {{ t('aiChat.description') }}
+            {{ t('aiChat.managedByAdmin') }}
           </p>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
           <AiContext :usage="aiChat.usage" />
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            @click="configDialogOpen = true"
-          >
-            <Settings2 data-icon="inline-start" aria-hidden="true" />
-            {{ t('aiChat.configureEndpoint') }}
-          </Button>
           <Button
             type="button"
             variant="ghost"
@@ -154,25 +179,15 @@ function handleRestoreCheckpoint(messageId: string): void {
           v-model="promptDraft"
           :images="imagesStore.items"
           :attached-images="aiChat.attachedImages"
-          :model-id="aiChat.config.modelId"
           :reasoning-effort="aiChat.config.reasoningEffort"
-          :custom-model-id="aiChat.config.modelId"
           :streaming="aiChat.isStreaming"
           @submit="handleSubmitPrompt"
           @stop="aiChat.stop()"
           @attach-image="aiChat.attachImage"
           @remove-attachment="aiChat.removeAttachment"
-          @open-settings="configDialogOpen = true"
-          @update:model-id="aiChat.updateModelId"
           @update:reasoning-effort="aiChat.updateReasoningEffort"
         />
       </template>
     </AiChat>
-
-    <AiEndpointConfigDialog
-      v-model:open="configDialogOpen"
-      :config="aiChat.config"
-      @save="aiChat.persistConfig"
-    />
   </div>
 </template>

@@ -5,6 +5,7 @@ import {
   RefreshCw,
   Search as SearchIcon,
   ShieldAlert,
+  Sparkles,
   X,
 } from '@lucide/vue'
 import { useIntervalFn, watchDebounced } from '@vueuse/core'
@@ -82,6 +83,7 @@ import type { ScanFilter } from '@/lib/scanFilters'
 import { useFindingsStore } from '@/stores/findings'
 import { useImagesStore } from '@/stores/images'
 import { useScansStore } from '@/stores/scans'
+import { useSettingsStore } from '@/stores/settings'
 
 const ALL_SENTINEL = 'ALL'
 const SEVERITIES: readonly Severity[] = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO', 'UNKNOWN']
@@ -108,6 +110,7 @@ type VulnerabilityTab = 'findings' | 'images'
 const findings = useFindingsStore()
 const images = useImagesStore()
 const scans = useScansStore()
+const settings = useSettingsStore()
 const route = useRoute()
 const router = useRouter()
 const { t, n } = useTidecheckI18n()
@@ -404,6 +407,11 @@ function resetFilters(): void {
 function openDetails(finding: FindingView): void {
   selectedFindingId.value = finding.id
   detailOpen.value = true
+}
+
+function explainFinding(finding: FindingView): void {
+  openDetails(finding)
+  void findings.explain(finding.id)
 }
 
 async function changeStatus(id: number, next: FindingStatus): Promise<void> {
@@ -720,16 +728,29 @@ function onScanQueued(): void {
                   </Select>
                 </TableCell>
                 <TableCell class="text-right" @click.stop>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    :aria-label="t('findings.openDetails')"
-                    @click="openDetails(finding)"
-                  >
-                    <Eye data-icon="inline-start" aria-hidden="true" />
-                    {{ t('findings.detail') }}
-                  </Button>
+                  <div class="flex justify-end gap-1">
+                    <Button
+                      v-if="settings.findingExplanationAvailable"
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      :aria-label="`${t('findings.explain')} ${finding.vulnId}`"
+                      @click="explainFinding(finding)"
+                    >
+                      <Sparkles data-icon="inline-start" aria-hidden="true" />
+                      {{ t('findings.explain') }}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      :aria-label="t('findings.openDetails')"
+                      @click="openDetails(finding)"
+                    >
+                      <Eye data-icon="inline-start" aria-hidden="true" />
+                      {{ t('findings.detail') }}
+                    </Button>
+                  </div>
                 </TableCell>
               </TableRow>
             </TableBody>

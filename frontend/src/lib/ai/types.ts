@@ -1,34 +1,17 @@
 import type { UIMessage } from 'ai'
-import type { JobStatus } from '@/api/types'
+import type { AiProviderMode, JobStatus, ReasoningEffort } from '@/api/types'
 import type { ScannerName } from '@/schemas/constants'
 
-export type ReasoningEffort = 'low' | 'medium' | 'high'
+export type { ReasoningEffort }
 
-export interface AiEndpointConfig {
-  endpoint: string
-  apiKey: string
+export interface AiRuntimeConfig {
+  mode: AiProviderMode
   modelId: string
   reasoningEffort: ReasoningEffort
   requireConfirmation: boolean
 }
 
-export interface AiModelOption {
-  id: string
-  label: string
-  provider: string
-  isLocal?: boolean
-}
-
 export const BUILTIN_LOCAL_MODEL_ID = 'tidecheck-assistant'
-
-export const DEFAULT_MODEL_OPTIONS: AiModelOption[] = [
-  { id: BUILTIN_LOCAL_MODEL_ID, label: 'Tidecheck NL Agent', provider: 'Built-in', isLocal: true },
-  { id: 'gpt-4o-mini', label: 'GPT-4o mini', provider: 'OpenAI-compatible' },
-  { id: 'gpt-4o', label: 'GPT-4o', provider: 'OpenAI-compatible' },
-  { id: 'claude-3-7-sonnet', label: 'Claude 3.7 Sonnet', provider: 'OpenAI-compatible' },
-  { id: 'llama3.3:70b', label: 'Llama 3.3 70B', provider: 'Ollama / Local' },
-  { id: 'qwen2.5-coder:32b', label: 'Qwen 2.5 Coder 32B', provider: 'Ollama / Local' },
-]
 
 export interface AiTokenUsage {
   inputTokens: number

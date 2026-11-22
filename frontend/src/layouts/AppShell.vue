@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Menu, ScanSearch } from '@lucide/vue'
-import { shallowRef } from 'vue'
+import { onMounted, shallowRef } from 'vue'
 import { RouterView, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import SidebarContent from '@/components/layout/SidebarContent.vue'
@@ -14,12 +14,18 @@ import {
 } from '@/components/ui/sheet'
 import { useTidecheckI18n } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
+import { useSettingsStore } from '@/stores/settings'
 
 const auth = useAuthStore()
+const settings = useSettingsStore()
 const router = useRouter()
 const { t } = useTidecheckI18n()
 
 const mobileMenuOpen = shallowRef(false)
+
+onMounted(() => {
+  void settings.ensureLoaded()
+})
 
 async function handleSignOut(): Promise<void> {
   try {

@@ -73,7 +73,36 @@ describe('apiFetch', () => {
     await expect(apiFetch('/auth/login', { method: 'POST' })).rejects.toBeInstanceOf(ApiError)
     expect(handler).not.toHaveBeenCalled()
 
+    await expect(apiFetch('/auth/password', { method: 'POST' })).rejects.toBeInstanceOf(ApiError)
+    expect(handler).not.toHaveBeenCalled()
+
     await expect(apiFetch('/images')).rejects.toBeInstanceOf(ApiError)
     expect(handler).toHaveBeenCalledTimes(1)
+  })
+
+  it('captures structured fields on ApiError when provided', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            error: 'validation failed',
+            fields: { endpoint: 'must be http or https' },
+          }),
+          { status: 400, headers: { 'Content-Type': 'application/json' } },
+        ),
+      ),
+    )
+
+    try {
+      await apiFetch('/settings/ai', { method: 'PUT', body: '{}' })
+      expect.unreachable('expected ApiError')
+    } catch (err) {
+      expect(err).toBeInstanceOf(ApiError)
+      const apiErr = err as ApiError
+      expect(apiErr.status).toBe(400)
+      expect(apiErr.message).toBe('validation failed')
+      expect(apiErr.fields).toEqual({ endpoint: 'must be http or https' })
+    }
   })
 })

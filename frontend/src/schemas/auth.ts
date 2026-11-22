@@ -9,3 +9,35 @@ export function createLoginSchema(t: Translate) {
 }
 
 export type LoginFormValues = z.infer<ReturnType<typeof createLoginSchema>>
+
+export function createChangePasswordSchema(t: Translate, username?: string | null) {
+  const normalizedUser = username?.trim().toLowerCase() ?? ''
+  return z
+    .object({
+      currentPassword: z.string().min(1, t('account.errors.currentPasswordRequired')),
+      newPassword: z
+        .string()
+        .min(1, t('account.errors.newPasswordRequired'))
+        .refine((value) => value.trim().length > 0, t('account.errors.passwordBlank'))
+        .min(12, t('account.errors.passwordTooShort'))
+        .max(128, t('account.errors.passwordTooLong')),
+      confirmPassword: z.string().min(1, t('account.errors.confirmPasswordRequired')),
+    })
+    .refine(
+      (data) => !normalizedUser || data.newPassword.toLowerCase() !== normalizedUser,
+      {
+        path: ['newPassword'],
+        message: t('account.errors.passwordEqualsUsername'),
+      },
+    )
+    .refine((data) => data.newPassword !== data.currentPassword, {
+      path: ['newPassword'],
+      message: t('account.errors.passwordUnchanged'),
+    })
+    .refine((data) => data.confirmPassword === data.newPassword, {
+      path: ['confirmPassword'],
+      message: t('account.errors.passwordMismatch'),
+    })
+}
+
+export type ChangePasswordFormValues = z.infer<ReturnType<typeof createChangePasswordSchema>>

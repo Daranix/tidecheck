@@ -1,15 +1,19 @@
 // @vitest-environment jsdom
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { apiFetch, ApiError } from '@/api/client'
-import AppShell from '@/layouts/AppShell.vue'
 import RepositoryCatalogSheet from '@/components/repositories/RepositoryCatalogSheet.vue'
+import AppShell from '@/layouts/AppShell.vue'
+import { useAuthStore } from '@/stores/auth'
+import { useSettingsStore } from '@/stores/settings'
+import AccountView from '@/views/AccountView.vue'
 import ImagesView from '@/views/ImagesView.vue'
 import LoginView from '@/views/LoginView.vue'
 import RepositoriesView from '@/views/RepositoriesView.vue'
 import ScheduledScansView from '@/views/ScheduledScansView.vue'
+import UsersView from '@/views/UsersView.vue'
 import VulnerabilitiesView from '@/views/VulnerabilitiesView.vue'
 import { createTestI18n } from '../support/i18n'
 
@@ -34,6 +38,9 @@ function makeRouter() {
       { path: '/repositories', name: 'repositories', component: { template: '<div />' } },
       { path: '/scheduled-scans', name: 'scheduled-scans', component: { template: '<div />' } },
       { path: '/ai-chat', name: 'ai-chat', component: { template: '<div />' } },
+      { path: '/settings', name: 'settings', component: { template: '<div />' } },
+      { path: '/account', name: 'account', component: { template: '<div />' } },
+      { path: '/users', name: 'users', component: { template: '<div />' } },
     ],
   })
 }
@@ -53,19 +60,35 @@ describe('Views and AppShell', () => {
     )
   })
 
-  it('mounts LoginView and displays invalid credential alert after failed login', async () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('mounts LoginView, displays invalid credential alert, SSO button, and error mapping', async () => {
     const i18n = createTestI18n('en')
     const router = makeRouter()
-    await router.push('/login?expired=1')
+    await router.push('/login?expired=1&error=not_provisioned')
     await router.isReady()
 
-    mockedApiFetch.mockRejectedValue(new ApiError(401, 'unauthorized'))
+    mockedApiFetch.mockImplementation(async (path: string) => {
+      if (path === '/auth/config') {
+        return { ssoEnabled: true, providerName: 'Company SSO' }
+      }
+      throw new ApiError(401, 'unauthorized')
+    })
 
     const wrapper = mount(LoginView, {
       global: { plugins: [i18n, router] },
     })
+    await flushPromises()
 
-    expect(wrapper.text()).toContain('Your session expired. Sign in again to continue.')
+    expect(wrapper.text()).toContain(
+      'Your identity is not provisioned for Tidecheck. Contact an administrator.',
+    )
+    const ssoAnchor = wrapper.find('a[href="/api/auth/oidc/login"]')
+    expect(ssoAnchor.exists()).toBe(true)
+    expect(ssoAnchor.text()).toContain('Continue with Company SSO')
+
     const userInput = wrapper.get('#username')
     const passInput = wrapper.get('#password')
     await userInput.setValue('admin')
@@ -77,25 +100,195 @@ describe('Views and AppShell', () => {
     await vi.waitFor(() => {
       expect(wrapper.find('[role="alert"]').text()).toContain('Invalid username or password')
     })
+
+    // Hides SSO anchor when ssoEnabled is false and maps account_disabled / sso errors
+    setActivePinia(createPinia())
+    const disabledAccountRouter = makeRouter()
+    await disabledAccountRouter.push('/login?error=account_disabled')
+    await disabledAccountRouter.isReady()
+    mockedApiFetch.mockResolvedValue({ ssoEnabled: true, providerName: 'Company SSO' })
+    const accountDisabledWrapper = mount(LoginView, {
+      global: { plugins: [i18n, disabledAccountRouter] },
+    })
+    await flushPromises()
+    expect(accountDisabledWrapper.text()).toContain(
+      'Your account is disabled. Contact an administrator.',
+    )
+
+    setActivePinia(createPinia())
+    mockedApiFetch.mockResolvedValue({ ssoEnabled: false, providerName: 'Single sign-on' })
+    await router.push('/login?error=sso')
+    const disabledWrapper = mount(LoginView, {
+      global: { plugins: [i18n, router] },
+    })
+    await flushPromises()
+    expect(disabledWrapper.find('a[href="/api/auth/oidc/login"]').exists()).toBe(false)
+    expect(disabledWrapper.text()).toContain(
+      'Single sign-on failed. Try again or sign in with local credentials.',
+    )
   })
 
-  it('renders AppShell with four navigation areas', async () => {
+  it('renders AppShell sidebar navigation based on role and AI provider settings', async () => {
     const i18n = createTestI18n('en')
     const router = makeRouter()
     await router.push('/')
     await router.isReady()
 
-    const wrapper = mount(AppShell, {
+    const auth = useAuthStore()
+    auth.username = 'admin'
+    auth.role = 'ADMIN'
+    auth.initialized = true
+
+    mockedApiFetch.mockResolvedValue({
+      general: { defaultScanners: ['trivy', 'grype'] },
+      ai: {
+        mode: 'none',
+        endpoint: '',
+        endpointHost: null,
+        modelId: '',
+        apiKeyConfigured: false,
+        reasoningEffort: 'medium',
+        requireConfirmation: false,
+      },
+      capabilities: { aiChat: false, findingExplanation: false },
+      updatedBy: null,
+      updatedAt: null,
+    })
+
+    const adminWrapper = mount(AppShell, {
       global: { plugins: [i18n, router] },
     })
     await flushPromises()
 
-    expect(wrapper.text()).toContain('Dashboard')
-    expect(wrapper.text()).toContain('Images')
-    expect(wrapper.text()).toContain('Vulnerabilities')
-    expect(wrapper.text()).toContain('Repositories')
-    expect(wrapper.text()).toContain('Scheduled Scans')
-    expect(wrapper.text()).toContain('AI Chat')
+    expect(adminWrapper.text()).toContain('Dashboard')
+    expect(adminWrapper.text()).toContain('Images')
+    expect(adminWrapper.text()).toContain('Vulnerabilities')
+    expect(adminWrapper.text()).toContain('Repositories')
+    expect(adminWrapper.text()).toContain('Scheduled Scans')
+    expect(adminWrapper.text()).toContain('Settings')
+    expect(adminWrapper.text()).toContain('Account')
+    expect(adminWrapper.text()).toContain('Users')
+    expect(adminWrapper.text()).not.toContain('AI Chat')
+
+    // Member with AI enabled sees AI Chat + Settings + Account, not Users
+    setActivePinia(createPinia())
+    const memberAuth = useAuthStore()
+    memberAuth.username = 'ada'
+    memberAuth.role = 'MEMBER'
+    memberAuth.initialized = true
+
+    mockedApiFetch.mockResolvedValue({
+      general: { defaultScanners: ['trivy'] },
+      ai: {
+        mode: 'builtin',
+        endpoint: '',
+        endpointHost: null,
+        modelId: '',
+        apiKeyConfigured: false,
+        reasoningEffort: 'medium',
+        requireConfirmation: false,
+      },
+      capabilities: { aiChat: true, findingExplanation: true },
+      updatedBy: 'admin',
+      updatedAt: '2026-11-22T10:00:00Z',
+    })
+
+    const memberWrapper = mount(AppShell, {
+      global: { plugins: [i18n, router] },
+    })
+    await flushPromises()
+
+    expect(memberWrapper.text()).toContain('AI Chat')
+    expect(memberWrapper.text()).toContain('Settings')
+    expect(memberWrapper.text()).toContain('Account')
+    expect(memberWrapper.text()).not.toContain('Users')
+  })
+
+  it('mounts UsersView with rows and hides self-destructive actions on current admin row', async () => {
+    const i18n = createTestI18n('en')
+    const auth = useAuthStore()
+    auth.username = 'admin'
+    auth.role = 'ADMIN'
+    auth.initialized = true
+
+    mockedApiFetch.mockResolvedValue({
+      items: [
+        {
+          id: 1,
+          username: 'admin',
+          email: 'admin@acme.test',
+          role: 'ADMIN',
+          status: 'ACTIVE',
+          hasPassword: true,
+          authSources: ['LOCAL'],
+          lastLoginAt: '2026-11-22T09:00:00Z',
+          createdAt: '2026-11-20T08:00:00Z',
+          updatedAt: '2026-11-22T09:00:00Z',
+        },
+        {
+          id: 2,
+          username: 'ada',
+          email: 'ada@acme.test',
+          role: 'MEMBER',
+          status: 'ACTIVE',
+          hasPassword: false,
+          authSources: ['OIDC'],
+          lastLoginAt: null,
+          createdAt: '2026-11-21T08:00:00Z',
+          updatedAt: '2026-11-21T08:00:00Z',
+        },
+      ],
+      totalItems: 2,
+      totalPages: 1,
+      page: 1,
+      size: 100,
+    })
+
+    const wrapper = mount(UsersView, {
+      global: { plugins: [i18n] },
+    })
+    await flushPromises()
+
+    const rows = wrapper.findAll('tbody tr')
+    expect(rows).toHaveLength(2)
+
+    const adminRow = rows[0]!
+    const adaRow = rows[1]!
+
+    expect(adminRow.text()).toContain('admin')
+    expect(adminRow.text()).toContain('Current session')
+    expect(adminRow.text()).not.toContain('Reset password')
+    expect(adminRow.text()).not.toContain('Disable')
+    expect(adminRow.find('button[aria-label="Delete"]').exists()).toBe(false)
+
+    expect(adaRow.text()).toContain('ada')
+    expect(adaRow.text()).toContain('SSO only')
+    expect(adaRow.text()).toContain('Reset password')
+    expect(adaRow.text()).toContain('Disable')
+    expect(adaRow.find('button[aria-label="Delete"]').exists()).toBe(true)
+  })
+
+  it('mounts AccountView with ChangePasswordForm when hasPassword=true and alert when false', async () => {
+    const i18n = createTestI18n('en')
+    const auth = useAuthStore()
+    auth.username = 'admin'
+    auth.role = 'ADMIN'
+    auth.authSource = 'LOCAL'
+    auth.hasPassword = true
+    auth.email = 'admin@acme.test'
+
+    const localWrapper = mount(AccountView, {
+      global: { plugins: [i18n] },
+    })
+    await flushPromises()
+    expect(localWrapper.find('#account-current-password').exists()).toBe(true)
+    expect(localWrapper.text()).toContain('admin@acme.test')
+
+    auth.authSource = 'OIDC'
+    auth.hasPassword = false
+    await flushPromises()
+    expect(localWrapper.find('#account-current-password').exists()).toBe(false)
+    expect(localWrapper.text()).toContain('managed by your identity provider')
   })
 
   it('mounts ImagesView with populated rows', async () => {
@@ -120,7 +313,7 @@ describe('Views and AppShell', () => {
     expect(wrapper.text()).toContain('5.0 MB')
   })
 
-  it('mounts VulnerabilitiesView with search input and findings', async () => {
+  it('mounts VulnerabilitiesView and toggles Explain action based on findingExplanation capability', async () => {
     const i18n = createTestI18n('en')
     const router = makeRouter()
     await router.push('/vulnerabilities')
@@ -146,6 +339,12 @@ describe('Views and AppShell', () => {
       return []
     })
 
+    const settings = useSettingsStore()
+    settings.data = {
+      ...settings.data,
+      capabilities: { aiChat: false, findingExplanation: false },
+    }
+
     const wrapper = mount(VulnerabilitiesView, {
       global: { plugins: [i18n, router] },
     })
@@ -154,6 +353,38 @@ describe('Views and AppShell', () => {
     expect(wrapper.find('search').exists()).toBe(true)
     expect(wrapper.text()).toContain('CVE-2026-1000')
     expect(wrapper.text()).toContain('openssl@3.0.1')
+    expect(wrapper.find('button[aria-label="Explain CVE-2026-1000"]').exists()).toBe(false)
+
+    settings.data = {
+      ...settings.data,
+      capabilities: { aiChat: true, findingExplanation: true },
+    }
+    await flushPromises()
+    const explainBtn = wrapper.find('button[aria-label="Explain CVE-2026-1000"]')
+    expect(explainBtn.exists()).toBe(true)
+
+    const encoder = new TextEncoder()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(encoder.encode('Patch OpenSSL to 3.0.12.'))
+              controller.close()
+            },
+          }),
+          { status: 200 },
+        ),
+      ),
+    )
+
+    await explainBtn.trigger('click')
+    await flushPromises()
+
+    expect(document.body.textContent).toContain('AI-generated advisory')
+    expect(document.body.textContent).toContain('Patch OpenSSL to 3.0.12.')
+    expect(document.body.textContent).toContain('Details')
   })
 
   it('applies route query filters on initial VulnerabilitiesView mount', async () => {

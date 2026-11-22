@@ -1,3 +1,93 @@
+export type Role = 'ADMIN' | 'MEMBER'
+export type UserRole = Role
+export type UserStatus = 'ACTIVE' | 'DISABLED'
+export type AuthSource = 'LOCAL' | 'OIDC'
+
+export interface SessionView {
+  username: string
+  role?: Role
+  authSource?: AuthSource
+  hasPassword?: boolean
+  email?: string | null
+}
+
+export interface AuthConfigView {
+  ssoEnabled: boolean
+  providerName: string
+}
+
+export interface UserView {
+  id: number
+  username: string
+  email: string | null
+  role: Role
+  status: UserStatus
+  hasPassword: boolean
+  authSources: AuthSource[]
+  lastLoginAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CreateUserInput {
+  username: string
+  email?: string | null
+  role?: Role
+  password: string
+}
+
+export interface UpdateUserInput {
+  email?: string | null
+  role?: Role
+  status?: UserStatus
+}
+
+export type AiProviderMode = 'none' | 'builtin' | 'openai-compatible'
+export type ReasoningEffort = 'low' | 'medium' | 'high'
+
+export interface GeneralSettingsView {
+  defaultScanners: string[]
+}
+
+export interface AiProviderSettingsView {
+  mode: AiProviderMode
+  endpoint: string
+  endpointHost: string | null
+  modelId: string
+  apiKeyConfigured: boolean
+  reasoningEffort: ReasoningEffort
+  requireConfirmation: boolean
+}
+
+export interface AiCapabilitiesView {
+  aiChat: boolean
+  findingExplanation: boolean
+}
+
+export interface AppSettingsView {
+  general: GeneralSettingsView
+  ai: AiProviderSettingsView
+  capabilities: AiCapabilitiesView
+  updatedBy: string | null
+  updatedAt: string | null
+}
+
+export interface AiProviderUpdateInput {
+  mode: AiProviderMode
+  endpoint: string
+  modelId: string
+  apiKey?: string
+  clearApiKey?: boolean
+  reasoningEffort: ReasoningEffort
+  requireConfirmation: boolean
+}
+
+export interface AiProviderTestResultView {
+  ok: boolean
+  latencyMs?: number
+  error?: string
+}
+
 export type Severity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'INFO' | 'UNKNOWN'
 export type FindingStatus = 'OPEN' | 'TRIAGED' | 'RESOLVED' | 'IGNORED'
 export type JobStatus = 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED'

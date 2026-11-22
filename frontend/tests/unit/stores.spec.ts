@@ -1,5 +1,5 @@
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiFetch } from '@/api/client'
 import type { DashboardView, FindingView, ImageScanOverviewView, JobView } from '@/api/types'
 import { useDashboardStore } from '@/stores/dashboard'
@@ -26,6 +26,10 @@ describe('Pinia stores', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
   })
 
   it('loads an empty dashboard and clears state reactively', async () => {
@@ -293,5 +297,84 @@ describe('Pinia stores', () => {
     expect(scans.overview).toEqual([])
     expect(scans.history).toEqual([])
     expect(scans.overviewStatus).toBe('idle')
+  })
+
+  it('streams, caches, forces, aborts, and handles errors for finding explanations', async () => {
+    const encoder = new TextEncoder()
+    const fetchMock = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(encoder.encode('OpenSSL buffer overflow. '))
+          controller.enqueue(encoder.encode('Upgrade to 3.0.12.'))
+          controller.close()
+        },
+      })
+      expect(init?.method).toBe('POST')
+      expect(init?.credentials).toBe('include')
+      return new Response(stream, { status: 200 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const findings = useFindingsStore()
+
+    await findings.explain(42)
+    expect(findings.explanations[42]).toEqual({
+      text: 'OpenSSL buffer overflow. Upgrade to 3.0.12.',
+      status: 'done',
+      error: null,
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    // Subsequent call uses session cache unless force is true
+    await findings.explain(42)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    await findings.explain(42, { force: true })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+
+    // HTTP error surfaces readable error
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: 'ai provider is not configured' }), {
+        status: 409,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+    await findings.explain(77)
+    expect(findings.explanations[77]).toEqual({
+      text: '',
+      status: 'error',
+      error: 'ai provider is not configured',
+    })
+
+    // Abort retains partial text cleanly
+    let emitChunk!: (value: string) => void
+    let abortCalled = false
+    fetchMock.mockImplementationOnce(async (_url: string, init?: RequestInit) => {
+      const signal = init?.signal
+      signal?.addEventListener('abort', () => {
+        abortCalled = true
+      })
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          emitChunk = (val: string) => controller.enqueue(encoder.encode(val))
+        },
+      })
+      return new Response(stream, { status: 200 })
+    })
+
+    const pending = findings.explain(99)
+    await vi.waitFor(() => expect(emitChunk).toBeTypeOf('function'))
+    emitChunk('Partial explanation ')
+    await vi.waitFor(() =>
+      expect(findings.explanations[99]?.text).toBe('Partial explanation '),
+    )
+    findings.stopExplanation(99)
+    await pending
+    expect(abortCalled).toBe(true)
+    expect(findings.explanations[99]?.text).toBe('Partial explanation ')
+    expect(findings.explanations[99]?.status).toBe('idle')
+
+    findings.resetExplanations()
+    expect(findings.explanations).toEqual({})
   })
 })

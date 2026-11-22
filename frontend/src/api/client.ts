@@ -2,6 +2,7 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly fields?: Record<string, string>,
   ) {
     super(message)
     this.name = 'ApiError'
@@ -43,17 +44,25 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
       && onUnauthorized
       && !path.startsWith('/auth/login')
       && !path.startsWith('/auth/me')
+      && !path.startsWith('/auth/password')
     ) {
       onUnauthorized()
     }
     let message = `Request failed: ${response.status}`
+    let fields: Record<string, string> | undefined
     try {
-      const payload = (await response.json()) as { error?: string }
+      const payload = (await response.json()) as {
+        error?: string
+        fields?: Record<string, string>
+      }
       if (payload.error) message = payload.error
+      if (payload.fields && typeof payload.fields === 'object') {
+        fields = payload.fields
+      }
     } catch {
       // Error responses are not guaranteed to carry a JSON body.
     }
-    throw new ApiError(response.status, message)
+    throw new ApiError(response.status, message, fields)
   }
 
   if (response.status === 204) {

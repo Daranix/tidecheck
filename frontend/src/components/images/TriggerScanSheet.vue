@@ -27,6 +27,7 @@ import { focusFirstInvalidField, toZodTypedSchema } from '@/lib/zod-schema'
 import { SUPPORTED_SCANNERS, type ScannerName } from '@/schemas/constants'
 import { createTriggerScanSchema } from '@/schemas/scans'
 import { useImagesStore } from '@/stores/images'
+import { useSettingsStore } from '@/stores/settings'
 
 type ScanTarget = Pick<ImageView, 'id' | 'reference' | 'architecture'>
 
@@ -42,7 +43,15 @@ const emit = defineEmits<{
 }>()
 
 const images = useImagesStore()
+const settings = useSettingsStore()
 const { t } = useTidecheckI18n()
+
+function resolveDefaultScanners(): ScannerName[] {
+  const valid = settings.defaultScanners.filter((s): s is ScannerName =>
+    (SUPPORTED_SCANNERS as readonly string[]).includes(s),
+  )
+  return valid.length > 0 ? valid : ['trivy', 'grype']
+}
 
 const effectiveTargets = computed<ScanTarget[]>(() =>
   targets && targets.length ? targets : image ? [image] : [],
@@ -55,7 +64,7 @@ const { handleSubmit, errors, isSubmitting, resetForm, setFieldValue, values } =
   validationSchema,
   initialValues: {
     imageId: effectiveTargets.value[0]?.id ?? 0,
-    scanners: ['trivy', 'grype'] as ScannerName[],
+    scanners: resolveDefaultScanners(),
   },
   validateOnMount: false,
 })
@@ -67,7 +76,7 @@ watch(
       resetForm({
         values: {
           imageId: nextId,
-          scanners: ['trivy', 'grype'],
+          scanners: resolveDefaultScanners(),
         },
       })
     }

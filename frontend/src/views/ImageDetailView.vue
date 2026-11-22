@@ -7,6 +7,7 @@ import {
   Play,
   ShieldAlert,
   ShieldX,
+  Sparkles,
   Terminal,
   Trash2,
   X,
@@ -46,6 +47,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableHead,
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
@@ -69,8 +71,10 @@ import {
   type SortDirection,
 } from '@/lib/imageSort'
 import { formatCompactDuration } from '@/lib/date'
+import { useFindingsStore } from '@/stores/findings'
 import { useImagesStore } from '@/stores/images'
 import { useScansStore } from '@/stores/scans'
+import { useSettingsStore } from '@/stores/settings'
 
 const SCAN_SORTS: readonly JobSort[] = [
   'id',
@@ -92,8 +96,10 @@ const FINDING_SORTS: readonly FindingSort[] = [
 
 const route = useRoute()
 const router = useRouter()
+const findings = useFindingsStore()
 const images = useImagesStore()
 const scans = useScansStore()
+const settings = useSettingsStore()
 const { t, n } = useTidecheckI18n()
 const { severityLabels, findingStatusLabels } = useDomainLabels()
 
@@ -210,6 +216,11 @@ const selectedFinding = computed<FindingView | null>(
 function openFindingDetails(finding: FindingView): void {
   selectedFindingId.value = finding.id
   findingDetailOpen.value = true
+}
+
+function explainFinding(finding: FindingView): void {
+  openFindingDetails(finding)
+  void findings.explain(finding.id)
 }
 
 async function changeFindingStatus(id: number, next: FindingStatus): Promise<void> {
@@ -871,6 +882,9 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
                         :direction="findingSortDir"
                         @sort="toggleFindingSort('status')"
                       />
+                      <TableHead v-if="settings.findingExplanationAvailable" class="text-right">
+                        {{ t('common.actions') }}
+                      </TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -899,6 +913,18 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
                       <TableCell><Badge variant="secondary">{{ finding.scanner }}</Badge></TableCell>
                       <TableCell>
                         <Badge variant="outline">{{ findingStatusLabels[finding.status] }}</Badge>
+                      </TableCell>
+                      <TableCell v-if="settings.findingExplanationAvailable" class="text-right" @click.stop>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          :aria-label="`${t('findings.explain')} ${finding.vulnId}`"
+                          @click="explainFinding(finding)"
+                        >
+                          <Sparkles data-icon="inline-start" aria-hidden="true" />
+                          {{ t('findings.explain') }}
+                        </Button>
                       </TableCell>
                     </TableRow>
                   </TableBody>
@@ -952,6 +978,9 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
                   :direction="findingSortDir"
                   @sort="toggleFindingSort('status')"
                 />
+                <TableHead v-if="settings.findingExplanationAvailable" class="text-right">
+                  {{ t('common.actions') }}
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -986,6 +1015,18 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
                   <Badge variant="outline">
                     {{ findingStatusLabels[finding.status] }}
                   </Badge>
+                </TableCell>
+                <TableCell v-if="settings.findingExplanationAvailable" class="text-right" @click.stop>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    :aria-label="`${t('findings.explain')} ${finding.vulnId}`"
+                    @click="explainFinding(finding)"
+                  >
+                    <Sparkles data-icon="inline-start" aria-hidden="true" />
+                    {{ t('findings.explain') }}
+                  </Button>
                 </TableCell>
               </TableRow>
             </TableBody>

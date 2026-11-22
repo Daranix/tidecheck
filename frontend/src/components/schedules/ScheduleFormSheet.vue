@@ -41,6 +41,7 @@ import { SUPPORTED_SCANNERS, type ScannerName } from '@/schemas/constants'
 import { createScheduleSchema } from '@/schemas/schedules'
 import { useImagesStore } from '@/stores/images'
 import { useSchedulesStore } from '@/stores/schedules'
+import { useSettingsStore } from '@/stores/settings'
 
 const CRON_PRESETS = [
   { id: 'daily', expression: '0 3 * * *' },
@@ -56,7 +57,15 @@ const { schedule = null } = defineProps<{
 
 const images = useImagesStore()
 const schedules = useSchedulesStore()
+const settings = useSettingsStore()
 const { t } = useTidecheckI18n()
+
+function resolveDefaultScanners(): ScannerName[] {
+  const valid = settings.defaultScanners.filter((s): s is ScannerName =>
+    (SUPPORTED_SCANNERS as readonly string[]).includes(s),
+  )
+  return valid.length > 0 ? valid : ['trivy', 'grype']
+}
 
 const formRef = useTemplateRef<HTMLFormElement>('formElement')
 const isEditing = computed(() => schedule !== null)
@@ -68,7 +77,7 @@ const { handleSubmit, errors, isSubmitting, resetForm, setFieldValue, values } =
     name: '',
     imageId: 0,
     cron: '0 3 * * *',
-    scanners: ['trivy', 'grype'] as ScannerName[],
+    scanners: resolveDefaultScanners(),
     enabled: true,
   },
   validateOnMount: false,
@@ -98,7 +107,7 @@ watch(
           name: '',
           imageId: defaultImageId,
           cron: '0 3 * * *',
-          scanners: ['trivy', 'grype'],
+          scanners: resolveDefaultScanners(),
           enabled: true,
         },
       })

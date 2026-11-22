@@ -12,6 +12,9 @@ export interface MessageSchema {
     repositories: string
     scheduledScans: string
     aiChat: string
+    settings: string
+    account: string
+    users: string
   }
   shell: {
     navigation: string
@@ -84,6 +87,184 @@ export interface MessageSchema {
     signInFailed: string
     sessionExpired: string
     secureConsoleHint: string
+    ssoContinueWith: string
+    ssoDivider: string
+    ssoFailed: string
+    ssoNotProvisioned: string
+    ssoAccountDisabled: string
+    ssoDefaultProvider: string
+  }
+  account: {
+    title: string
+    description: string
+    profileTitle: string
+    profileDescription: string
+    username: string
+    email: string
+    role: string
+    authSource: string
+    changePassword: string
+    changePasswordDescription: string
+    currentPassword: string
+    newPassword: string
+    confirmPassword: string
+    passwordPolicyHint: string
+    signOutOtherSessions: string
+    managedByProvider: string
+    changed: string
+    submit: string
+    submitting: string
+    errors: {
+      currentPasswordRequired: string
+      newPasswordRequired: string
+      confirmPasswordRequired: string
+      currentIncorrect: string
+      noLocalPassword: string
+      passwordBlank: string
+      passwordTooShort: string
+      passwordTooLong: string
+      passwordEqualsUsername: string
+      passwordUnchanged: string
+      passwordMismatch: string
+      failed: string
+    }
+  }
+  users: {
+    title: string
+    description: string
+    searchPlaceholder: string
+    newUser: string
+    createTitle: string
+    createDescription: string
+    editTitle: string
+    editDescription: string
+    username: string
+    email: string
+    emailPlaceholder: string
+    role: string
+    status: string
+    authSources: string
+    lastLogin: string
+    neverSignedIn: string
+    password: string
+    passwordHint: string
+    generate: string
+    copy: string
+    resetPassword: string
+    resetPasswordTitle: string
+    resetPasswordDescription: string
+    resetPasswordHint: string
+    resetPasswordSuccess: string
+    disable: string
+    enable: string
+    delete: string
+    deleteTitle: string
+    deleteDescription: string
+    created: string
+    updated: string
+    deleted: string
+    empty: string
+    noPassword: string
+    selfAccountHint: string
+    roles: {
+      ADMIN: string
+      MEMBER: string
+    }
+    statuses: {
+      ACTIVE: string
+      DISABLED: string
+    }
+    authSourceLabels: {
+      LOCAL: string
+      OIDC: string
+    }
+    errors: {
+      usernameRequired: string
+      usernameTooLong: string
+      emailInvalid: string
+      passwordBlank: string
+      passwordTooShort: string
+      passwordTooLong: string
+      passwordEqualsUsername: string
+      usernameTaken: string
+      emailTaken: string
+      lastAdmin: string
+      selfModify: string
+      selfDelete: string
+      selfReset: string
+      saveFailed: string
+      deleteFailed: string
+      resetFailed: string
+    }
+  }
+  settings: {
+    title: string
+    description: string
+    adminOnlyHint: string
+    saved: string
+    saveFailed: string
+    retry: string
+    general: {
+      title: string
+      description: string
+      defaultScanners: string
+      defaultScannersHint: string
+      save: string
+    }
+    ai: {
+      title: string
+      description: string
+      mode: string
+      modes: {
+        none: string
+        builtin: string
+        openaiCompatible: string
+      }
+      endpoint: string
+      endpointPlaceholder: string
+      endpointHint: string
+      modelId: string
+      modelIdPlaceholder: string
+      modelIdHint: string
+      apiKey: string
+      apiKeyPlaceholder: string
+      apiKeyEditPlaceholder: string
+      apiKeyHint: string
+      keyConfigured: string
+      keyNotConfigured: string
+      clearKey: string
+      clearKeyPending: string
+      reasoningEffort: string
+      effortLow: string
+      effortMedium: string
+      effortHigh: string
+      requireConfirmation: string
+      requireConfirmationHint: string
+      testConnection: string
+      testing: string
+      testOk: string
+      testFailed: string
+      save: string
+      endpointRequired: string
+      endpointInvalid: string
+      modelRequired: string
+    }
+    appearance: {
+      title: string
+      description: string
+      theme: string
+      language: string
+    }
+    about: {
+      title: string
+      description: string
+      application: string
+      providerMode: string
+      activeModel: string
+      lastUpdated: string
+      updatedBy: string
+      neverUpdated: string
+    }
   }
   dashboard: {
     title: string
@@ -209,6 +390,14 @@ export interface MessageSchema {
     triageTitle: string
     triageDescription: string
     openDetails: string
+    explain: string
+    explaining: string
+    explainStop: string
+    explainRegenerate: string
+    explainAiGenerated: string
+    explainAdvisoryHint: string
+    explainFailed: string
+    scannerOutputLabel: string
     chartBySeverity: string
     chartByStatus: string
     chartTopComponents: string
@@ -386,30 +575,18 @@ export interface MessageSchema {
     title: string
     description: string
     newChat: string
-    configureEndpoint: string
-    configTitle: string
-    configDescription: string
-    endpointLabel: string
-    endpointPlaceholder: string
-    endpointHint: string
-    apiKeyLabel: string
-    apiKeyPlaceholder: string
-    apiKeyHint: string
-    modelIdLabel: string
-    modelIdPlaceholder: string
-    requireConfirmationLabel: string
-    saveConfig: string
-    resetEndpoint: string
-    configSaved: string
     localAgentBadge: string
     customEndpointBadge: string
-    endpointInvalid: string
+    modelBadge: string
+    providerNotConfigured: string
+    providerNotConfiguredDescription: string
+    managedByAdmin: string
+    openSettings: string
     promptPlaceholder: string
     attachImage: string
     noImagesAttached: string
     send: string
     stop: string
-    modelSelectorLabel: string
     reasoningEffortLabel: string
     effortLow: string
     effortMedium: string

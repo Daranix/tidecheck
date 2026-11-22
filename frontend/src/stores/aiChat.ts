@@ -6,7 +6,7 @@ import type { ImageView, JobView } from '@/api/types'
 import { createTidecheckChatTransport } from '@/lib/ai/agentTransport'
 import {
   type AiAttachedImage,
-  type AiEndpointConfig,
+  type AiRuntimeConfig,
   type AiTokenUsage,
   BUILTIN_LOCAL_MODEL_ID,
   type ReasoningEffort,
@@ -15,46 +15,17 @@ import {
 import { useImagesStore } from './images'
 import { useScansStore } from './scans'
 import { useSchedulesStore } from './schedules'
+import { useSettingsStore } from './settings'
 
-const CONFIG_STORAGE_KEY = 'tidecheck.ai.config'
 const DEFAULT_CONTEXT_LIMIT = 128_000
-
-function loadStoredConfig(): AiEndpointConfig {
-  const fallback: AiEndpointConfig = {
-    endpoint: '',
-    apiKey: '',
-    modelId: BUILTIN_LOCAL_MODEL_ID,
-    reasoningEffort: 'medium',
-    requireConfirmation: false,
-  }
-  if (typeof window === 'undefined' || !window.localStorage) {
-    return fallback
-  }
-  try {
-    const raw = window.localStorage.getItem(CONFIG_STORAGE_KEY)
-    if (!raw) return fallback
-    const parsed = JSON.parse(raw) as Partial<AiEndpointConfig>
-    return {
-      endpoint: typeof parsed.endpoint === 'string' ? parsed.endpoint : '',
-      apiKey: typeof parsed.apiKey === 'string' ? parsed.apiKey : '',
-      modelId: typeof parsed.modelId === 'string' && parsed.modelId ? parsed.modelId : BUILTIN_LOCAL_MODEL_ID,
-      reasoningEffort:
-        parsed.reasoningEffort === 'low' || parsed.reasoningEffort === 'medium' || parsed.reasoningEffort === 'high'
-          ? parsed.reasoningEffort
-          : 'medium',
-      requireConfirmation: Boolean(parsed.requireConfirmation),
-    }
-  } catch {
-    return fallback
-  }
-}
 
 export const useAiChatStore = defineStore('aiChat', () => {
   const imagesStore = useImagesStore()
   const scansStore = useScansStore()
   const schedulesStore = useSchedulesStore()
+  const settingsStore = useSettingsStore()
 
-  const config = ref<AiEndpointConfig>(loadStoredConfig())
+  const reasoningEffortOverride = shallowRef<ReasoningEffort | null>(null)
   const attachedImages = ref<AiAttachedImage[]>([])
   const usage = ref<AiTokenUsage>({
     inputTokens: 0,
@@ -65,23 +36,21 @@ export const useAiChatStore = defineStore('aiChat', () => {
   })
   const lastError = shallowRef<string | null>(null)
 
-  function persistConfig(next: AiEndpointConfig): void {
-    config.value = { ...next }
-    if (typeof window !== 'undefined' && window.localStorage) {
-      try {
-        window.localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(config.value))
-      } catch {
-        // Ignore storage quota failures
-      }
+  const runtimeConfig = computed<AiRuntimeConfig>(() => {
+    const ai = settingsStore.data.ai
+    return {
+      mode: ai.mode,
+      modelId:
+        ai.mode === 'openai-compatible'
+          ? ai.modelId.trim() || 'default'
+          : BUILTIN_LOCAL_MODEL_ID,
+      reasoningEffort: reasoningEffortOverride.value ?? ai.reasoningEffort,
+      requireConfirmation: ai.requireConfirmation,
     }
-  }
-
-  function updateModelId(modelId: string): void {
-    persistConfig({ ...config.value, modelId })
-  }
+  })
 
   function updateReasoningEffort(reasoningEffort: ReasoningEffort): void {
-    persistConfig({ ...config.value, reasoningEffort })
+    reasoningEffortOverride.value = reasoningEffort
   }
 
   function attachImage(image: ImageView): void {
@@ -97,7 +66,7 @@ export const useAiChatStore = defineStore('aiChat', () => {
   }
 
   const transport = createTidecheckChatTransport({
-    getConfig: () => config.value,
+    getConfig: () => runtimeConfig.value,
     getAttachedImageIds: () => attachedImages.value.map((item) => item.id),
     getImages: () => imagesStore.items,
     loadImages: async () => {
@@ -142,7 +111,9 @@ export const useAiChatStore = defineStore('aiChat', () => {
   )
 
   const endpointHost = computed(() => {
-    const raw = config.value.endpoint.trim()
+    const host = settingsStore.data.ai.endpointHost?.trim()
+    if (host) return host
+    const raw = settingsStore.data.ai.endpoint.trim()
     if (!raw) return null
     try {
       return new URL(raw).host
@@ -203,7 +174,8 @@ export const useAiChatStore = defineStore('aiChat', () => {
   }
 
   return {
-    config,
+    config: runtimeConfig,
+    runtimeConfig,
     attachedImages,
     usage,
     lastError,
@@ -212,8 +184,6 @@ export const useAiChatStore = defineStore('aiChat', () => {
     status: chat.status,
     error: chat.error,
     isStreaming,
-    persistConfig,
-    updateModelId,
     updateReasoningEffort,
     attachImage,
     removeAttachment,

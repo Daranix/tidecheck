@@ -9,8 +9,12 @@ vi.mock('@/api/client', () => ({ apiFetch: vi.fn() }))
 
 const mockedApiFetch = vi.mocked(apiFetch)
 
-function route(name: string, fullPath: string, isPublic = false): RouteLocationNormalized {
-  return { name, fullPath, meta: { public: isPublic } } as unknown as RouteLocationNormalized
+function route(
+  name: string,
+  fullPath: string,
+  meta: { public?: boolean; adminOnly?: boolean; requiresAi?: boolean } = {},
+): RouteLocationNormalized {
+  return { name, fullPath, meta } as unknown as RouteLocationNormalized
 }
 
 describe('authGuard', () => {
@@ -36,7 +40,7 @@ describe('authGuard', () => {
   it('sends authenticated users away from the login page', async () => {
     mockedApiFetch.mockResolvedValue({ username: 'admin' })
 
-    const result = await authGuard(route('login', '/login', true))
+    const result = await authGuard(route('login', '/login', { public: true }))
 
     expect(result).toEqual({ name: 'dashboard' })
   })
@@ -44,7 +48,7 @@ describe('authGuard', () => {
   it('allows anonymous users on public routes', async () => {
     mockedApiFetch.mockRejectedValue(new Error('unauthorized'))
 
-    expect(await authGuard(route('login', '/login', true))).toBe(true)
+    expect(await authGuard(route('login', '/login', { public: true }))).toBe(true)
   })
 
   it('does not re-check the session once initialized', async () => {
@@ -55,5 +59,75 @@ describe('authGuard', () => {
     await authGuard(route('dashboard', '/'))
 
     expect(mockedApiFetch).not.toHaveBeenCalled()
+  })
+
+  it('redirects non-admins away from adminOnly routes while allowing admins', async () => {
+    mockedApiFetch.mockImplementation(async (path: string) => {
+      if (path === '/auth/me') return { username: 'member', role: 'MEMBER', hasPassword: true }
+      if (path === '/settings') return {}
+      return {}
+    })
+
+    expect(await authGuard(route('users', '/users', { adminOnly: true }))).toEqual({
+      name: 'dashboard',
+    })
+
+    setActivePinia(createPinia())
+    mockedApiFetch.mockImplementation(async (path: string) => {
+      if (path === '/auth/me') return { username: 'admin', role: 'ADMIN', hasPassword: true }
+      if (path === '/settings') return {}
+      return {}
+    })
+
+    expect(await authGuard(route('users', '/users', { adminOnly: true }))).toBe(true)
+  })
+
+  it('redirects /ai-chat to dashboard when AI provider is disabled and allows when enabled', async () => {
+    mockedApiFetch.mockImplementation(async (path: string) => {
+      if (path === '/auth/me') return { username: 'admin', role: 'ADMIN' }
+      if (path === '/settings') {
+        return {
+          general: { defaultScanners: ['trivy', 'grype'] },
+          ai: {
+            mode: 'none',
+            endpoint: '',
+            endpointHost: null,
+            modelId: '',
+            apiKeyConfigured: false,
+            reasoningEffort: 'medium',
+            requireConfirmation: false,
+          },
+          capabilities: { aiChat: false, findingExplanation: false },
+        }
+      }
+      return {}
+    })
+
+    expect(await authGuard(route('ai-chat', '/ai-chat', { requiresAi: true }))).toEqual({
+      name: 'dashboard',
+    })
+
+    setActivePinia(createPinia())
+    mockedApiFetch.mockImplementation(async (path: string) => {
+      if (path === '/auth/me') return { username: 'admin', role: 'ADMIN' }
+      if (path === '/settings') {
+        return {
+          general: { defaultScanners: ['trivy'] },
+          ai: {
+            mode: 'builtin',
+            endpoint: '',
+            endpointHost: null,
+            modelId: '',
+            apiKeyConfigured: false,
+            reasoningEffort: 'medium',
+            requireConfirmation: false,
+          },
+          capabilities: { aiChat: true, findingExplanation: true },
+        }
+      }
+      return {}
+    })
+
+    expect(await authGuard(route('ai-chat', '/ai-chat', { requiresAi: true }))).toBe(true)
   })
 })

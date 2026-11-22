@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowUp, Container, Paperclip, Settings2, Square, X } from '@lucide/vue'
+import { ArrowUp, Brain, Check, ChevronDown, Container, Paperclip, Square, X } from '@lucide/vue'
 import { computed, shallowRef } from 'vue'
 import type { ImageView } from '@/api/types'
 import {
@@ -29,23 +29,18 @@ import {
 } from '@/components/ui/input-group'
 import { useTidecheckI18n } from '@/i18n'
 import type { AiAttachedImage, ReasoningEffort } from '@/lib/ai/types'
-import AiModelSelector from './AiModelSelector.vue'
 
 const promptText = defineModel<string>('modelValue', { default: '' })
 
 const {
   images = [],
   attachedImages = [],
-  modelId,
-  reasoningEffort,
-  customModelId = '',
+  reasoningEffort = 'medium',
   streaming = false,
 } = defineProps<{
   images?: ImageView[]
   attachedImages?: AiAttachedImage[]
-  modelId: string
-  reasoningEffort: ReasoningEffort
-  customModelId?: string
+  reasoningEffort?: ReasoningEffort
   streaming?: boolean
 }>()
 
@@ -54,8 +49,6 @@ const emit = defineEmits<{
   stop: []
   attachImage: [image: ImageView]
   removeAttachment: [imageId: number]
-  openSettings: []
-  'update:modelId': [modelId: string]
   'update:reasoningEffort': [effort: ReasoningEffort]
 }>()
 
@@ -63,6 +56,16 @@ const { t } = useTidecheckI18n()
 const lastCompositionEndAt = shallowRef<number | null>(null)
 
 const canSubmit = computed(() => promptText.value.trim().length > 0 && !streaming)
+
+const effortOptions = computed<Array<{ value: ReasoningEffort; label: string }>>(() => [
+  { value: 'low', label: t('aiChat.effortLow') },
+  { value: 'medium', label: t('aiChat.effortMedium') },
+  { value: 'high', label: t('aiChat.effortHigh') },
+])
+
+const activeEffortLabel = computed(
+  () => effortOptions.value.find((option) => option.value === reasoningEffort)?.label ?? reasoningEffort,
+)
 
 function submitPrompt(): void {
   const trimmed = promptText.value.trim()
@@ -172,27 +175,44 @@ function handleKeyDown(event: KeyboardEvent): void {
             </DropdownMenuContent>
           </DropdownMenu>
 
-          <AiModelSelector
-            :model-id="modelId"
-            :reasoning-effort="reasoningEffort"
-            :custom-model-id="customModelId"
-            :disabled="streaming"
-            @update:model-id="emit('update:modelId', $event)"
-            @update:reasoning-effort="emit('update:reasoningEffort', $event)"
-          />
+          <DropdownMenu>
+            <DropdownMenuTrigger as-child>
+              <InputGroupButton
+                type="button"
+                variant="ghost"
+                size="xs"
+                :disabled="streaming"
+                :aria-label="t('aiChat.reasoningEffortLabel')"
+                class="font-mono text-xs text-muted-foreground hover:text-foreground"
+              >
+                <Brain aria-hidden="true" />
+                <span>{{ activeEffortLabel }}</span>
+                <ChevronDown aria-hidden="true" />
+              </InputGroupButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" class="w-44">
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>{{ t('aiChat.reasoningEffortLabel') }}</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  v-for="effort in effortOptions"
+                  :key="effort.value"
+                  class="justify-between"
+                  @select="emit('update:reasoningEffort', effort.value)"
+                >
+                  <span>{{ effort.label }}</span>
+                  <Check
+                    v-if="effort.value === reasoningEffort"
+                    class="size-3.5 shrink-0 text-primary"
+                    aria-hidden="true"
+                  />
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
 
         <div class="flex items-center gap-1.5">
-          <InputGroupButton
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            :aria-label="t('aiChat.configureEndpoint')"
-            @click="emit('openSettings')"
-          >
-            <Settings2 aria-hidden="true" />
-          </InputGroupButton>
-
           <InputGroupButton
             v-if="streaming"
             type="button"

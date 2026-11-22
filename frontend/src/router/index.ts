@@ -6,6 +6,8 @@ declare module 'vue-router' {
   interface RouteMeta {
     public?: boolean
     titleKey?: MessageKey
+    requiresAi?: boolean
+    adminOnly?: boolean
   }
 }
 
@@ -68,7 +70,25 @@ const router = createRouter({
           path: 'ai-chat',
           name: 'ai-chat',
           component: () => import('@/views/AiChatView.vue'),
-          meta: { titleKey: 'nav.aiChat' },
+          meta: { titleKey: 'nav.aiChat', requiresAi: true },
+        },
+        {
+          path: 'settings',
+          name: 'settings',
+          component: () => import('@/views/SettingsView.vue'),
+          meta: { titleKey: 'nav.settings' },
+        },
+        {
+          path: 'account',
+          name: 'account',
+          component: () => import('@/views/AccountView.vue'),
+          meta: { titleKey: 'nav.account' },
+        },
+        {
+          path: 'users',
+          name: 'users',
+          component: () => import('@/views/UsersView.vue'),
+          meta: { titleKey: 'nav.users', adminOnly: true },
         },
         {
           path: ':pathMatch(.*)*',

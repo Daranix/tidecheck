@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { apiFetch } from '@/api/client'
-import type { ImageView, JobView, ScheduleView } from '@/api/types'
+import type { AppSettingsView, ImageView, JobView, ScheduleView } from '@/api/types'
 import {
   AiChainOfThought,
   AiChat,
@@ -14,7 +14,6 @@ import {
   AiFileTree,
   AiInlineCitation,
   AiMessage,
-  AiModelSelector,
   AiPlan,
   AiPromptInput,
   AiQueue,
@@ -36,6 +35,7 @@ import {
   parseScannersFromText,
 } from '@/lib/ai/naturalLanguageParser'
 import { useAiChatStore } from '@/stores/aiChat'
+import { useSettingsStore } from '@/stores/settings'
 import AiChatView from '@/views/AiChatView.vue'
 import { createTestI18n } from '../support/i18n'
 
@@ -48,6 +48,22 @@ vi.mock('@/api/client', async (importOriginal) => {
 })
 
 const mockedApiFetch = vi.mocked(apiFetch)
+
+const builtinSettings: AppSettingsView = {
+  general: { defaultScanners: ['trivy', 'grype'] },
+  ai: {
+    mode: 'builtin',
+    endpoint: '',
+    endpointHost: null,
+    modelId: '',
+    apiKeyConfigured: false,
+    reasoningEffort: 'medium',
+    requireConfirmation: false,
+  },
+  capabilities: { aiChat: true, findingExplanation: true },
+  updatedBy: 'admin',
+  updatedAt: '2026-11-22T10:00:00Z',
+}
 
 const sampleImages: ImageView[] = [
   {
@@ -96,6 +112,9 @@ function makeRouter() {
       { path: '/repositories', name: 'repositories', component: { template: '<div />' } },
       { path: '/scheduled-scans', name: 'scheduled-scans', component: { template: '<div />' } },
       { path: '/ai-chat', name: 'ai-chat', component: AiChatView },
+      { path: '/settings', name: 'settings', component: { template: '<div />' } },
+      { path: '/account', name: 'account', component: { template: '<div />' } },
+      { path: '/users', name: 'users', component: { template: '<div />' } },
     ],
   })
 }
@@ -165,7 +184,6 @@ describe('AI Elements & AI Chat Integration', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
-    window.localStorage.clear()
     vi.stubGlobal(
       'matchMedia',
       vi.fn().mockImplementation(() => ({
@@ -177,7 +195,11 @@ describe('AI Elements & AI Chat Integration', () => {
     )
   })
 
-  it('exports all 21 required shadcn-vue AI Elements components', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('exports all 20 active shadcn-vue AI Elements components', () => {
     const components = [
       AiChainOfThought,
       AiChat,
@@ -187,7 +209,6 @@ describe('AI Elements & AI Chat Integration', () => {
       AiFileTree,
       AiInlineCitation,
       AiMessage,
-      AiModelSelector,
       AiPlan,
       AiPromptInput,
       AiQueue,
@@ -206,69 +227,131 @@ describe('AI Elements & AI Chat Integration', () => {
     }
   })
 
-  it('renders AI Chat link in the left sidebar navigation', async () => {
+  it('renders AI Chat link in the left sidebar navigation only when settings enable it', async () => {
     const i18n = createTestI18n('en')
     const router = makeRouter()
     await router.push('/ai-chat')
     await router.isReady()
 
-    mockedApiFetch.mockResolvedValue([])
+    mockedApiFetch.mockImplementation(async (path: string) => {
+      if (path === '/settings') {
+        return {
+          ...builtinSettings,
+          ai: { ...builtinSettings.ai, mode: 'none' },
+          capabilities: { aiChat: false, findingExplanation: false },
+        }
+      }
+      return []
+    })
 
-    const wrapper = mount(AppShell, {
+    const hiddenWrapper = mount(AppShell, {
+      global: { plugins: [i18n, router] },
+    })
+    await flushPromises()
+    expect(hiddenWrapper.find('a[href="/ai-chat"]').exists()).toBe(false)
+
+    setActivePinia(createPinia())
+    mockedApiFetch.mockImplementation(async (path: string) => {
+      if (path === '/settings') return builtinSettings
+      return []
+    })
+
+    const shownWrapper = mount(AppShell, {
       global: { plugins: [i18n, router] },
     })
     await flushPromises()
 
-    const aiLink = wrapper.find('a[href="/ai-chat"]')
+    const aiLink = shownWrapper.find('a[href="/ai-chat"]')
     expect(aiLink.exists()).toBe(true)
     expect(aiLink.text()).toBe('AI Chat')
     expect(aiLink.attributes('aria-current')).toBe('page')
   })
 
-  it('configures LLM endpoint and optional API key and persists config', async () => {
+  it('renders provider-not-configured empty state instead of composer when mode=none', async () => {
     const i18n = createTestI18n('en')
     const router = makeRouter()
     await router.push('/ai-chat')
     await router.isReady()
 
-    mockedApiFetch.mockResolvedValue([])
+    mockedApiFetch.mockImplementation(async (path: string) => {
+      if (path === '/settings') {
+        return {
+          ...builtinSettings,
+          ai: { ...builtinSettings.ai, mode: 'none' },
+          capabilities: { aiChat: false, findingExplanation: false },
+        }
+      }
+      return []
+    })
 
     const wrapper = mount(AiChatView, {
       global: { plugins: [i18n, router] },
     })
     await flushPromises()
 
-    const configButton = wrapper
-      .findAll('button')
-      .find((btn) => btn.text().includes('Endpoint'))
-    expect(configButton).toBeTruthy()
-    await configButton!.trigger('click')
-    await flushPromises()
+    expect(wrapper.text()).toContain('AI provider is not configured')
+    expect(wrapper.find('#ai-chat-prompt-textarea').exists()).toBe(false)
+    expect(wrapper.find('a[href="/settings"]').exists()).toBe(true)
+  })
 
-    const endpointInput = document.body.querySelector<HTMLInputElement>('#ai-endpoint-url')!
-    const apiKeyInput = document.body.querySelector<HTMLInputElement>('#ai-api-key')!
-    const modelInput = document.body.querySelector<HTMLInputElement>('#ai-model-id')!
-    expect(endpointInput).toBeTruthy()
+  it('displays admin-pinned endpoint host and model from settings and posts openai-compatible calls to /api/ai proxy', async () => {
+    const i18n = createTestI18n('en')
+    const router = makeRouter()
+    await router.push('/ai-chat')
+    await router.isReady()
 
-    endpointInput.value = 'https://llm.example.com/v1'
-    endpointInput.dispatchEvent(new Event('input', { bubbles: true }))
-    apiKeyInput.value = ''
-    apiKeyInput.dispatchEvent(new Event('input', { bubbles: true }))
-    modelInput.value = 'gpt-4o-mini'
-    modelInput.dispatchEvent(new Event('input', { bubbles: true }))
-    await flushPromises()
-
-    const form = document.body.querySelector('form')!
-    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
-    await flushPromises()
-
-    const store = useAiChatStore()
-    await vi.waitFor(() => {
-      expect(store.config.endpoint).toBe('https://llm.example.com/v1')
-      expect(store.config.apiKey).toBe('')
-      expect(store.config.modelId).toBe('gpt-4o-mini')
+    mockedApiFetch.mockImplementation(async (path: string) => {
+      if (path === '/settings') {
+        return {
+          general: { defaultScanners: ['trivy', 'grype'] },
+          ai: {
+            mode: 'openai-compatible',
+            endpoint: 'https://llm.example.com/v1',
+            endpointHost: 'llm.example.com',
+            modelId: 'gpt-4o-mini',
+            apiKeyConfigured: true,
+            reasoningEffort: 'medium',
+            requireConfirmation: false,
+          },
+          capabilities: { aiChat: true, findingExplanation: true },
+          updatedBy: 'admin',
+          updatedAt: '2026-11-22T10:00:00Z',
+        }
+      }
+      return []
     })
+
+    const fetchSpy = vi.fn().mockResolvedValue(
+      new Response(
+        'data: {"id":"chat-1","object":"chat.completion.chunk","created":1,"model":"gpt-4o-mini","choices":[{"index":0,"delta":{"role":"assistant","content":"Proxy OK"},"finish_reason":null}]}\n\n'
+        + 'data: {"id":"chat-1","object":"chat.completion.chunk","created":1,"model":"gpt-4o-mini","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\n'
+        + 'data: [DONE]\n\n',
+        { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
+      ),
+    )
+    vi.stubGlobal('fetch', fetchSpy)
+
+    const wrapper = mount(AiChatView, {
+      global: { plugins: [i18n, router] },
+    })
+    await flushPromises()
+
     expect(wrapper.text()).toContain('Endpoint: llm.example.com')
+    expect(wrapper.text()).toContain('gpt-4o-mini')
+    expect(wrapper.text()).not.toContain('Configure endpoint')
+
+    const textarea = wrapper.get('#ai-chat-prompt-textarea')
+    await textarea.setValue('Hello assistant')
+    await wrapper.get('[data-slot="ai-prompt-input"]').trigger('submit')
+
+    await vi.waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalled()
+    })
+    const [requestUrl, requestInit] = fetchSpy.mock.calls[0]!
+    expect(String(requestUrl)).toBe('/api/ai/chat/completions')
+    const authHeader = (requestInit?.headers as Record<string, string>)?.authorization
+      ?? (requestInit?.headers as Record<string, string>)?.Authorization
+    expect(authHeader).toBe('Bearer server-managed')
   })
 
   it('scans an image and creates a schedule from natural language via AI SDK', async () => {
@@ -292,6 +375,7 @@ describe('AI Elements & AI Chat Integration', () => {
     }
 
     mockedApiFetch.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === '/settings') return builtinSettings
       if (path === '/images') return sampleImages
       if (path === '/schedules' && (!init || !init.method)) return sampleSchedules
       if (path === '/scans' && init?.method === 'POST') return queuedJob
@@ -338,7 +422,6 @@ describe('AI Elements & AI Chat Integration', () => {
       expect(wrapper.text()).toContain('[trivy] scan finished')
     })
 
-    // Check rendered AI Elements on the scan turn
     expect(wrapper.find('[data-slot="ai-message"]').exists()).toBe(true)
     expect(wrapper.find('[data-slot="ai-reasoning"]').exists()).toBe(true)
     expect(wrapper.find('[data-slot="ai-chain-of-thought"]').exists()).toBe(true)
@@ -354,7 +437,6 @@ describe('AI Elements & AI Chat Integration', () => {
     expect(wrapper.find('[data-slot="ai-sources"]').exists()).toBe(true)
     expect(wrapper.find('[data-slot="ai-checkpoint"]').exists()).toBe(true)
 
-    // Second turn: schedule creation in natural language
     await textarea.setValue('Schedule a daily scan for alpine:3.20 at 03:00 with trivy and grype')
     await wrapper.get('[data-slot="ai-prompt-input"]').trigger('submit')
 
@@ -371,7 +453,6 @@ describe('AI Elements & AI Chat Integration', () => {
       })
     })
 
-    // Verify checkpoint restore rewinds conversation back to the first assistant turn
     await vi.waitFor(() => {
       const restoreBtns = wrapper
         .findAll('button')
@@ -393,6 +474,12 @@ describe('AI Elements & AI Chat Integration', () => {
     await router.isReady()
 
     mockedApiFetch.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === '/settings') {
+        return {
+          ...builtinSettings,
+          ai: { ...builtinSettings.ai, requireConfirmation: true },
+        }
+      }
       if (path === '/images') return sampleImages
       if (path === '/schedules' && (!init || !init.method)) return sampleSchedules
       if (path === '/scans' && init?.method === 'POST') {
@@ -416,11 +503,8 @@ describe('AI Elements & AI Chat Integration', () => {
       return []
     })
 
-    const store = useAiChatStore()
-    store.persistConfig({
-      ...store.config,
-      requireConfirmation: true,
-    })
+    const settings = useSettingsStore()
+    await settings.ensureLoaded()
 
     const wrapper = mount(AiChatView, {
       global: { plugins: [i18n, router] },
@@ -434,7 +518,6 @@ describe('AI Elements & AI Chat Integration', () => {
     await vi.waitFor(() => {
       expect(wrapper.find('[data-slot="ai-confirmation"]').exists()).toBe(true)
     })
-    // Scan must not have executed yet before approval
     expect(mockedApiFetch).not.toHaveBeenCalledWith('/scans', expect.anything())
 
     const approveBtn = wrapper

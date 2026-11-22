@@ -7,6 +7,10 @@ const json = (body: unknown, status = 200) => ({
 })
 
 interface Fixtures {
+  session?: Record<string, unknown> | null
+  authConfig?: { ssoEnabled: boolean; providerName: string }
+  settings?: Record<string, unknown>
+  users?: Array<Record<string, unknown>>
   images?: Array<Record<string, unknown>>
   repositories?: Array<Record<string, unknown>>
   schedules?: Array<Record<string, unknown>>
@@ -26,6 +30,33 @@ async function selectOption(
 }
 
 async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
+  const session =
+    fixtures.session === undefined
+      ? {
+          username: 'admin',
+          role: 'ADMIN',
+          authSource: 'LOCAL',
+          hasPassword: true,
+          email: 'admin@acme.test',
+        }
+      : fixtures.session
+  const authConfig = fixtures.authConfig ?? { ssoEnabled: false, providerName: 'Single sign-on' }
+  const currentSettings: Record<string, unknown> = fixtures.settings ?? {
+    general: { defaultScanners: ['trivy', 'grype'] },
+    ai: {
+      mode: 'none',
+      endpoint: '',
+      endpointHost: null,
+      modelId: '',
+      apiKeyConfigured: false,
+      reasoningEffort: 'medium',
+      requireConfirmation: false,
+    },
+    capabilities: { aiChat: false, findingExplanation: false },
+    updatedBy: null,
+    updatedAt: null,
+  }
+  const users = [...(fixtures.users ?? [])]
   const images = [...(fixtures.images ?? [])]
   const repositories = [...(fixtures.repositories ?? [])]
   const schedules = [...(fixtures.schedules ?? [])]
@@ -35,12 +66,125 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
 
   await page.route('**/api/**', async (route) => {
     const request = route.request()
-    const path = new URL(request.url()).pathname.replace(/^\/api/, '')
+    const url = new URL(request.url())
+    const path = url.pathname.replace(/^\/api/, '')
     const method = request.method()
 
-    if (path === '/auth/me') return route.fulfill(json({ username: 'admin' }))
-    if (path === '/auth/login') return route.fulfill(json({ username: 'admin' }))
+    if (path === '/auth/config') return route.fulfill(json(authConfig))
+    if (path === '/auth/me') {
+      return session
+        ? route.fulfill(json(session))
+        : route.fulfill(json({ error: 'unauthorized' }, 401))
+    }
+    if (path === '/auth/login') return route.fulfill(json(session ?? { username: 'admin' }))
+    if (path === '/auth/password' && method === 'POST') {
+      return route.fulfill(json({ username: session?.username ?? 'admin' }))
+    }
     if (path === '/auth/logout') return route.fulfill(json({}, 204))
+    if (path === '/settings' && method === 'GET') return route.fulfill(json(currentSettings))
+    if (path === '/settings/general' && method === 'PUT') {
+      const body = request.postDataJSON() as { defaultScanners: string[] }
+      currentSettings.general = { defaultScanners: body.defaultScanners }
+      currentSettings.updatedBy = session?.username ?? 'admin'
+      currentSettings.updatedAt = '2026-11-22T12:00:00Z'
+      return route.fulfill(json(currentSettings))
+    }
+    if (path === '/settings/ai' && method === 'PUT') {
+      const body = request.postDataJSON() as {
+        mode: string
+        endpoint: string
+        modelId: string
+        apiKey?: string
+        clearApiKey?: boolean
+        reasoningEffort: string
+        requireConfirmation: boolean
+      }
+      const prevAi = currentSettings.ai as Record<string, unknown>
+      let endpointHost: string | null = null
+      if (body.endpoint) {
+        try {
+          endpointHost = new URL(body.endpoint).host
+        } catch {
+          endpointHost = body.endpoint
+        }
+      }
+      const apiKeyConfigured = body.clearApiKey
+        ? false
+        : Boolean(body.apiKey) || Boolean(prevAi.apiKeyConfigured)
+      currentSettings.ai = {
+        mode: body.mode,
+        endpoint: body.endpoint,
+        endpointHost,
+        modelId: body.modelId,
+        apiKeyConfigured,
+        reasoningEffort: body.reasoningEffort,
+        requireConfirmation: body.requireConfirmation,
+      }
+      const enabled = body.mode !== 'none'
+      currentSettings.capabilities = { aiChat: enabled, findingExplanation: enabled }
+      currentSettings.updatedBy = session?.username ?? 'admin'
+      currentSettings.updatedAt = '2026-11-22T12:05:00Z'
+      return route.fulfill(json(currentSettings))
+    }
+    if (path === '/settings/ai/test' && method === 'POST') {
+      return route.fulfill(json({ ok: true, latencyMs: 42 }))
+    }
+    if (path === '/users' && method === 'GET') {
+      const q = (url.searchParams.get('q') ?? '').trim().toLowerCase()
+      const filtered = q
+        ? users.filter(
+            (u) =>
+              String(u.username).toLowerCase().includes(q)
+              || String(u.email ?? '').toLowerCase().includes(q),
+          )
+        : users
+      return route.fulfill(
+        json({
+          items: filtered,
+          totalItems: filtered.length,
+          totalPages: 1,
+          page: 1,
+          size: 100,
+        }),
+      )
+    }
+    if (path === '/users' && method === 'POST') {
+      const body = request.postDataJSON() as {
+        username: string
+        email?: string | null
+        role?: string
+      }
+      const created = {
+        id: users.length + 1,
+        username: body.username,
+        email: body.email ?? null,
+        role: body.role ?? 'MEMBER',
+        status: 'ACTIVE',
+        hasPassword: true,
+        authSources: ['LOCAL'],
+        lastLoginAt: null,
+        createdAt: '2026-11-22T10:00:00Z',
+        updatedAt: '2026-11-22T10:00:00Z',
+      }
+      users.push(created)
+      return route.fulfill(json(created, 201))
+    }
+    if (path.startsWith('/users/') && path.endsWith('/password') && method === 'POST') {
+      return route.fulfill(json({}, 204))
+    }
+    if (path.startsWith('/users/') && method === 'PATCH') {
+      const id = Number(path.split('/')[2])
+      const body = request.postDataJSON() as Record<string, unknown>
+      const target = users.find((u) => Number(u.id) === id)
+      if (target) Object.assign(target, body)
+      return route.fulfill(json(target ?? {}))
+    }
+    if (path.startsWith('/users/') && method === 'DELETE') {
+      const id = Number(path.split('/')[2])
+      const idx = users.findIndex((u) => Number(u.id) === id)
+      if (idx >= 0) users.splice(idx, 1)
+      return route.fulfill(json({}, 204))
+    }
     if (path === '/dashboard') {
       return route.fulfill(json({
         activeImages: images.length,
@@ -110,6 +254,13 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
       return route.fulfill(json({}, 204))
     }
     if (path === '/findings') return route.fulfill(json(findings))
+    if (path.startsWith('/findings/') && path.endsWith('/explain') && method === 'POST') {
+      return route.fulfill({
+        status: 200,
+        contentType: 'text/plain; charset=utf-8',
+        body: 'Advisory explanation: upgrade OpenSSL to 3.0.12.',
+      })
+    }
     if (path.endsWith('/status') && method === 'PATCH') {
       const id = Number(path.split('/')[2])
       const body = request.postDataJSON() as { status: string }
@@ -406,4 +557,133 @@ test('theme and language preferences persist across reloads', async ({ page }) =
   await expect(page.locator('html')).toHaveClass(/dark/)
   await expect(page.getByRole('link', { name: 'Panel' })).toBeVisible()
   await expect(page.getByRole('combobox', { name: 'Idioma' })).toContainText('Español')
+})
+
+test('configuring AI provider unlocks AI Chat without reload and enables finding explanations', async ({ page }) => {
+  await stubApi(page, {
+    findings: [{
+      id: 5,
+      scanJobId: 1,
+      scanner: 'trivy',
+      vulnId: 'CVE-2026-0001',
+      severity: 'HIGH',
+      component: 'openssl',
+      version: '3.0.1',
+      detail: 'OpenSSL buffer overflow advisory detail',
+      status: 'OPEN',
+      createdAt: '2026-11-18T10:00:00Z',
+    }],
+  })
+
+  await page.goto('/')
+  const nav = page.getByRole('navigation', { name: 'Main navigation' })
+  await expect(nav.getByRole('link', { name: 'AI Chat' })).toHaveCount(0)
+
+  await page.goto('/ai-chat')
+  await expect(page).toHaveURL(/\/$/)
+
+  await page.goto('/vulnerabilities')
+  await expect(page.getByRole('button', { name: /Explain/ })).toHaveCount(0)
+
+  await nav.getByRole('link', { name: 'Settings' }).click()
+  await expect(page).toHaveURL(/\/settings$/)
+
+  await selectOption(page, page, 'Provider mode', 'OpenAI-compatible endpoint')
+  await page.getByLabel('Endpoint URL').fill('https://llm.example.com/v1')
+  await page.getByLabel('Pinned model ID').fill('gpt-4o-mini')
+  await page.getByRole('button', { name: 'Test connection' }).click()
+  await expect(page.getByText('Connection succeeded (42 ms)')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Save AI settings' }).click()
+  await expect(nav.getByRole('link', { name: 'AI Chat' })).toBeVisible()
+
+  await nav.getByRole('link', { name: 'AI Chat' }).click()
+  await expect(page).toHaveURL(/\/ai-chat$/)
+  await expect(page.getByText('Endpoint: llm.example.com')).toBeVisible()
+  await expect(page.getByText('gpt-4o-mini', { exact: true })).toBeVisible()
+
+  await nav.getByRole('link', { name: 'Vulnerabilities' }).click()
+  await page.getByRole('button', { name: 'Explain CVE-2026-0001' }).click()
+  const detailSheet = page.getByRole('dialog')
+  await expect(detailSheet.getByText('AI-generated advisory')).toBeVisible()
+  await expect(detailSheet.getByText('Advisory explanation: upgrade OpenSSL to 3.0.12.')).toBeVisible()
+  await expect(detailSheet.getByText('OpenSSL buffer overflow advisory detail')).toBeVisible()
+})
+
+test('admin user creation and member read-only gating across Users and Settings', async ({ page }) => {
+  await stubApi(page, {
+    users: [{
+      id: 1,
+      username: 'admin',
+      email: 'admin@acme.test',
+      role: 'ADMIN',
+      status: 'ACTIVE',
+      hasPassword: true,
+      authSources: ['LOCAL'],
+      lastLoginAt: '2026-11-22T09:00:00Z',
+      createdAt: '2026-11-20T08:00:00Z',
+      updatedAt: '2026-11-22T09:00:00Z',
+    }],
+  })
+
+  await page.goto('/users')
+  await expect(page.getByRole('cell', { name: 'admin@acme.test', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'New user' }).first().click()
+  const sheet = page.getByRole('dialog')
+  await sheet.getByLabel('Username').fill('ada')
+  await sheet.getByLabel('Email').fill('ada@acme.test')
+  await sheet.locator('#user-password').fill('correct-horse-battery-staple')
+  await sheet.getByRole('button', { name: 'New user' }).click()
+
+  await expect(page.getByRole('cell', { name: 'ada', exact: true })).toBeVisible()
+  await expect(page.getByRole('cell', { name: 'ada@acme.test', exact: true })).toBeVisible()
+
+  // Member context hides Users nav, redirects /users, and locks Settings forms
+  await page.unrouteAll()
+  await stubApi(page, {
+    session: {
+      username: 'ada',
+      role: 'MEMBER',
+      authSource: 'LOCAL',
+      hasPassword: true,
+      email: 'ada@acme.test',
+    },
+  })
+
+  await page.goto('/users')
+  await expect(page).toHaveURL(/\/$/)
+  const nav = page.getByRole('navigation', { name: 'Main navigation' })
+  await expect(nav.getByRole('link', { name: 'Users' })).toHaveCount(0)
+  await expect(nav.getByRole('link', { name: 'Account' })).toBeVisible()
+
+  await nav.getByRole('link', { name: 'Settings' }).click()
+  await expect(page.getByText('Only administrators can modify General and AI Provider settings.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Save general settings' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Save AI settings' })).toBeDisabled()
+})
+
+test('self-service password change keeps session and login renders SSO when enabled', async ({ page }) => {
+  await stubApi(page)
+  await page.goto('/account')
+  await expect(page.getByText('admin@acme.test')).toBeVisible()
+
+  await page.locator('#account-current-password').fill('old-password-123')
+  await page.locator('#account-new-password').fill('new-password-456')
+  await page.locator('#account-confirm-password').fill('new-password-456')
+  await page.getByRole('button', { name: 'Update password' }).click()
+  await expect(page.getByText('Password updated. Other sessions have been signed out.')).toBeVisible()
+  await expect(page).toHaveURL(/\/account$/)
+
+  await page.unrouteAll()
+  await stubApi(page, {
+    session: null,
+    authConfig: { ssoEnabled: true, providerName: 'Acme SSO' },
+  })
+  await page.goto('/login?error=not_provisioned')
+  await expect(
+    page.getByText('Your identity is not provisioned for Tidecheck. Contact an administrator.'),
+  ).toBeVisible()
+  const ssoLink = page.getByRole('link', { name: 'Continue with Acme SSO' })
+  await expect(ssoLink).toBeVisible()
+  await expect(ssoLink).toHaveAttribute('href', '/api/auth/oidc/login')
 })

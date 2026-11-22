@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { AlertCircle, Eye, EyeOff, ScanSearch } from '@lucide/vue'
+import { AlertCircle, Eye, EyeOff, LogIn, ScanSearch } from '@lucide/vue'
 import { Field as VeeField, useForm } from 'vee-validate'
-import { computed, shallowRef, useTemplateRef } from 'vue'
+import { computed, onMounted, shallowRef, useTemplateRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import { ApiError } from '@/api/client'
@@ -25,6 +25,7 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from '@/components/ui/input-group'
+import { Separator } from '@/components/ui/separator'
 import { Spinner } from '@/components/ui/spinner'
 import { useTidecheckI18n } from '@/i18n'
 import { focusFirstInvalidField, toZodTypedSchema } from '@/lib/zod-schema'
@@ -41,6 +42,20 @@ const showPassword = shallowRef(false)
 const authError = shallowRef<string | null>(null)
 
 const sessionExpired = computed(() => route.query.expired === '1')
+const ssoErrorMessage = computed(() => {
+  const err = route.query.error
+  if (typeof err !== 'string' || !err) return null
+  if (err === 'not_provisioned') return t('auth.ssoNotProvisioned')
+  if (err === 'account_disabled') return t('auth.ssoAccountDisabled')
+  return t('auth.ssoFailed')
+})
+
+const ssoLabel = computed(() =>
+  t('auth.ssoContinueWith', {
+    provider: auth.config?.providerName || t('auth.ssoDefaultProvider'),
+  }),
+)
+
 const validationSchema = computed(() => toZodTypedSchema(createLoginSchema(t)))
 
 const { handleSubmit, isSubmitting } = useForm({
@@ -50,6 +65,10 @@ const { handleSubmit, isSubmitting } = useForm({
     password: '',
   },
   validateOnMount: false,
+})
+
+onMounted(() => {
+  void auth.loadConfig()
 })
 
 function resolveSafeRedirect(): string {
@@ -106,9 +125,15 @@ const submit = handleSubmit(
       </CardHeader>
 
       <CardContent class="flex flex-col gap-4">
-        <Alert v-if="sessionExpired && !authError">
+        <Alert v-if="sessionExpired && !authError && !ssoErrorMessage">
           <AlertCircle aria-hidden="true" />
           <AlertTitle>{{ t('auth.sessionExpired') }}</AlertTitle>
+        </Alert>
+
+        <Alert v-if="ssoErrorMessage && !authError" variant="destructive">
+          <AlertCircle aria-hidden="true" />
+          <AlertTitle>{{ t('common.errorPrefix') }}</AlertTitle>
+          <AlertDescription>{{ ssoErrorMessage }}</AlertDescription>
         </Alert>
 
         <Alert v-if="authError" variant="destructive">
@@ -116,6 +141,23 @@ const submit = handleSubmit(
           <AlertTitle>{{ t('common.errorPrefix') }}</AlertTitle>
           <AlertDescription>{{ authError }}</AlertDescription>
         </Alert>
+
+        <template v-if="auth.config?.ssoEnabled">
+          <Button as-child variant="outline" class="w-full">
+            <a href="/api/auth/oidc/login">
+              <LogIn data-icon="inline-start" aria-hidden="true" />
+              {{ ssoLabel }}
+            </a>
+          </Button>
+
+          <div class="flex items-center gap-3">
+            <Separator class="flex-1" />
+            <span class="text-xs uppercase tracking-wider text-muted-foreground">
+              {{ t('auth.ssoDivider') }}
+            </span>
+            <Separator class="flex-1" />
+          </div>
+        </template>
 
         <form ref="formElement" novalidate class="flex flex-col gap-5" @submit="submit">
           <FieldGroup>
