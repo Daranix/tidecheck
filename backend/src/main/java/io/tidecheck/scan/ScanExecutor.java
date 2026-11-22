@@ -154,6 +154,9 @@ public class ScanExecutor {
             findingService.persist(job.id, collected);
             byte[] raw = mapper.writeValueAsBytes(artifacts);
             boolean ok = successful > 0;
+            if (ok) {
+                updateImageDigest(job.imageId, artifacts);
+            }
             logService.append(job.id, ok
                     ? "Scan completed (" + collected.size() + " total findings)"
                     : "Scan failed (no scanner succeeded)");
@@ -163,6 +166,44 @@ public class ScanExecutor {
             logService.append(job.id, "ERROR: " + reason);
             jobService.finish(job.id, new byte[0], false, List.of(reason));
         }
+    }
+
+    private void updateImageDigest(Long imageId, ObjectNode artifacts) {
+        String digest = extractDigest(artifacts);
+        if (digest == null || digest.isBlank()) {
+            return;
+        }
+        QuarkusTransaction.requiringNew().run(() -> {
+            Image entity = Image.findById(imageId);
+            if (entity != null && !digest.equals(entity.digest)) {
+                entity.digest = digest;
+            }
+        });
+    }
+
+    private static String extractDigest(ObjectNode artifacts) {
+        JsonNode trivy = artifacts.path("trivy").path("Metadata").path("RepoDigests");
+        if (trivy.isArray() && !trivy.isEmpty()) {
+            String first = trivy.get(0).asText("");
+            int at = first.indexOf('@');
+            if (at >= 0) {
+                return first.substring(at + 1);
+            }
+        }
+        JsonNode grypeTarget = artifacts.path("grype").path("source").path("target");
+        String manifestDigest = grypeTarget.path("manifestDigest").asText("");
+        if (!manifestDigest.isBlank()) {
+            return manifestDigest;
+        }
+        JsonNode grypeDigests = grypeTarget.path("repoDigests");
+        if (grypeDigests.isArray() && !grypeDigests.isEmpty()) {
+            String first = grypeDigests.get(0).asText("");
+            int at = first.indexOf('@');
+            if (at >= 0) {
+                return first.substring(at + 1);
+            }
+        }
+        return null;
     }
 
     private Map<String, String> resolveRegistryEnvironment(String reference) {
