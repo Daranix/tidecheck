@@ -146,6 +146,7 @@ public class OidcAccountService {
         User user = new User();
         user.username = uniqueUsername(deriveUsername(claims));
         user.email = isBlank(claims.email()) ? null : claims.email().trim();
+        user.displayName = isBlank(claims.displayName()) ? null : claims.displayName().trim();
         user.role = User.Role.MEMBER;
         user.status = User.Status.ACTIVE;
         user.passwordHash = null;
@@ -176,6 +177,9 @@ public class OidcAccountService {
         }
         if (isBlank(identity.displayName) && !isBlank(claims.displayName())) {
             identity.displayName = claims.displayName().trim();
+        }
+        if (isBlank(user.displayName) && !isBlank(claims.displayName())) {
+            user.displayName = claims.displayName().trim();
         }
         user.lastLoginAt = now;
         user.updatedAt = now;

@@ -197,6 +197,39 @@ class UserServiceTest {
         assertEquals("invalid credentials", badCurrent.getMessage());
     }
 
+    @Test
+    void updateOwnProfileUpdatesNameAndEmailPreservingEpochAndValidatingUniqueness() {
+        UserService.UserView ada = service.create(new UserService.RegisterUser(
+                "ada", "ada@acme.test", User.Role.MEMBER, "ada-secret-password".toCharArray()));
+        service.create(new UserService.RegisterUser(
+                "bob", "bob@acme.test", User.Role.MEMBER, "bob-secret-password".toCharArray()));
+
+        User updated = service.updateOwnProfile("ada", "  Ada Lovelace  ", "  ada.lovelace@acme.test  ");
+        assertEquals("Ada Lovelace", updated.displayName);
+        assertEquals("ada.lovelace@acme.test", updated.email);
+        assertEquals(0, updated.sessionEpoch);
+
+        UserService.Rejected duplicateEmail = assertThrows(UserService.Rejected.class, () ->
+                service.updateOwnProfile("ada", "Ada Lovelace", "BOB@ACME.TEST"));
+        assertEquals(UserService.Rejected.Kind.CONFLICT, duplicateEmail.kind());
+        assertEquals("email already in use", duplicateEmail.getMessage());
+
+        UserService.Rejected invalidEmail = assertThrows(UserService.Rejected.class, () ->
+                service.updateOwnProfile("ada", "Ada", "not-an-email"));
+        assertEquals(UserService.Rejected.Kind.POLICY, invalidEmail.kind());
+        assertEquals("email is not valid", invalidEmail.getMessage());
+
+        UserService.Rejected tooLongName = assertThrows(UserService.Rejected.class, () ->
+                service.updateOwnProfile("ada", "a".repeat(129), "ada@acme.test"));
+        assertEquals(UserService.Rejected.Kind.POLICY, tooLongName.kind());
+        assertEquals("display name is too long", tooLongName.getMessage());
+
+        User cleared = service.updateOwnProfile("ada", "   ", "");
+        assertEquals(null, cleared.displayName);
+        assertEquals(null, cleared.email);
+        assertEquals(ada.id(), cleared.id);
+    }
+
     private static final class InMemoryUserStore implements UserService.Store {
         private final AtomicLong seq = new AtomicLong(1);
         private final List<User> users = new ArrayList<>();
@@ -244,6 +277,7 @@ class UserServiceTest {
             List<User> matched = users.stream()
                     .filter(u -> filterLowercase.isEmpty()
                             || u.username.toLowerCase(Locale.ROOT).contains(filterLowercase)
+                            || (u.displayName != null && u.displayName.toLowerCase(Locale.ROOT).contains(filterLowercase))
                             || (u.email != null && u.email.toLowerCase(Locale.ROOT).contains(filterLowercase)))
                     .sorted(Comparator.comparing(u -> u.username))
                     .toList();

@@ -32,6 +32,9 @@ public class User extends IdentityEntity {
     @Column(nullable = true)
     public String email;
 
+    @Column(name = "display_name", nullable = true)
+    public String displayName;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     public Role role = Role.MEMBER;

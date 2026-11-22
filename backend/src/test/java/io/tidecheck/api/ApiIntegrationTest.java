@@ -169,6 +169,35 @@ class ApiIntegrationTest {
         given().cookie("tidecheck_session", rotatedCookie).when().get("/api/auth/me").then().statusCode(200);
         given().cookie("tidecheck_session", memberCookie2).when().get("/api/auth/me").then().statusCode(401);
 
+        // Self-service profile update (name and email) persists across /api/auth/me without rotating session
+        given()
+                .cookie("tidecheck_session", rotatedCookie)
+                .contentType("application/json")
+                .body(Map.of("displayName", "Member Operator", "email", "member-updated@acme.test"))
+                .when().patch("/api/auth/profile")
+                .then()
+                .statusCode(200)
+                .body("username", equalTo("member-int"))
+                .body("displayName", equalTo("Member Operator"))
+                .body("email", equalTo("member-updated@acme.test"));
+
+        given()
+                .cookie("tidecheck_session", rotatedCookie)
+                .when().get("/api/auth/me")
+                .then()
+                .statusCode(200)
+                .body("displayName", equalTo("Member Operator"))
+                .body("email", equalTo("member-updated@acme.test"));
+
+        given()
+                .cookie("tidecheck_session", adminCookie)
+                .contentType("application/json")
+                .body(Map.of("displayName", "Admin", "email", "MEMBER-UPDATED@ACME.TEST"))
+                .when().patch("/api/auth/profile")
+                .then()
+                .statusCode(409)
+                .body("error", equalTo("email already in use"));
+
         // Admin reset invalidates target session while admin stays authenticated
         given()
                 .cookie("tidecheck_session", adminCookie)

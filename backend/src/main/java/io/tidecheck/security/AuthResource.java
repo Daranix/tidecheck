@@ -4,11 +4,15 @@ import io.tidecheck.domain.User;
 import io.tidecheck.security.oidc.OidcSettings;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.PATCH;
 import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.Context;
@@ -39,6 +43,11 @@ public class AuthResource {
             @NotNull(message = "New password is required") char[] newPassword) {
     }
 
+    public record UpdateProfileRequest(
+            @Size(max = 128, message = "Name must be at most 128 characters") String displayName,
+            @Email(message = "Email is not valid") @Size(max = 320, message = "Email must be at most 320 characters") String email) {
+    }
+
     /** Public: the sign-in screen asks whether single sign-on is available. */
     @GET
     @Path("/config")
@@ -54,16 +63,47 @@ public class AuthResource {
     public Response me(@Context SecurityContext securityContext) {
         String username = principalName(securityContext);
         return users.findByUsername(username)
-                .map(user -> {
-                    Map<String, Object> body = new LinkedHashMap<>();
-                    body.put("username", user.username);
-                    body.put("role", user.role);
-                    body.put("authSource", securityContext.getAuthenticationScheme());
-                    body.put("hasPassword", user.hasPassword());
-                    body.put("email", user.email);
-                    return Response.ok(body).build();
-                })
+                .map(user -> Response.ok(sessionPayload(user, securityContext.getAuthenticationScheme())).build())
                 .orElseGet(AuthResponses::unauthorized);
+    }
+
+    /** Self-service update for the signed-in operator's display name and contact email. */
+    @PATCH
+    @Path("/profile")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response updateProfile(
+            @Valid UpdateProfileRequest request,
+            @Context SecurityContext securityContext) {
+        String username = principalName(securityContext);
+        try {
+            User updated = users.updateOwnProfile(
+                    username,
+                    request == null ? null : request.displayName(),
+                    request == null ? null : request.email());
+            return Response.ok(sessionPayload(updated, securityContext.getAuthenticationScheme())).build();
+        } catch (UserService.Rejected rejection) {
+            return AuthResponses.reject(rejection);
+        }
+    }
+
+    @PUT
+    @Path("/profile")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response replaceProfile(
+            @Valid UpdateProfileRequest request,
+            @Context SecurityContext securityContext) {
+        return updateProfile(request, securityContext);
+    }
+
+    private static Map<String, Object> sessionPayload(User user, String authSource) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("username", user.username);
+        body.put("displayName", user.displayName);
+        body.put("role", user.role);
+        body.put("authSource", authSource);
+        body.put("hasPassword", user.hasPassword());
+        body.put("email", user.email);
+        return body;
     }
 
     @POST

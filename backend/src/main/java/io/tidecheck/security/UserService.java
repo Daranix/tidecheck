@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.jboss.logging.Logger;
 
 /**
@@ -36,6 +37,9 @@ import org.jboss.logging.Logger;
 public class UserService {
 
     private static final Logger LOG = Logger.getLogger(UserService.class);
+    private static final int MAX_DISPLAY_NAME_LENGTH = 128;
+    private static final int MAX_EMAIL_LENGTH = 320;
+    private static final Pattern SIMPLE_EMAIL_PATTERN = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
 
     /** Domain rejection carrying the HTTP family the resource should answer with. */
     public static final class Rejected extends RuntimeException {
@@ -62,6 +66,7 @@ public class UserService {
     public record UserView(
             Long id,
             String username,
+            String displayName,
             String email,
             User.Role role,
             User.Status status,
@@ -74,16 +79,26 @@ public class UserService {
 
     public record RegisterUser(
             @NotBlank(message = "Username is required") @Size(max = 128) String username,
+            @Size(max = 128) String displayName,
             @Email(message = "Email is not valid") @Size(max = 320) String email,
             User.Role role,
             @NotNull(message = "Password is required") char[] password) {
+
+        public RegisterUser(String username, String email, User.Role role, char[] password) {
+            this(username, null, email, role, password);
+        }
     }
 
     public record UpdateUser(
             String username,
+            @Size(max = 128) String displayName,
             @Email(message = "Email is not valid") @Size(max = 320) String email,
             User.Role role,
             User.Status status) {
+
+        public UpdateUser(String username, String email, User.Role role, User.Status status) {
+            this(username, null, email, role, status);
+        }
     }
 
     interface Store {
@@ -259,7 +274,8 @@ public class UserService {
         if (store.countByUsernameIgnoreCase(username.toLowerCase(Locale.ROOT)) > 0) {
             throw new Rejected(Rejected.Kind.CONFLICT, "username already exists");
         }
-        String email = normalizeEmail(request.email());
+        String displayName = normalizeDisplayName(request.displayName());
+        String email = normalizeAndValidateEmail(request.email());
         requireUniqueEmail(email, null);
         PasswordPolicy.validate(request.password(), username, null)
                 .ifPresent(reason -> {
@@ -268,6 +284,7 @@ public class UserService {
 
         User user = new User();
         user.username = username;
+        user.displayName = displayName;
         user.email = email;
         user.role = request.role() == null ? User.Role.MEMBER : request.role();
         user.status = User.Status.ACTIVE;
@@ -299,8 +316,11 @@ public class UserService {
             throw new Rejected(Rejected.Kind.CONFLICT, "last administrator");
         }
 
+        if (request.displayName() != null) {
+            user.displayName = normalizeDisplayName(request.displayName());
+        }
         if (request.email() != null) {
-            String email = normalizeEmail(request.email());
+            String email = normalizeAndValidateEmail(request.email());
             requireUniqueEmail(email, user.id);
             user.email = email;
         }
@@ -341,6 +361,19 @@ public class UserService {
                     throw new Rejected(Rejected.Kind.POLICY, reason);
                 });
         user.rotatePassword(PasswordHasher.hash(password));
+    }
+
+    /** Updates the caller's own display name and email without revoking sessions. */
+    @Transactional
+    public User updateOwnProfile(String username, String displayName, String email) {
+        User user = requireUser(username);
+        String normalizedDisplayName = normalizeDisplayName(displayName);
+        String normalizedEmail = normalizeAndValidateEmail(email);
+        requireUniqueEmail(normalizedEmail, user.id);
+        user.displayName = normalizedDisplayName;
+        user.email = normalizedEmail;
+        user.updatedAt = Instant.now();
+        return user;
     }
 
     /** Changes the caller's own password; the caller keeps the session by minting a new token. */
@@ -386,12 +419,32 @@ public class UserService {
         }
     }
 
-    private static String normalizeEmail(String email) {
+    private static String normalizeDisplayName(String displayName) {
+        if (displayName == null) {
+            return null;
+        }
+        String trimmed = displayName.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        if (trimmed.length() > MAX_DISPLAY_NAME_LENGTH) {
+            throw new Rejected(Rejected.Kind.POLICY, "display name is too long");
+        }
+        return trimmed;
+    }
+
+    private static String normalizeAndValidateEmail(String email) {
         if (email == null) {
             return null;
         }
         String trimmed = email.trim();
-        return trimmed.isEmpty() ? null : trimmed;
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        if (trimmed.length() > MAX_EMAIL_LENGTH || !SIMPLE_EMAIL_PATTERN.matcher(trimmed).matches()) {
+            throw new Rejected(Rejected.Kind.POLICY, "email is not valid");
+        }
+        return trimmed;
     }
 
     private Map<Long, Set<String>> authSourcesFor(List<User> users) {
@@ -415,6 +468,7 @@ public class UserService {
         return new UserView(
                 user.id,
                 user.username,
+                user.displayName,
                 user.email,
                 user.role,
                 user.status,
@@ -463,7 +517,7 @@ public class UserService {
             var panacheQuery = filterLowercase.isEmpty()
                     ? User.findAll(Sort.by("username"))
                     : User.find(
-                            "lower(username) like ?1 or lower(email) like ?1",
+                            "lower(username) like ?1 or lower(displayName) like ?1 or lower(email) like ?1",
                             Sort.by("username"),
                             "%" + filterLowercase + "%");
             long totalItems = panacheQuery.count();
