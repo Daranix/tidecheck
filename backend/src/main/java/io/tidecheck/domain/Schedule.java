@@ -13,7 +13,7 @@ public class Schedule extends IdentityEntity {
     @Column(nullable = false, updatable = false)
     public String name;
 
-    @Column(name = "image_id", nullable = false)
+    @Column(name = "image_id")
     public Long imageId;
 
     @Column(nullable = false)

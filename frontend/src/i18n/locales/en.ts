@@ -522,6 +522,13 @@ const en = {
     name: 'Name',
     image: 'Image',
     selectImage: 'Select an image',
+    allImages: 'All images',
+    allImagesDescription: 'Scan every active tracked image ({count} currently registered)',
+    imagePickerTitle: 'Select target image',
+    imagePickerDescription: 'Choose all tracked images or search and select a specific container image.',
+    imagePickerSearchPlaceholder: 'Search by reference, architecture, or source…',
+    imagePickerEmpty: 'No images match your search.',
+    changeImage: 'Change',
     cron: 'Cron',
     cronLabel: 'Cron expression (5 fields, UTC)',
     cronPresets: {

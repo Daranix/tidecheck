@@ -112,6 +112,23 @@ class EntityMapperTest {
     }
 
     @Test
+    void mapsAllImagesScheduleWithNullImageId() {
+        Schedule schedule = new Schedule();
+        schedule.id = 3L;
+        schedule.name = "all-images";
+        schedule.imageId = null;
+        schedule.cron = "0 3 * * *";
+        schedule.scanners = new String[] {"trivy"};
+        schedule.enabled = true;
+
+        var view = mapper.toScheduleView(schedule);
+
+        assertEquals(3L, view.id());
+        assertEquals("all-images", view.name());
+        assertNull(view.imageId());
+    }
+
+    @Test
     void mapsRepositoryFingerprintWithoutExposingCredential() {
         CredentialCipher cipher =
                 new CredentialCipher("0123456789012345678901234567890123456789");

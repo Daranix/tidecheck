@@ -163,7 +163,7 @@ export interface RepositorySyncView {
 export interface ScheduleView {
   id: number
   name: string
-  imageId: number
+  imageId: number | null
   cron: string
   scanners: string[]
   enabled: boolean
@@ -173,7 +173,7 @@ export interface ScheduleView {
 
 export interface ScheduleInput {
   name: string
-  imageId: number
+  imageId: number | null
   cron: string
   scanners: string[]
   enabled: boolean

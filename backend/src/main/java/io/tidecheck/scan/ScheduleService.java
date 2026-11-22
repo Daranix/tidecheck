@@ -18,7 +18,6 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
@@ -40,7 +39,7 @@ public class ScheduleService {
 
     public record CreateSchedule(
             @NotBlank(message = "Schedule name is required") @Size(max = 120) String name,
-            @NotNull(message = "Image ID is required") @Positive Long imageId,
+            @Positive(message = "Image ID must be positive") Long imageId,
             @NotBlank(message = "Cron expression is required") @Size(max = 100) String cron,
             @NotEmpty(message = "At least one scanner is required") List<@NotBlank String> scanners,
             Boolean enabled) {
@@ -154,7 +153,10 @@ public class ScheduleService {
     }
 
     private static void validateImageExists(Long imageId) {
-        if (imageId == null || imageId <= 0 || Image.findById(imageId) == null) {
+        if (imageId == null) {
+            return;
+        }
+        if (imageId <= 0 || Image.findById(imageId) == null) {
             throw new IllegalArgumentException("Image not found: " + imageId);
         }
     }

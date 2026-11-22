@@ -509,28 +509,72 @@ test('vulnerabilities images tab shows last scan status, failure reason, and his
 })
 
 test('schedule creation, toggle, run history, and removal work', async ({ page }) => {
+  const queuedImageIds: number[] = []
   await stubApi(page, {
-    images: [{
-      id: 1,
-      reference: 'alpine:3.20',
-      digest: null,
-      sourceType: 'REGISTRY',
-      architecture: 'amd64',
-      sizeBytes: null,
-      status: 'ACTIVE',
-      createdAt: '2026-11-18T10:00:00Z',
-    }],
+    images: [
+      {
+        id: 1,
+        reference: 'alpine:3.20',
+        digest: null,
+        sourceType: 'REGISTRY',
+        architecture: 'amd64',
+        sizeBytes: null,
+        status: 'ACTIVE',
+        createdAt: '2026-11-18T10:00:00Z',
+      },
+      {
+        id: 2,
+        reference: 'nginx:1.27',
+        digest: null,
+        sourceType: 'REGISTRY',
+        architecture: 'arm64',
+        sizeBytes: null,
+        status: 'ACTIVE',
+        createdAt: '2026-11-18T10:05:00Z',
+      },
+    ],
   })
+  await page.route('**/api/scans', async (route) => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON() as { imageId: number }
+      queuedImageIds.push(body.imageId)
+      return route.fulfill(json({ id: 100 + queuedImageIds.length }, 202))
+    }
+    return route.fallback()
+  })
+
   await page.goto('/scheduled-scans')
   await expect(page.getByText('No schedules configured yet.')).toBeVisible()
 
+  // Create a schedule targeting a single image via the modal picker + search
   await page.getByRole('button', { name: 'New schedule' }).first().click()
-  const sheet = page.getByRole('dialog')
+  const sheet = page.getByRole('dialog', { name: 'Create scan schedule' })
   await sheet.getByLabel('Name').fill('nightly')
-  await selectOption(sheet, page, 'Image', 'alpine:3.20 (amd64)')
+  await sheet.getByRole('combobox', { name: 'Image' }).click()
+  const picker = page.getByRole('dialog', { name: 'Select target image' })
+  await picker.getByPlaceholder('Search by reference, architecture, or source…').fill('alpine')
+  await expect(picker.getByRole('option', { name: 'nginx:1.27 (arm64)' })).toHaveCount(0)
+  await picker.getByRole('option', { name: 'alpine:3.20 (amd64)', exact: true }).click()
+  await expect(picker).toHaveCount(0)
   await sheet.getByRole('button', { name: 'Create schedule' }).click()
 
   await expect(page.getByRole('cell', { name: 'nightly', exact: true })).toBeVisible()
+
+  // Create a second schedule targeting all tracked images
+  await page.getByRole('button', { name: 'New schedule' }).first().click()
+  await sheet.getByLabel('Name').fill('fleet-nightly')
+  await expect(sheet.getByRole('combobox', { name: 'Image' })).toContainText('All images')
+  await sheet.getByRole('button', { name: 'Create schedule' }).click()
+  await expect(page.getByRole('cell', { name: 'fleet-nightly', exact: true })).toBeVisible()
+  await expect(page.getByText('All images', { exact: true }).first()).toBeVisible()
+
+  const fleetRow = page.getByRole('row', { name: /fleet-nightly/ })
+  await fleetRow.getByRole('button', { name: 'Run now' }).click()
+  await expect.poll(() => [...queuedImageIds]).toEqual([1, 2])
+
+  await fleetRow.getByRole('button', { name: 'Remove' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click()
+  await expect(page.getByRole('cell', { name: 'fleet-nightly', exact: true })).toHaveCount(0)
 
   const enableSwitch = page.getByRole('switch', { name: 'nightly Enabled' })
   await expect(enableSwitch).toHaveAttribute('data-state', 'checked')

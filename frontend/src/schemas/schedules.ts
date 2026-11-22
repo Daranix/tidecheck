@@ -21,7 +21,8 @@ export function createScheduleSchema(t: Translate) {
     imageId: z
       .number({ error: () => t('validation.scheduleImageRequired') })
       .int()
-      .positive(t('validation.scheduleImageRequired')),
+      .positive(t('validation.scheduleImageRequired'))
+      .nullable(),
     cron: z
       .string()
       .trim()

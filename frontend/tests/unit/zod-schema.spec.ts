@@ -82,6 +82,15 @@ describe('Zod validation schemas and vee-validate TypedSchema bridge', () => {
     ).toBe(true)
     expect(
       scheduleSchema.safeParse({
+        name: 'nightly-all',
+        imageId: null,
+        cron: '0 3 * * *',
+        scanners: ['trivy'],
+        enabled: true,
+      }).success,
+    ).toBe(true)
+    expect(
+      scheduleSchema.safeParse({
         name: 'n',
         imageId: 0,
         cron: 'invalid',

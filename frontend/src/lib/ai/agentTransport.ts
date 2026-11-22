@@ -55,7 +55,7 @@ function buildSystemPrompt(images: ImageView[], schedules: ScheduleView[]): stri
       ? schedules
           .map(
             (s) =>
-              `#${s.id} "${s.name}" imageId=${s.imageId} cron="${s.cron}" enabled=${String(s.enabled)}`,
+              `#${s.id} "${s.name}" ${s.imageId === null ? 'imageId=ALL' : `imageId=${s.imageId}`} cron="${s.cron}" enabled=${String(s.enabled)}`,
           )
           .join(', ')
       : 'None configured yet'
@@ -393,69 +393,120 @@ export function createTidecheckChatTransport(
             }),
 
             createScanSchedule: tool({
-              description: 'Create a recurring UTC cron scan schedule for one or more tracked images.',
+              description: 'Create a recurring UTC cron scan schedule for one or more tracked images, or all tracked images.',
               inputSchema: z.object({
                 name: z.string().min(2).max(120),
-                imageIds: z.array(z.number().int().positive()).min(1),
+                imageIds: z.array(z.number().int().positive()).optional(),
+                allImages: z.boolean().optional(),
                 cron: z.string().min(5),
                 cronDescription: z.string().optional(),
                 scanners: z.array(z.string()).default(['trivy', 'grype']),
                 enabled: z.boolean().default(true),
               }),
               needsApproval: () => deps.getConfig().requireConfirmation,
-              execute: async ({ name, imageIds, cron, cronDescription, scanners, enabled }) => {
+              execute: async ({ name, imageIds, allImages, cron, cronDescription, scanners, enabled }) => {
                 invokedTools.push('createScanSchedule')
                 const normalized = normalizeScanners(scanners)
                 const createdSchedules: Array<Record<string, unknown>> = []
-                for (let idx = 0; idx < imageIds.length; idx++) {
-                  const imageId = imageIds[idx]!
-                  const scheduleName =
-                    imageIds.length > 1 ? `${name}-${imageId}`.slice(0, 120) : name
+                if (allImages) {
                   await deps.createSchedule({
-                    name: scheduleName,
-                    imageId,
+                    name,
+                    imageId: null,
                     cron,
                     scanners: normalized,
                     enabled,
                   })
-                  const img = deps.getImages().find((i) => i.id === imageId)
-                  const ref = img?.reference ?? `image #${imageId}`
                   createdSchedules.push({
-                    name: scheduleName,
-                    imageId,
-                    imageReference: ref,
+                    name,
+                    imageId: null,
+                    imageReference: 'All images',
                     cron,
                     cronDescription: cronDescription ?? `UTC (${cron})`,
                     scanners: normalized,
                     enabled,
                   })
                   queueItems.push({
-                    id: `queue-sched-${scheduleName}`,
-                    label: `Schedule "${scheduleName}"`,
-                    detail: `${cron} · ${ref}`,
+                    id: `queue-sched-${name}`,
+                    label: `Schedule "${name}"`,
+                    detail: `${cron} · All images`,
                     status: 'completed',
                     timestamp: new Date().toISOString(),
                   })
                   fileNodes.push({
-                    id: `file-cron-${scheduleName}`,
-                    name: `${scheduleName}.cron`,
-                    path: `/schedules/${scheduleName}.cron`,
+                    id: `file-cron-${name}`,
+                    name: `${name}.cron`,
+                    path: `/schedules/${name}.cron`,
                     type: 'file',
                     meta: cron,
                     content: JSON.stringify(
-                      { name: scheduleName, imageId, reference: ref, cron, scanners: normalized, enabled },
+                      { name, imageId: null, reference: 'All images', cron, scanners: normalized, enabled },
                       null,
                       2,
                     ),
                   })
                   citations.push({
-                    id: `sched-${scheduleName}`,
-                    label: scheduleName,
+                    id: `sched-${name}`,
+                    label: name,
                     kind: 'schedule',
-                    summary: `${cron} · ${normalized.join(', ')}`,
+                    summary: `${cron} · All images · ${normalized.join(', ')}`,
                     status: enabled ? 'ENABLED' : 'DISABLED',
                     to: '/scheduled-scans',
                   })
+                } else {
+                  const targets = imageIds ?? []
+                  if (targets.length === 0) {
+                    throw new Error('Specify allImages=true or at least one imageId.')
+                  }
+                  for (let idx = 0; idx < targets.length; idx++) {
+                    const imageId = targets[idx]!
+                    const scheduleName =
+                      targets.length > 1 ? `${name}-${imageId}`.slice(0, 120) : name
+                    await deps.createSchedule({
+                      name: scheduleName,
+                      imageId,
+                      cron,
+                      scanners: normalized,
+                      enabled,
+                    })
+                    const img = deps.getImages().find((i) => i.id === imageId)
+                    const ref = img?.reference ?? `image #${imageId}`
+                    createdSchedules.push({
+                      name: scheduleName,
+                      imageId,
+                      imageReference: ref,
+                      cron,
+                      cronDescription: cronDescription ?? `UTC (${cron})`,
+                      scanners: normalized,
+                      enabled,
+                    })
+                    queueItems.push({
+                      id: `queue-sched-${scheduleName}`,
+                      label: `Schedule "${scheduleName}"`,
+                      detail: `${cron} · ${ref}`,
+                      status: 'completed',
+                      timestamp: new Date().toISOString(),
+                    })
+                    fileNodes.push({
+                      id: `file-cron-${scheduleName}`,
+                      name: `${scheduleName}.cron`,
+                      path: `/schedules/${scheduleName}.cron`,
+                      type: 'file',
+                      meta: cron,
+                      content: JSON.stringify(
+                        { name: scheduleName, imageId, reference: ref, cron, scanners: normalized, enabled },
+                        null,
+                        2,
+                      ),
+                    })
+                    citations.push({
+                      id: `sched-${scheduleName}`,
+                      label: scheduleName,
+                      kind: 'schedule',
+                      summary: `${cron} · ${normalized.join(', ')}`,
+                      status: enabled ? 'ENABLED' : 'DISABLED',
+                      to: '/scheduled-scans',
+                    })
+                  }
                 }
                 taskItems.push({
                   id: `task-sched-${Date.now()}`,

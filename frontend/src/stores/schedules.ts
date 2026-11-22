@@ -82,11 +82,19 @@ export const useSchedulesStore = defineStore('schedules', () => {
     await runsResource.execute(id)
   }
 
-  async function enqueueScan(imageId: number, scanners: string[]): Promise<void> {
-    await apiFetch<JobView>('/scans', {
-      method: 'POST',
-      body: JSON.stringify({ imageId, scanners }),
-    })
+  async function enqueueScan(
+    imageId: number | null,
+    scanners: string[],
+    targetImageIds: number[] = [],
+  ): Promise<void> {
+    const ids = imageId === null ? targetImageIds : [imageId]
+    if (ids.length === 0) return
+    for (const id of ids) {
+      await apiFetch<JobView>('/scans', {
+        method: 'POST',
+        body: JSON.stringify({ imageId: id, scanners }),
+      })
+    }
     await list.refresh()
   }
 

@@ -97,8 +97,12 @@ function compareSchedules(a: ScheduleView, b: ScheduleView, col: ScheduleSort): 
     case 'name':
       return a.name.localeCompare(b.name)
     case 'image': {
-      const refA = imageReferences.value.get(a.imageId) ?? `#${a.imageId}`
-      const refB = imageReferences.value.get(b.imageId) ?? `#${b.imageId}`
+      const refA = a.imageId === null
+        ? t('schedules.allImages')
+        : (imageReferences.value.get(a.imageId) ?? `#${a.imageId}`)
+      const refB = b.imageId === null
+        ? t('schedules.allImages')
+        : (imageReferences.value.get(b.imageId) ?? `#${b.imageId}`)
       return refA.localeCompare(refB)
     }
     case 'cron':
@@ -209,9 +213,14 @@ async function toggleEnabled(schedule: ScheduleView, enabled: boolean): Promise<
   }
 }
 
-async function runNow(imageId: number, scanners: string[]): Promise<void> {
+async function runNow(schedule: ScheduleView): Promise<void> {
+  if (schedule.imageId === null && images.items.length === 0) {
+    toast.error(t('images.noImagesForSelect'))
+    return
+  }
   try {
-    await schedules.enqueueScan(imageId, scanners)
+    const targetIds = schedule.imageId === null ? images.items.map((img) => img.id) : undefined
+    await schedules.enqueueScan(schedule.imageId, schedule.scanners, targetIds)
     toast.success(t('schedules.queued'))
   } catch (cause) {
     toast.error(cause instanceof Error ? cause.message : t('schedules.runNow'))
@@ -316,10 +325,15 @@ async function confirmDelete(): Promise<void> {
           <TableRow v-for="schedule in paginatedItems" :key="schedule.id">
             <TableCell class="font-medium text-foreground">{{ schedule.name }}</TableCell>
             <TableCell
-              class="max-w-44 truncate font-mono text-xs text-muted-foreground"
-              :title="imageReferences.get(schedule.imageId) ?? `#${schedule.imageId}`"
+              class="max-w-44 truncate text-xs text-muted-foreground"
+              :title="schedule.imageId === null ? t('schedules.allImages') : (imageReferences.get(schedule.imageId) ?? `#${schedule.imageId}`)"
             >
-              {{ imageReferences.get(schedule.imageId) ?? `#${schedule.imageId}` }}
+              <Badge v-if="schedule.imageId === null" variant="secondary">
+                {{ t('schedules.allImages') }}
+              </Badge>
+              <span v-else class="font-mono">
+                {{ imageReferences.get(schedule.imageId) ?? `#${schedule.imageId}` }}
+              </span>
             </TableCell>
             <TableCell class="font-mono text-xs text-foreground">{{ schedule.cron }}</TableCell>
             <TableCell>
@@ -353,7 +367,7 @@ async function confirmDelete(): Promise<void> {
                   type="button"
                   variant="outline"
                   size="sm"
-                  @click="runNow(schedule.imageId, schedule.scanners)"
+                  @click="runNow(schedule)"
                 >
                   <Play data-icon="inline-start" aria-hidden="true" />
                   {{ t('schedules.runNow') }}

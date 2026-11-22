@@ -246,6 +246,20 @@ describe('Pinia stores', () => {
       method: 'POST',
       body: JSON.stringify({ imageId: 7, scanners: ['trivy'] }),
     })
+
+    mockedApiFetch
+      .mockResolvedValueOnce({ id: 10, status: 'QUEUED' })
+      .mockResolvedValueOnce({ id: 11, status: 'QUEUED' })
+      .mockResolvedValueOnce([])
+    await schedules.enqueueScan(null, ['trivy'], [1, 2])
+    expect(mockedApiFetch).toHaveBeenCalledWith('/scans', {
+      method: 'POST',
+      body: JSON.stringify({ imageId: 1, scanners: ['trivy'] }),
+    })
+    expect(mockedApiFetch).toHaveBeenCalledWith('/scans', {
+      method: 'POST',
+      body: JSON.stringify({ imageId: 2, scanners: ['trivy'] }),
+    })
   })
 
   it('loads the scan overview and per-image history', async () => {

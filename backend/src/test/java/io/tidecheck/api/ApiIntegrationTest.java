@@ -15,11 +15,13 @@ import io.tidecheck.domain.Finding;
 import io.tidecheck.domain.Image;
 import io.tidecheck.domain.ScanJob;
 import io.tidecheck.scan.ScanJobService;
+import io.tidecheck.scan.ScheduledScanTrigger;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
@@ -33,6 +35,9 @@ class ApiIntegrationTest {
 
     @Inject
     ScanJobService jobService;
+
+    @Inject
+    ScheduledScanTrigger scheduledScanTrigger;
 
     @Test
     void anonymousRequestIsDenied() {
@@ -520,6 +525,7 @@ class ApiIntegrationTest {
     @Test
     void schedulesRunsAndManualScansWorkEndToEnd() {
         Image image = persistImage("integration/schedule-target:1.0");
+        Image secondImage = persistImage("integration/schedule-target-two:1.0");
         String cookie = loginCookie();
 
         Integer scheduleId = given()
@@ -551,6 +557,50 @@ class ApiIntegrationTest {
                 .body("enabled", equalTo(false))
                 .body("cron", equalTo("0 */6 * * *"));
 
+        Map<String, Object> allImagesPayload = new HashMap<>();
+        allImagesPayload.put("name", "integration-all-images");
+        allImagesPayload.put("imageId", null);
+        allImagesPayload.put("cron", "0 4 * * *");
+        allImagesPayload.put("scanners", List.of("trivy"));
+        allImagesPayload.put("enabled", true);
+
+        Integer allImagesScheduleId = given()
+                .cookie("tidecheck_session", cookie)
+                .contentType("application/json")
+                .body(allImagesPayload)
+                .when().post("/api/schedules")
+                .then()
+                .statusCode(201)
+                .body("imageId", nullValue())
+                .extract().path("id");
+
+        Map<String, Object> updateToAllPayload = new HashMap<>();
+        updateToAllPayload.put("name", "integration-nightly");
+        updateToAllPayload.put("imageId", null);
+        updateToAllPayload.put("cron", "0 */6 * * *");
+        updateToAllPayload.put("scanners", List.of("trivy", "grype"));
+        updateToAllPayload.put("enabled", false);
+
+        given()
+                .cookie("tidecheck_session", cookie)
+                .contentType("application/json")
+                .body(updateToAllPayload)
+                .when().put("/api/schedules/" + scheduleId)
+                .then()
+                .statusCode(200)
+                .body("imageId", nullValue());
+
+        org.junit.jupiter.api.Assertions.assertTrue(
+                scheduledScanTrigger.fire(allImagesScheduleId.longValue(), Instant.now()));
+
+        given()
+                .cookie("tidecheck_session", cookie)
+                .when().get("/api/schedules/" + allImagesScheduleId + "/runs")
+                .then()
+                .statusCode(200)
+                .body("items.imageId", hasItem(image.id.intValue()))
+                .body("items.imageId", hasItem(secondImage.id.intValue()));
+
         given()
                 .cookie("tidecheck_session", cookie)
                 .when().get("/api/schedules/" + scheduleId + "/runs")
@@ -565,6 +615,12 @@ class ApiIntegrationTest {
                 .then()
                 .statusCode(202)
                 .body("imageReference", equalTo("integration/schedule-target:1.0"));
+
+        given()
+                .cookie("tidecheck_session", cookie)
+                .when().delete("/api/schedules/" + allImagesScheduleId)
+                .then()
+                .statusCode(204);
 
         given()
                 .cookie("tidecheck_session", cookie)

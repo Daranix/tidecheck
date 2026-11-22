@@ -522,6 +522,13 @@ const es = {
     name: 'Nombre',
     image: 'Imagen',
     selectImage: 'Seleccione una imagen',
+    allImages: 'Todas las imágenes',
+    allImagesDescription: 'Escanear todas las imágenes activas registradas ({count} actualmente)',
+    imagePickerTitle: 'Seleccionar imagen objetivo',
+    imagePickerDescription: 'Elija todas las imágenes registradas o busque y seleccione una imagen específica.',
+    imagePickerSearchPlaceholder: 'Buscar por referencia, arquitectura u origen…',
+    imagePickerEmpty: 'Ninguna imagen coincide con la búsqueda.',
+    changeImage: 'Cambiar',
     cron: 'Cron',
     cronLabel: 'Expresión cron (5 campos, UTC)',
     cronPresets: {

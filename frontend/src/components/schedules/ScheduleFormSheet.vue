@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { ChevronsUpDown } from '@lucide/vue'
 import type { AcceptableValue } from 'reka-ui'
 import { Field as VeeField, useForm } from 'vee-validate'
-import { computed, useTemplateRef, watch } from 'vue'
+import { computed, shallowRef, useTemplateRef, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import type { ScheduleView } from '@/api/types'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -24,14 +26,6 @@ import {
   FieldSet,
 } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -42,6 +36,7 @@ import { createScheduleSchema } from '@/schemas/schedules'
 import { useImagesStore } from '@/stores/images'
 import { useSchedulesStore } from '@/stores/schedules'
 import { useSettingsStore } from '@/stores/settings'
+import ScheduleImagePickerDialog from './ScheduleImagePickerDialog.vue'
 
 const CRON_PRESETS = [
   { id: 'daily', expression: '0 3 * * *' },
@@ -68,6 +63,7 @@ function resolveDefaultScanners(): ScannerName[] {
 }
 
 const formRef = useTemplateRef<HTMLFormElement>('formElement')
+const imagePickerOpen = shallowRef(false)
 const isEditing = computed(() => schedule !== null)
 const validationSchema = computed(() => toZodTypedSchema(createScheduleSchema(t)))
 
@@ -75,7 +71,7 @@ const { handleSubmit, errors, isSubmitting, resetForm, setFieldValue, values } =
   validationSchema,
   initialValues: {
     name: '',
-    imageId: 0,
+    imageId: null as number | null,
     cron: '0 3 * * *',
     scanners: resolveDefaultScanners(),
     enabled: true,
@@ -101,11 +97,10 @@ watch(
         },
       })
     } else {
-      const defaultImageId = images.items[0]?.id ?? 0
       resetForm({
         values: {
           name: '',
-          imageId: defaultImageId,
+          imageId: null,
           cron: '0 3 * * *',
           scanners: resolveDefaultScanners(),
           enabled: true,
@@ -121,8 +116,8 @@ const activePreset = computed(() => {
   return match ? match.id : 'custom'
 })
 
-const selectedImageValue = computed(() =>
-  values.imageId > 0 ? String(values.imageId) : undefined,
+const selectedImage = computed(() =>
+  values.imageId == null ? null : (images.items.find((img) => img.id === values.imageId) ?? null),
 )
 const selectedScanners = computed(() => values.scanners ?? [])
 const enabledValue = computed(() => Boolean(values.enabled))
@@ -135,13 +130,8 @@ function onPresetChange(value: AcceptableValue | AcceptableValue[]): void {
   }
 }
 
-function onImageChange(value: AcceptableValue): void {
-  if (typeof value === 'string') {
-    const id = Number(value)
-    if (Number.isFinite(id)) {
-      setFieldValue('imageId', id, true)
-    }
-  }
+function onImageSelected(value: number | null): void {
+  setFieldValue('imageId', value, true)
 }
 
 function toggleScanner(scanner: ScannerName, checked: boolean | 'indeterminate'): void {
@@ -222,36 +212,46 @@ const submit = handleSubmit(
           <VeeField v-slot="{ errors: imageErrors }" name="imageId">
             <Field :data-invalid="!!imageErrors.length || undefined">
               <FieldLabel for="schedule-image">{{ t('schedules.image') }}</FieldLabel>
-              <Select
-                :model-value="selectedImageValue"
-                @update:model-value="onImageChange"
+              <Button
+                id="schedule-image"
+                type="button"
+                variant="outline"
+                role="combobox"
+                aria-haspopup="dialog"
+                :aria-expanded="imagePickerOpen"
+                :aria-label="t('schedules.image')"
+                :aria-invalid="imageErrors.length ? 'true' : 'false'"
+                class="h-auto min-h-9 w-full justify-between gap-2 px-3 py-2 font-normal"
+                @click="imagePickerOpen = true"
               >
-                <SelectTrigger
-                  id="schedule-image"
-                  class="w-full"
-                  :aria-label="t('schedules.image')"
-                  :aria-invalid="imageErrors.length ? 'true' : 'false'"
-                >
-                  <SelectValue :placeholder="t('schedules.selectImage')" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectItem
-                      v-for="img in images.items"
-                      :key="img.id"
-                      :value="String(img.id)"
-                    >
-                      {{ img.reference }} ({{ img.architecture }})
-                    </SelectItem>
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
+                <span v-if="values.imageId === null" class="flex min-w-0 items-center gap-2">
+                  <Badge variant="secondary">{{ t('schedules.allImages') }}</Badge>
+                  <span class="truncate text-xs text-muted-foreground">
+                    {{ t('schedules.allImagesDescription', { count: images.items.length }) }}
+                  </span>
+                </span>
+                <span v-else-if="selectedImage" class="flex min-w-0 items-center gap-2 font-mono text-xs">
+                  <span class="truncate text-foreground">{{ selectedImage.reference }}</span>
+                  <Badge variant="outline" class="shrink-0">{{ selectedImage.architecture }}</Badge>
+                </span>
+                <span v-else class="text-muted-foreground">
+                  {{ values.imageId != null && values.imageId > 0 ? `#${values.imageId}` : t('schedules.selectImage') }}
+                </span>
+                <ChevronsUpDown class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              </Button>
               <FieldDescription v-if="!images.items.length">
                 {{ t('images.noImagesForSelect') }}
               </FieldDescription>
               <FieldError v-if="imageErrors.length" :errors="imageErrors" />
             </Field>
           </VeeField>
+
+          <ScheduleImagePickerDialog
+            v-model:open="imagePickerOpen"
+            :model-value="values.imageId"
+            :images="images.items"
+            @update:model-value="onImageSelected"
+          />
 
           <VeeField
             v-slot="{ componentField, errors: cronErrors }"

@@ -523,6 +523,13 @@ export interface MessageSchema {
     name: string
     image: string
     selectImage: string
+    allImages: string
+    allImagesDescription: string
+    imagePickerTitle: string
+    imagePickerDescription: string
+    imagePickerSearchPlaceholder: string
+    imagePickerEmpty: string
+    changeImage: string
     cron: string
     cronLabel: string
     cronPresets: {

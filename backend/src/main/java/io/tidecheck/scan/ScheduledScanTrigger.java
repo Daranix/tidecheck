@@ -1,5 +1,7 @@
 package io.tidecheck.scan;
 
+import io.quarkus.panache.common.Sort;
+import io.tidecheck.domain.Image;
 import io.tidecheck.domain.Schedule;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -34,11 +36,16 @@ public class ScheduledScanTrigger {
             return false;
         }
         Instant firedAt = scheduledFireTime == null ? Instant.now() : scheduledFireTime;
-        jobService.enqueue(
-                schedule.imageId,
-                List.of(schedule.scanners),
-                "schedule:" + schedule.id,
-                schedule.id);
+        List<String> scanners = List.of(schedule.scanners);
+        String triggeredBy = "schedule:" + schedule.id;
+        if (schedule.imageId == null) {
+            List<Image> activeImages = Image.list("status", Sort.by("id"), Image.Status.ACTIVE);
+            for (Image image : activeImages) {
+                jobService.enqueue(image.id, scanners, triggeredBy, schedule.id);
+            }
+        } else {
+            jobService.enqueue(schedule.imageId, scanners, triggeredBy, schedule.id);
+        }
         schedule.lastRunAt = firedAt;
         schedule.nextRunAt = ScheduleService.nextRun(ScheduleService.validate(schedule.cron), firedAt);
         schedule.updatedAt = Instant.now();

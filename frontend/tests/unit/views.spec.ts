@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { apiFetch, ApiError } from '@/api/client'
 import RepositoryCatalogSheet from '@/components/repositories/RepositoryCatalogSheet.vue'
+import ScheduleFormSheet from '@/components/schedules/ScheduleFormSheet.vue'
 import AppShell from '@/layouts/AppShell.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useSettingsStore } from '@/stores/settings'
@@ -691,6 +692,16 @@ describe('Views and AppShell', () => {
             nextRunAt: '2026-11-19T03:00:00Z',
             lastRunAt: null,
           },
+          {
+            id: 3,
+            name: 'fleet-nightly',
+            imageId: null,
+            cron: '0 4 * * *',
+            scanners: ['grype'],
+            enabled: true,
+            nextRunAt: '2026-11-19T04:00:00Z',
+            lastRunAt: null,
+          },
         ]
       }
       if (path === '/images') {
@@ -718,6 +729,69 @@ describe('Views and AppShell', () => {
     expect(reposWrapper.text()).toContain('GitHub Container Registry')
     expect(schedWrapper.text()).toContain('nightly')
     expect(schedWrapper.text()).toContain('alpine:3.20')
+    expect(schedWrapper.text()).toContain('fleet-nightly')
+    expect(schedWrapper.text()).toContain('All images')
+  })
+
+  it('defaults ScheduleFormSheet to All images and filters images inside ScheduleImagePickerDialog', async () => {
+    const i18n = createTestI18n('en')
+    const { useImagesStore } = await import('@/stores/images')
+    const imagesStore = useImagesStore()
+    mockedApiFetch.mockResolvedValue([
+      {
+        id: 1,
+        reference: 'alpine:3.20',
+        digest: null,
+        sourceType: 'REGISTRY',
+        architecture: 'amd64',
+        sizeBytes: null,
+        status: 'ACTIVE',
+        createdAt: '2026-11-18T10:00:00Z',
+      },
+      {
+        id: 2,
+        reference: 'nginx:1.27',
+        digest: null,
+        sourceType: 'ARCHIVE',
+        architecture: 'arm64',
+        sizeBytes: null,
+        status: 'ACTIVE',
+        createdAt: '2026-11-18T10:05:00Z',
+      },
+    ])
+    await imagesStore.load()
+
+    const wrapper = mount(ScheduleFormSheet, {
+      props: { open: true, schedule: null },
+      global: { plugins: [i18n] },
+    })
+    await flushPromises()
+
+    const trigger = document.body.querySelector('#schedule-image') as HTMLButtonElement | null
+    expect(trigger).toBeTruthy()
+    expect(trigger!.textContent).toContain('All images')
+
+    trigger!.click()
+    await flushPromises()
+
+    expect(document.body.textContent).toContain('Select target image')
+    expect(document.body.querySelector('[data-testid="schedule-image-option-all"]')).toBeTruthy()
+
+    const searchInput = document.body.querySelector('#schedule-image-search') as HTMLInputElement | null
+    expect(searchInput).toBeTruthy()
+    searchInput!.value = 'nginx'
+    searchInput!.dispatchEvent(new Event('input'))
+    await flushPromises()
+
+    expect(document.body.querySelector('[data-testid="schedule-image-option-1"]')).toBeFalsy()
+    const nginxOption = document.body.querySelector('[data-testid="schedule-image-option-2"]') as HTMLButtonElement | null
+    expect(nginxOption).toBeTruthy()
+
+    nginxOption!.click()
+    await flushPromises()
+
+    expect(trigger!.textContent).toContain('nginx:1.27')
+    wrapper.unmount()
   })
 
   it('filters already-added images out of RepositoryCatalogSheet discovery', async () => {
