@@ -38,9 +38,10 @@ describe('useAuthStore', () => {
     expect(auth.hasPassword).toBe(true)
   })
 
-  it('stores explicit role, authSource, hasPassword, and email from /auth/me', async () => {
+  it('stores explicit role, authSource, hasPassword, displayName, and email from /auth/me', async () => {
     mockedApiFetch.mockResolvedValue({
       username: 'ada',
+      displayName: 'Ada Lovelace',
       role: 'MEMBER',
       authSource: 'OIDC',
       hasPassword: false,
@@ -52,6 +53,7 @@ describe('useAuthStore', () => {
 
     expect(auth.isAuthenticated).toBe(true)
     expect(auth.username).toBe('ada')
+    expect(auth.displayName).toBe('Ada Lovelace')
     expect(auth.role).toBe('MEMBER')
     expect(auth.isAdmin).toBe(false)
     expect(auth.authSource).toBe('OIDC')
@@ -83,6 +85,48 @@ describe('useAuthStore', () => {
     const fallbackCfg = await auth.loadConfig()
     expect(fallbackCfg).toEqual({ ssoEnabled: false, providerName: 'Single sign-on' })
     expect(auth.config).toEqual({ ssoEnabled: false, providerName: 'Single sign-on' })
+  })
+
+  it('updates own profile name and email and clears fields on logout', async () => {
+    mockedApiFetch
+      .mockResolvedValueOnce({
+        username: 'ada',
+        displayName: null,
+        role: 'MEMBER',
+        authSource: 'LOCAL',
+        hasPassword: true,
+        email: 'ada@acme.test',
+      })
+      .mockResolvedValueOnce({
+        username: 'ada',
+        displayName: 'Ada Lovelace',
+        role: 'MEMBER',
+        authSource: 'LOCAL',
+        hasPassword: true,
+        email: 'ada.lovelace@acme.test',
+      })
+      .mockResolvedValueOnce(undefined)
+
+    const auth = useAuthStore()
+    await auth.initialize()
+    await auth.updateProfile({
+      displayName: 'Ada Lovelace',
+      email: 'ada.lovelace@acme.test',
+    })
+
+    expect(mockedApiFetch).toHaveBeenNthCalledWith(2, '/auth/profile', {
+      method: 'PATCH',
+      body: JSON.stringify({
+        displayName: 'Ada Lovelace',
+        email: 'ada.lovelace@acme.test',
+      }),
+    })
+    expect(auth.displayName).toBe('Ada Lovelace')
+    expect(auth.email).toBe('ada.lovelace@acme.test')
+
+    await auth.logout()
+    expect(auth.displayName).toBeNull()
+    expect(auth.email).toBeNull()
   })
 
   it('changes own password and clears extended fields on logout', async () => {

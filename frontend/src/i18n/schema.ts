@@ -100,9 +100,17 @@ export interface MessageSchema {
     profileTitle: string
     profileDescription: string
     username: string
+    displayName: string
+    displayNamePlaceholder: string
     email: string
+    emailPlaceholder: string
     role: string
     authSource: string
+    editProfileTitle: string
+    editProfileDescription: string
+    profileSaved: string
+    saveProfile: string
+    savingProfile: string
     changePassword: string
     changePasswordDescription: string
     currentPassword: string
@@ -115,6 +123,10 @@ export interface MessageSchema {
     submit: string
     submitting: string
     errors: {
+      displayNameTooLong: string
+      emailInvalid: string
+      emailTaken: string
+      profileSaveFailed: string
       currentPasswordRequired: string
       newPasswordRequired: string
       confirmPasswordRequired: string

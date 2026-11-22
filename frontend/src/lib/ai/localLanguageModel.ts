@@ -146,7 +146,7 @@ function buildFinalSummary(results: CollectedToolResult[], userText: string): st
       )
     } else if (item.toolName === 'listImages' && payload) {
       const count = Array.isArray(payload.images) ? payload.images.length : 0
-      lines.push(`Found **${count}** tracked container image(s) in Tidecheck.`)
+      lines.push(`Found **${count}** tracked container image(s) in TIDECHECK.`)
     } else if (item.toolName === 'listSchedules' && payload) {
       const count = Array.isArray(payload.schedules) ? payload.schedules.length : 0
       lines.push(`Found **${count}** configured scan schedule(s).`)

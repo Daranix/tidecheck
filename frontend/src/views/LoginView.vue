@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AlertCircle, Eye, EyeOff, LogIn, ScanSearch } from '@lucide/vue'
+import { AlertCircle, Eye, EyeOff, LogIn } from '@lucide/vue'
 import { Field as VeeField, useForm } from 'vee-validate'
 import { computed, onMounted, shallowRef, useTemplateRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -7,6 +7,7 @@ import { toast } from 'vue-sonner'
 import { ApiError } from '@/api/client'
 import LocaleSelector from '@/components/shared/LocaleSelector.vue'
 import ThemeToggle from '@/components/shared/ThemeToggle.vue'
+import TidecheckLogo from '@/components/shared/TidecheckLogo.vue'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
@@ -115,10 +116,10 @@ const submit = handleSubmit(
     <Card class="w-full max-w-sm">
       <CardHeader class="gap-2">
         <div class="flex items-center gap-2.5">
-          <div class="flex size-9 items-center justify-center rounded-md bg-primary/15 text-primary">
-            <ScanSearch class="size-5" aria-hidden="true" />
-          </div>
-          <span class="text-sm font-semibold tracking-wide text-primary">{{ t('app.name') }}</span>
+          <TidecheckLogo size="lg" />
+          <span class="font-mono text-sm font-bold tracking-[0.16em] uppercase text-primary">
+            {{ t('app.name') }}
+          </span>
         </div>
         <CardTitle class="text-xl">{{ t('auth.title') }}</CardTitle>
         <CardDescription>{{ t('auth.subtitle') }}</CardDescription>

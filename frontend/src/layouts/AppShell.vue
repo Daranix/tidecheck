@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { Menu, ScanSearch } from '@lucide/vue'
+import { Menu } from '@lucide/vue'
 import { onMounted, shallowRef } from 'vue'
 import { RouterView, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import SidebarContent from '@/components/layout/SidebarContent.vue'
+import TidecheckLogo from '@/components/shared/TidecheckLogo.vue'
 import { Button } from '@/components/ui/button'
 import {
   Sheet,
@@ -42,10 +43,10 @@ async function handleSignOut(): Promise<void> {
   <div class="flex min-h-full flex-col lg:flex-row">
     <header class="flex items-center justify-between border-b border-border bg-sidebar px-4 py-3 text-sidebar-foreground lg:hidden">
       <div class="flex items-center gap-2">
-        <div class="flex size-7 items-center justify-center rounded-md bg-primary/15 text-primary">
-          <ScanSearch class="size-4" aria-hidden="true" />
-        </div>
-        <span class="font-semibold tracking-tight">{{ t('app.name') }}</span>
+        <TidecheckLogo size="sm" />
+        <span class="font-mono text-sm font-bold tracking-[0.14em] uppercase">
+          {{ t('app.name') }}
+        </span>
       </div>
       <Button
         type="button"

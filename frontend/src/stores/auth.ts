@@ -1,7 +1,13 @@
 import { defineStore } from 'pinia'
 import { computed, shallowRef } from 'vue'
 import { apiFetch } from '@/api/client'
-import type { AuthConfigView, AuthSource, Role, SessionView } from '@/api/types'
+import type {
+  AuthConfigView,
+  AuthSource,
+  Role,
+  SessionView,
+  UpdateProfileInput,
+} from '@/api/types'
 import { useAsyncData } from '@/composables/useAsyncData'
 import { useFindingsStore } from './findings'
 import { useSettingsStore } from './settings'
@@ -13,6 +19,7 @@ const DEFAULT_AUTH_CONFIG: AuthConfigView = {
 
 export const useAuthStore = defineStore('auth', () => {
   const username = shallowRef<string | null>(null)
+  const displayName = shallowRef<string | null>(null)
   const role = shallowRef<Role | null>(null)
   const authSource = shallowRef<AuthSource | null>(null)
   const hasPassword = shallowRef(false)
@@ -34,6 +41,7 @@ export const useAuthStore = defineStore('auth', () => {
   function applySession(session: SessionView | null): void {
     if (!session?.username) {
       username.value = null
+      displayName.value = null
       role.value = null
       authSource.value = null
       hasPassword.value = false
@@ -41,6 +49,7 @@ export const useAuthStore = defineStore('auth', () => {
       return
     }
     username.value = session.username
+    displayName.value = session.displayName ?? null
     // Backward-compatible defaults when older backends or minimal test mocks omit extended fields.
     role.value = session.role ?? 'ADMIN'
     authSource.value = session.authSource ?? null
@@ -77,10 +86,27 @@ export const useAuthStore = defineStore('auth', () => {
     })
     if (result?.username) {
       username.value = result.username
+      if (result.displayName !== undefined) displayName.value = result.displayName ?? null
       if (result.role !== undefined) role.value = result.role
       if (result.authSource !== undefined) authSource.value = result.authSource
       if (result.hasPassword !== undefined) hasPassword.value = result.hasPassword
       if (result.email !== undefined) email.value = result.email ?? null
+    }
+  }
+
+  async function updateProfile(input: UpdateProfileInput): Promise<void> {
+    const result = await apiFetch<SessionView>('/auth/profile', {
+      method: 'PATCH',
+      body: JSON.stringify({
+        displayName: input.displayName,
+        email: input.email,
+      }),
+    })
+    if (result?.username) {
+      applySession(result)
+    } else {
+      displayName.value = input.displayName
+      email.value = input.email
     }
   }
 
@@ -109,6 +135,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   return {
     username,
+    displayName,
     role,
     authSource,
     hasPassword,
@@ -120,6 +147,7 @@ export const useAuthStore = defineStore('auth', () => {
     loadConfig,
     login,
     changePassword,
+    updateProfile,
     logout,
     clearSession,
     initialize,

@@ -5,7 +5,6 @@ import {
   Container,
   LayoutDashboard,
   LogOut,
-  ScanSearch,
   ServerCog,
   Settings2,
   ShieldAlert,
@@ -16,6 +15,7 @@ import { computed, type Component } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import LocaleSelector from '@/components/shared/LocaleSelector.vue'
 import ThemeToggle from '@/components/shared/ThemeToggle.vue'
+import TidecheckLogo from '@/components/shared/TidecheckLogo.vue'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { useTidecheckI18n } from '@/i18n'
@@ -88,10 +88,8 @@ function isItemActive(to: string): boolean {
 <template>
   <div class="flex h-full flex-col gap-4 bg-sidebar px-3 py-5 text-sidebar-foreground">
     <div class="flex items-center gap-2.5 px-3">
-      <div class="flex size-8 items-center justify-center rounded-md bg-primary/15 text-primary">
-        <ScanSearch class="size-4" aria-hidden="true" />
-      </div>
-      <span class="text-base font-semibold tracking-tight text-sidebar-foreground">
+      <TidecheckLogo size="md" />
+      <span class="font-mono text-sm font-bold tracking-[0.14em] uppercase text-sidebar-foreground">
         {{ t('app.name') }}
       </span>
     </div>

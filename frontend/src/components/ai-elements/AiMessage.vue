@@ -213,7 +213,7 @@ function getApprovalOutcome(part: NonNullable<ReturnType<typeof toolParts.value.
 
     <MessageContent>
       <MessageHeader class="gap-2">
-        <span>{{ isUser ? 'Operator' : 'Tidecheck AI' }}</span>
+        <span>{{ isUser ? 'Operator' : 'TIDECHECK AI' }}</span>
         <span v-if="!isUser && message.metadata?.modelId" class="font-mono text-[11px] opacity-75">
           {{ message.metadata.modelId }}
         </span>

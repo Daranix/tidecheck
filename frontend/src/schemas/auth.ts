@@ -41,3 +41,18 @@ export function createChangePasswordSchema(t: Translate, username?: string | nul
 }
 
 export type ChangePasswordFormValues = z.infer<ReturnType<typeof createChangePasswordSchema>>
+
+const SIMPLE_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+export function createProfileSchema(t: Translate) {
+  return z.object({
+    displayName: z.string().trim().max(128, t('account.errors.displayNameTooLong')),
+    email: z
+      .string()
+      .trim()
+      .max(320, t('account.errors.emailInvalid'))
+      .refine((value) => value === '' || SIMPLE_EMAIL_REGEX.test(value), t('account.errors.emailInvalid')),
+  })
+}
+
+export type ProfileFormValues = z.infer<ReturnType<typeof createProfileSchema>>

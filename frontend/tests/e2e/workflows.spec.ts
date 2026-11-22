@@ -80,6 +80,14 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
     if (path === '/auth/password' && method === 'POST') {
       return route.fulfill(json({ username: session?.username ?? 'admin' }))
     }
+    if (path === '/auth/profile' && (method === 'PATCH' || method === 'PUT')) {
+      const body = request.postDataJSON() as { displayName?: string | null; email?: string | null }
+      if (session) {
+        session.displayName = body.displayName ?? null
+        session.email = body.email ?? null
+      }
+      return route.fulfill(json(session))
+    }
     if (path === '/auth/logout') return route.fulfill(json({}, 204))
     if (path === '/settings' && method === 'GET') return route.fulfill(json(currentSettings))
     if (path === '/settings/general' && method === 'PUT') {
@@ -662,10 +670,17 @@ test('admin user creation and member read-only gating across Users and Settings'
   await expect(page.getByRole('button', { name: 'Save AI settings' })).toBeDisabled()
 })
 
-test('self-service password change keeps session and login renders SSO when enabled', async ({ page }) => {
+test('self-service password and profile changes keep session and login renders SSO when enabled', async ({ page }) => {
   await stubApi(page)
   await page.goto('/account')
   await expect(page.getByText('admin@acme.test')).toBeVisible()
+
+  await page.locator('#account-display-name').fill('Admin Operator')
+  await page.locator('#account-email').fill('admin.updated@acme.test')
+  await page.getByRole('button', { name: 'Save profile' }).click()
+  await expect(page.getByText('Profile updated.')).toBeVisible()
+  await expect(page.getByText('Admin Operator')).toBeVisible()
+  await expect(page.getByText('admin.updated@acme.test')).toBeVisible()
 
   await page.locator('#account-current-password').fill('old-password-123')
   await page.locator('#account-new-password').fill('new-password-456')
@@ -681,7 +696,7 @@ test('self-service password change keeps session and login renders SSO when enab
   })
   await page.goto('/login?error=not_provisioned')
   await expect(
-    page.getByText('Your identity is not provisioned for Tidecheck. Contact an administrator.'),
+    page.getByText('Your identity is not provisioned for TIDECHECK. Contact an administrator.'),
   ).toBeVisible()
   const ssoLink = page.getByRole('link', { name: 'Continue with Acme SSO' })
   await expect(ssoLink).toBeVisible()

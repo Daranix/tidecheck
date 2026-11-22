@@ -62,7 +62,7 @@ function buildSystemPrompt(images: ImageView[], schedules: ScheduleView[]): stri
       : 'None configured yet'
 
   return [
-    'You are the Tidecheck Container Security Assistant.',
+    'You are the TIDECHECK Container Security Assistant.',
     'Help operators scan container images and manage recurring UTC cron scan schedules using natural language.',
     'Supported vulnerability scanners: trivy, grype, syft, dockle. Default to ["trivy", "grype"] when the user does not specify scanners.',
     'When the user references a container image tag not yet tracked, call registerImage first, then call triggerImageScan or createScanSchedule.',
@@ -165,14 +165,14 @@ export function createTidecheckChatTransport(
           const planSteps: AiPlanStep[] = [
             {
               id: 'plan-1',
-              title: 'Inspect Tidecheck inventory',
+              title: 'Inspect TIDECHECK inventory',
               description: 'Verify target image references and existing cron rules',
               status: 'completed',
             },
             {
               id: 'plan-2',
               title: 'Execute requested scan or schedule operation',
-              description: 'Invoke Tidecheck REST endpoints through AI SDK tools',
+              description: 'Invoke TIDECHECK REST endpoints through AI SDK tools',
               status: 'running',
             },
             {
@@ -226,7 +226,7 @@ export function createTidecheckChatTransport(
                   id: 'subagent-orchestrator',
                   name: 'Container Security Orchestrator',
                   status: 'running',
-                  summary: 'Executing Tidecheck API tools and collecting verification output.',
+                  summary: 'Executing TIDECHECK API tools and collecting verification output.',
                   tools: [...invokedTools],
                 },
               })
@@ -238,7 +238,7 @@ export function createTidecheckChatTransport(
 
           const tools = {
             listImages: tool({
-              description: 'List all tracked container images in Tidecheck.',
+              description: 'List all tracked container images in TIDECHECK.',
               inputSchema: z.object({}),
               execute: async () => {
                 invokedTools.push('listImages')
@@ -284,7 +284,7 @@ export function createTidecheckChatTransport(
             }),
 
             registerImage: tool({
-              description: 'Register a new container image reference in Tidecheck before scanning or scheduling.',
+              description: 'Register a new container image reference in TIDECHECK before scanning or scheduling.',
               inputSchema: z.object({
                 reference: z.string().min(1),
                 architecture: z.enum(['amd64', 'arm64']).default('amd64'),

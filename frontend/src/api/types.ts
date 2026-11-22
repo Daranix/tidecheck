@@ -5,10 +5,16 @@ export type AuthSource = 'LOCAL' | 'OIDC'
 
 export interface SessionView {
   username: string
+  displayName?: string | null
   role?: Role
   authSource?: AuthSource
   hasPassword?: boolean
   email?: string | null
+}
+
+export interface UpdateProfileInput {
+  displayName: string | null
+  email: string | null
 }
 
 export interface AuthConfigView {
@@ -19,6 +25,7 @@ export interface AuthConfigView {
 export interface UserView {
   id: number
   username: string
+  displayName?: string | null
   email: string | null
   role: Role
   status: UserStatus
