@@ -23,7 +23,10 @@ public class GrypeAdapter extends AbstractJsonScanner {
 
     @Override
     protected List<String> arguments(ScanTarget target) {
-        return List.of(target.location(), "-o", "json");
+        String source = target.archivePath() != null
+                ? target.archivePath().toString()
+                : "registry:" + target.reference();
+        return List.of(source, "-o", "json");
     }
 
     @Override

@@ -2,11 +2,16 @@ package io.tidecheck.scanner;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 
 /** Process boundary for scanner binaries and image fetchers; replaceable in tests. */
 public interface ScannerProcess {
 
     ProcessResult run(String executable, List<String> arguments);
+
+    default ProcessResult run(String executable, List<String> arguments, Map<String, String> environment) {
+        return run(executable, arguments);
+    }
 
     record ProcessResult(int exitCode, byte[] stdout, byte[] stderr) {
 

@@ -44,7 +44,13 @@ class ScanExecutorTest {
         findingService = mock(FindingService.class);
         imageService = mock(ImageService.class);
         executor = new ScanExecutor(
-                registry, jobService, findingService, imageService, mock(ScanLogService.class), mapper);
+                registry,
+                jobService,
+                findingService,
+                imageService,
+                mock(ScanLogService.class),
+                mapper,
+                mock(io.tidecheck.crypto.CredentialCipher.class));
     }
 
     @Test

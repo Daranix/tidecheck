@@ -109,6 +109,22 @@ public class RepositoryResource {
                 .build();
     }
 
+    @GET
+    @Path("/{id}/catalog/tags")
+    public Response catalogTags(@PathParam("id") Long id, @QueryParam("image") String image) {
+        Repository repository = Repository.findById(id);
+        if (repository == null) {
+            return notFound("repository").build();
+        }
+        if (image == null || image.isBlank()) {
+            return Response.status(Response.Status.BAD_REQUEST)
+                    .entity(Map.of("error", "image query parameter is required"))
+                    .build();
+        }
+        List<String> tags = catalogService.listTags(repository, image);
+        return Response.ok(Map.of("image", image.trim(), "tags", tags)).build();
+    }
+
     @POST
     @Path("/{id}/sync")
     public Response sync(@PathParam("id") Long id) {

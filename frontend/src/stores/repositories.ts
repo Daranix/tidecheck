@@ -93,6 +93,14 @@ export const useRepositoriesStore = defineStore('repositories', () => {
     return apiFetch<RepositoryCatalogView>(`/repositories/${id}/catalog`)
   }
 
+  async function fetchImageTags(id: number, image: string): Promise<string[]> {
+    const params = new URLSearchParams({ image })
+    const res = await apiFetch<{ image: string; tags: string[] }>(
+      `/repositories/${id}/catalog/tags?${params.toString()}`,
+    )
+    return res.tags ?? []
+  }
+
   async function sync(id: number): Promise<RepositorySyncView> {
     return apiFetch<RepositorySyncView>(`/repositories/${id}/sync`, { method: 'POST' })
   }
@@ -128,6 +136,7 @@ export const useRepositoriesStore = defineStore('repositories', () => {
     remove,
     validate,
     discoverCatalog,
+    fetchImageTags,
     sync,
   }
 })

@@ -6,6 +6,7 @@ import java.io.InputStream;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
@@ -27,10 +28,18 @@ public class ProcessScannerProcess implements ScannerProcess {
 
     @Override
     public ProcessResult run(String executable, List<String> arguments) {
+        return run(executable, arguments, Map.of());
+    }
+
+    @Override
+    public ProcessResult run(String executable, List<String> arguments, Map<String, String> environment) {
         List<String> command = new ArrayList<>();
         command.add(executable);
         command.addAll(arguments);
         ProcessBuilder builder = new ProcessBuilder(command);
+        if (environment != null && !environment.isEmpty()) {
+            builder.environment().putAll(environment);
+        }
         builder.redirectErrorStream(false);
         try (ExecutorService streamReaders = Executors.newVirtualThreadPerTaskExecutor()) {
             Process process = builder.start();

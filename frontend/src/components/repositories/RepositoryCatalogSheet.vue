@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AlertCircle, Container, Plus, Radar } from '@lucide/vue'
+import { AlertCircle, ChevronDown, ChevronRight, Container, Plus, Radar } from '@lucide/vue'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import type { RepositoryCatalogView, RepositoryView } from '@/api/types'
@@ -47,24 +47,55 @@ const registering = shallowRef(false)
 const error = shallowRef<string | null>(null)
 const catalog = shallowRef<RepositoryCatalogView | null>(null)
 const selected = ref<Set<string>>(new Set())
+const expandedImages = ref<Set<string>>(new Set())
+const tagsByImage = ref<Record<string, string[]>>({})
+const loadingTags = ref<Set<string>>(new Set())
 const architecture = shallowRef<ImageArchitecture>('amd64')
 
 const existingReferences = computed(
   () => new Set(images.items.map((img) => img.reference.trim().toLowerCase())),
 )
 
-const discoveredImages = computed(() =>
-  (catalog.value?.images ?? []).filter(
-    (refName) => !existingReferences.value.has(refName.trim().toLowerCase()),
-  ),
-)
+function stripTag(refName: string): string {
+  const trimmed = refName.trim()
+  const slash = trimmed.indexOf('/')
+  const colon = trimmed.lastIndexOf(':')
+  return colon > slash ? trimmed.slice(0, colon) : trimmed
+}
+
+const baseImages = computed(() => {
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const refName of catalog.value?.images ?? []) {
+    const base = stripTag(refName)
+    if (base && !seen.has(base)) {
+      seen.add(base)
+      result.push(base)
+    }
+  }
+  return result
+})
+
+const discoveredImages = computed(() => {
+  const refs: string[] = []
+  for (const base of baseImages.value) {
+    for (const tag of tagsByImage.value[base] ?? []) {
+      const fullRef = `${base}:${tag}`
+      if (!existingReferences.value.has(fullRef.toLowerCase())) {
+        refs.push(fullRef)
+      }
+    }
+  }
+  return refs
+})
+
 const {
   page,
   pageSize,
   totalItems,
   totalPages,
   paginatedItems,
-} = usePagination(discoveredImages, 100)
+} = usePagination(baseImages, 100)
 
 const allSelected = computed(
   () =>
@@ -80,6 +111,9 @@ watch(
     } else {
       catalog.value = null
       selected.value = new Set()
+      expandedImages.value = new Set()
+      tagsByImage.value = {}
+      loadingTags.value = new Set()
       error.value = null
     }
   },
@@ -96,11 +130,61 @@ async function loadCatalog(repoId: number): Promise<void> {
       images.load(),
     ])
     catalog.value = discovered
+    const initialTags: Record<string, string[]> = {}
+    for (const refName of discovered.images ?? []) {
+      const base = stripTag(refName)
+      const slash = refName.indexOf('/')
+      const colon = refName.lastIndexOf(':')
+      if (colon > slash) {
+        const tag = refName.slice(colon + 1).trim()
+        if (tag) {
+          initialTags[base] = initialTags[base] ?? []
+          if (!initialTags[base].includes(tag)) {
+            initialTags[base].push(tag)
+          }
+        }
+      }
+    }
+    tagsByImage.value = initialTags
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : t('common.errorPrefix')
   } finally {
     loading.value = false
   }
+}
+
+async function toggleExpand(baseImage: string): Promise<void> {
+  const next = new Set(expandedImages.value)
+  if (next.has(baseImage)) {
+    next.delete(baseImage)
+    expandedImages.value = next
+    return
+  }
+  next.add(baseImage)
+  expandedImages.value = next
+  if (repository?.id && !loadingTags.value.has(baseImage)) {
+    const nextLoading = new Set(loadingTags.value)
+    nextLoading.add(baseImage)
+    loadingTags.value = nextLoading
+    try {
+      const fetched = await repositories.fetchImageTags(repository.id, baseImage)
+      if (fetched.length > 0) {
+        tagsByImage.value = { ...tagsByImage.value, [baseImage]: fetched }
+      }
+    } finally {
+      const done = new Set(loadingTags.value)
+      done.delete(baseImage)
+      loadingTags.value = done
+    }
+  }
+}
+
+function tagsFor(baseImage: string): string[] {
+  return tagsByImage.value[baseImage] ?? []
+}
+
+function isAlreadyRegistered(baseImage: string, tag: string): boolean {
+  return existingReferences.value.has(`${baseImage}:${tag}`.toLowerCase())
 }
 
 function toggleAll(checked: boolean | 'indeterminate'): void {
@@ -169,7 +253,7 @@ async function registerSelected(): Promise<void> {
         <template v-else-if="catalog">
           <p class="mb-3 text-xs text-muted-foreground">{{ catalog.message }}</p>
 
-          <div v-if="discoveredImages.length" class="flex flex-col gap-3">
+          <div v-if="baseImages.length" class="flex flex-col gap-3">
             <div class="flex flex-wrap items-center justify-between gap-2 border border-border bg-card px-3 py-2">
               <label class="flex cursor-pointer items-center gap-2 text-xs font-medium">
                 <Checkbox :model-value="allSelected" @update:model-value="toggleAll" />
@@ -204,17 +288,46 @@ async function registerSelected(): Promise<void> {
             </div>
 
             <div class="max-h-[60vh] divide-y divide-border overflow-y-auto border border-border bg-card">
-              <label
-                v-for="refName in paginatedItems"
-                :key="refName"
-                class="flex cursor-pointer items-center gap-3 px-3 py-2.5 hover:bg-muted/50"
-              >
-                <Checkbox
-                  :model-value="selected.has(refName)"
-                  @update:model-value="(val) => toggleItem(refName, val)"
-                />
-                <span class="font-mono text-xs text-foreground">{{ refName }}</span>
-              </label>
+              <div v-for="baseImage in paginatedItems" :key="baseImage">
+                <button
+                  type="button"
+                  class="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left hover:bg-muted/50"
+                  @click="toggleExpand(baseImage)"
+                >
+                  <span class="flex items-center gap-2 font-mono text-xs text-foreground">
+                    <ChevronDown v-if="expandedImages.has(baseImage)" class="size-3.5 text-muted-foreground" />
+                    <ChevronRight v-else class="size-3.5 text-muted-foreground" />
+                    {{ baseImage }}
+                  </span>
+                  <Badge variant="outline" class="font-mono text-[10px]">
+                    {{ tagsFor(baseImage).length }}
+                  </Badge>
+                </button>
+                <div v-if="expandedImages.has(baseImage)" class="border-t border-border bg-muted/20 px-6 py-2">
+                  <div v-if="loadingTags.has(baseImage)" class="flex items-center gap-2 py-1 text-xs text-muted-foreground">
+                    <Spinner class="size-3.5" />
+                    Loading tags…
+                  </div>
+                  <div v-else-if="tagsFor(baseImage).length" class="flex flex-col gap-1.5">
+                    <label
+                      v-for="tag in tagsFor(baseImage)"
+                      :key="`${baseImage}:${tag}`"
+                      class="flex items-center gap-2.5 py-0.5"
+                      :class="isAlreadyRegistered(baseImage, tag) ? 'cursor-default opacity-60' : 'cursor-pointer'"
+                    >
+                      <Checkbox
+                        :model-value="isAlreadyRegistered(baseImage, tag) || selected.has(`${baseImage}:${tag}`)"
+                        :disabled="isAlreadyRegistered(baseImage, tag)"
+                        @update:model-value="(val) => toggleItem(`${baseImage}:${tag}`, val)"
+                      />
+                      <span class="font-mono text-xs text-foreground">{{ tag }}</span>
+                    </label>
+                  </div>
+                  <p v-else class="py-1 text-xs text-muted-foreground">
+                    {{ t('repositories.discoverEmpty') }}
+                  </p>
+                </div>
+              </div>
             </div>
 
             <TablePagination

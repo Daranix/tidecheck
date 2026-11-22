@@ -3,7 +3,10 @@ package io.tidecheck.scan;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.quarkus.narayana.jta.QuarkusTransaction;
+import io.tidecheck.crypto.CredentialCipher;
 import io.tidecheck.domain.Image;
+import io.tidecheck.domain.Repository;
 import io.tidecheck.domain.ScanJob;
 import io.tidecheck.image.ImageService;
 import io.tidecheck.scanner.NormalizedFinding;
@@ -13,10 +16,19 @@ import io.tidecheck.scanner.Scanner;
 import io.tidecheck.scanner.ScannerRegistry;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 @ApplicationScoped
 public class ScanExecutor {
@@ -27,6 +39,19 @@ public class ScanExecutor {
     private final ImageService imageService;
     private final ScanLogService logService;
     private final ObjectMapper mapper;
+    private final CredentialCipher cipher;
+    private final int maxConcurrentJobs;
+
+    public ScanExecutor(
+            ScannerRegistry registry,
+            ScanJobService jobService,
+            FindingService findingService,
+            ImageService imageService,
+            ScanLogService logService,
+            ObjectMapper mapper,
+            CredentialCipher cipher) {
+        this(registry, jobService, findingService, imageService, logService, mapper, cipher, 5);
+    }
 
     @Inject
     public ScanExecutor(
@@ -35,21 +60,39 @@ public class ScanExecutor {
             FindingService findingService,
             ImageService imageService,
             ScanLogService logService,
-            ObjectMapper mapper) {
+            ObjectMapper mapper,
+            CredentialCipher cipher,
+            @ConfigProperty(name = "tidecheck.scan.max-concurrent-jobs", defaultValue = "5")
+                    int maxConcurrentJobs) {
         this.registry = registry;
         this.jobService = jobService;
         this.findingService = findingService;
         this.imageService = imageService;
         this.logService = logService;
         this.mapper = mapper;
+        this.cipher = cipher;
+        this.maxConcurrentJobs = Math.max(1, maxConcurrentJobs);
     }
 
     public int processQueuedJobs() {
-        List<ScanJob> jobs = jobService.claimQueued(5);
-        for (ScanJob job : jobs) {
-            execute(job);
+        int totalProcessed = 0;
+        while (true) {
+            List<ScanJob> jobs = jobService.claimQueued(maxConcurrentJobs);
+            if (jobs.isEmpty()) {
+                return totalProcessed;
+            }
+            if (jobs.size() == 1) {
+                execute(jobs.getFirst());
+            } else {
+                try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+                    List<CompletableFuture<Void>> futures = jobs.stream()
+                            .map(job -> CompletableFuture.runAsync(() -> execute(job), pool))
+                            .toList();
+                    CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new)).join();
+                }
+            }
+            totalProcessed += jobs.size();
         }
-        return jobs.size();
     }
 
     private void execute(ScanJob job) {
@@ -63,8 +106,12 @@ public class ScanExecutor {
         logService.append(job.id, "Starting scan for " + image.get().reference
                 + " (" + image.get().architecture + ") with scanners: " + String.join(", ", job.scanners));
 
+        String normalizedReference = normalizeImageReference(image.get().reference);
         ScanTarget target = new ScanTarget(
-                image.get().reference, image.get().architecture, (Path) null);
+                normalizedReference,
+                image.get().architecture,
+                (Path) null,
+                resolveRegistryEnvironment(normalizedReference));
         ObjectNode artifacts = mapper.createObjectNode();
         List<String> warnings = new ArrayList<>();
         List<NormalizedFinding> collected = new ArrayList<>();
@@ -115,6 +162,91 @@ public class ScanExecutor {
             String reason = ScanDiagnostics.describe("unable to persist results", exception);
             logService.append(job.id, "ERROR: " + reason);
             jobService.finish(job.id, new byte[0], false, List.of(reason));
+        }
+    }
+
+    private Map<String, String> resolveRegistryEnvironment(String reference) {
+        String registryHost = extractRegistryHost(reference);
+        if (registryHost == null) {
+            return Map.of();
+        }
+        List<Repository> repositories = QuarkusTransaction.requiringNew().call(() -> Repository.listAll());
+        for (Repository repository : repositories) {
+            if (repository.credentialsEncrypted == null) {
+                continue;
+            }
+            String repoHost = extractHostFromUrl(repository.url);
+            if (!registryHost.equalsIgnoreCase(repoHost)) {
+                continue;
+            }
+            String raw = new String(cipher.decrypt(repository.credentialsEncrypted), StandardCharsets.UTF_8);
+            if (raw.isBlank()) {
+                continue;
+            }
+            String username;
+            String password;
+            int colon = raw.indexOf(':');
+            if (colon > 0) {
+                username = raw.substring(0, colon);
+                password = raw.substring(colon + 1);
+            } else {
+                username = "oauth2";
+                password = raw;
+            }
+            Map<String, String> env = new HashMap<>();
+            env.put("TRIVY_USERNAME", username);
+            env.put("TRIVY_PASSWORD", password);
+            env.put("GRYPE_REGISTRY_AUTH_AUTHORITY", registryHost);
+            env.put("GRYPE_REGISTRY_AUTH_USERNAME", username);
+            env.put("GRYPE_REGISTRY_AUTH_PASSWORD", password);
+            return env;
+        }
+        return Map.of();
+    }
+
+    private static String normalizeImageReference(String reference) {
+        if (reference == null || reference.isBlank()) {
+            return reference;
+        }
+        int at = reference.indexOf('@');
+        int colon = reference.indexOf(':');
+        // A colon before the first slash is a port (e.g. localhost:5000/repo), not a tag separator.
+        int firstSlash = reference.indexOf('/');
+        int tagColon = (colon > firstSlash) ? colon : -1;
+        int split = (at >= 0 && tagColon >= 0)
+                ? Math.min(at, tagColon)
+                : Math.max(at, tagColon);
+        if (split < 0) {
+            return reference.toLowerCase(Locale.ROOT);
+        }
+        return reference.substring(0, split).toLowerCase(Locale.ROOT) + reference.substring(split);
+    }
+
+    private static String extractRegistryHost(String reference) {
+        if (reference == null || reference.isBlank()) {
+            return null;
+        }
+        int slash = reference.indexOf('/');
+        if (slash <= 0) {
+            return null;
+        }
+        String firstSegment = reference.substring(0, slash);
+        if (firstSegment.contains(".") || firstSegment.contains(":") || "localhost".equals(firstSegment)) {
+            return firstSegment.toLowerCase(Locale.ROOT);
+        }
+        return null;
+    }
+
+    private static String extractHostFromUrl(String url) {
+        if (url == null || url.isBlank()) {
+            return null;
+        }
+        try {
+            String normalized = url.contains("://") ? url : "https://" + url;
+            String host = URI.create(normalized).getHost();
+            return host == null ? null : host.toLowerCase(Locale.ROOT);
+        } catch (IllegalArgumentException exception) {
+            return null;
         }
     }
 }

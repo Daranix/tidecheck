@@ -19,7 +19,7 @@ abstract class AbstractJsonScanner implements Scanner {
 
     @Override
     public final ScanReport scan(ScanTarget target) {
-        ScannerProcess.ProcessResult result = process.run(name(), arguments(target));
+        ScannerProcess.ProcessResult result = process.run(name(), arguments(target), target.environment());
         List<String> warnings = new ArrayList<>();
         String stderr = result.stderrUtf8().trim();
         if (!stderr.isBlank()) {

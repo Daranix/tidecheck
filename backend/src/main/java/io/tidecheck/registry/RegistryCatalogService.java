@@ -17,6 +17,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -62,6 +63,58 @@ public class RegistryCatalogService {
         } catch (Exception e) {
             String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
             return new CatalogResult(List.of(), "Unable to query registry: " + msg);
+        }
+    }
+
+    public List<String> listTags(Repository repository, String image) {
+        if (repository == null || image == null || image.isBlank()) {
+            return List.of();
+        }
+        String credential = decryptCredential(repository);
+        String trimmed = image.trim();
+        int colon = trimmed.lastIndexOf(':');
+        int slash = trimmed.indexOf('/');
+        String withoutTag = (colon > slash) ? trimmed.substring(0, colon) : trimmed;
+        String host;
+        String repoPath;
+        if (slash > 0 && (withoutTag.substring(0, slash).contains(".")
+                || withoutTag.substring(0, slash).contains(":")
+                || "localhost".equalsIgnoreCase(withoutTag.substring(0, slash)))) {
+            host = withoutTag.substring(0, slash).toLowerCase(Locale.ROOT);
+            repoPath = withoutTag.substring(slash + 1).toLowerCase(Locale.ROOT);
+        } else {
+            URI base = normalizeBaseUri(repository.url);
+            host = base.getAuthority().toLowerCase(Locale.ROOT);
+            repoPath = withoutTag.toLowerCase(Locale.ROOT);
+        }
+        if (repoPath.isBlank()) {
+            return List.of();
+        }
+        try {
+            String scheme = repository.url != null && repository.url.startsWith("http://") ? "http" : "https";
+            HttpResponse<String> res = sendWithOciAuth(
+                    scheme + "://" + host + "/v2/" + repoPath + "/tags/list?n=" + MAX_TAGS_PER_REPO,
+                    credential);
+            if (res.statusCode() < 200 || res.statusCode() >= 300) {
+                return List.of();
+            }
+            JsonNode tagsNode = mapper.readTree(res.body()).path("tags");
+            if (!tagsNode.isArray()) {
+                return List.of();
+            }
+            List<String> tags = new ArrayList<>();
+            for (JsonNode tag : tagsNode) {
+                String value = tag.asText();
+                if (!value.isBlank()) {
+                    tags.add(value);
+                }
+            }
+            return tags;
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            return List.of();
+        } catch (IOException exception) {
+            return List.of();
         }
     }
 
@@ -159,7 +212,7 @@ public class RegistryCatalogService {
             List<String> tags = listGhcrTags(path, credential);
             List<String> discovered = new ArrayList<>();
             if (tags.isEmpty()) {
-                discovered.add("ghcr.io/" + path + ":latest");
+                discovered.add("ghcr.io/" + path);
             } else {
                 for (String tag : tags) {
                     discovered.add("ghcr.io/" + path + ":" + tag);
@@ -214,7 +267,7 @@ public class RegistryCatalogService {
             String repoPath = pkgOwner + "/" + pkgName;
             List<String> tags = listGhcrTags(repoPath, credential);
             if (tags.isEmpty()) {
-                discovered.add("ghcr.io/" + repoPath + ":latest");
+                discovered.add("ghcr.io/" + repoPath);
             } else {
                 for (String tag : tags) {
                     discovered.add("ghcr.io/" + repoPath + ":" + tag);
@@ -227,7 +280,8 @@ public class RegistryCatalogService {
     private List<String> listGhcrTags(String repoPath, String credential)
             throws IOException, InterruptedException {
         HttpResponse<String> tagsRes = sendWithOciAuth(
-                "https://ghcr.io/v2/" + repoPath + "/tags/list?n=" + MAX_TAGS_PER_REPO, credential);
+                "https://ghcr.io/v2/" + repoPath.toLowerCase(Locale.ROOT) + "/tags/list?n=" + MAX_TAGS_PER_REPO,
+                credential);
         if (tagsRes.statusCode() < 200 || tagsRes.statusCode() >= 300) {
             return List.of();
         }
@@ -265,8 +319,6 @@ public class RegistryCatalogService {
                 for (JsonNode tag : tags) {
                     discovered.add(location + ":" + tag.path("name").asText());
                 }
-            } else if (!location.isBlank()) {
-                discovered.add(location + ":latest");
             }
         }
         return new CatalogResult(discovered, "Discovered " + discovered.size() + " image(s)");
@@ -335,8 +387,9 @@ public class RegistryCatalogService {
         if (credential == null || credential.isBlank()) {
             return;
         }
-        if (!forceBearer && credential.contains(":")) {
-            String encoded = Base64.getEncoder().encodeToString(credential.getBytes(StandardCharsets.UTF_8));
+        if (!forceBearer) {
+            String basicValue = credential.contains(":") ? credential : "oauth2:" + credential;
+            String encoded = Base64.getEncoder().encodeToString(basicValue.getBytes(StandardCharsets.UTF_8));
             req.header("Authorization", "Basic " + encoded);
         } else {
             String token = credential.contains(":") ? credential.substring(credential.indexOf(':') + 1) : credential;
