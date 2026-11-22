@@ -305,7 +305,7 @@ function openInVulnerabilities(): void {
         </div>
       </SheetHeader>
 
-      <ScrollArea class="flex-1 px-4 pb-6">
+      <ScrollArea class="min-h-0 flex-1 px-4 pb-6">
         <Tabs v-model="activeTab" class="w-full">
           <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
             <TabsList>

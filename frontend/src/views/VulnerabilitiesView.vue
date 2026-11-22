@@ -12,9 +12,7 @@ import { useIntervalFn, watchDebounced } from '@vueuse/core'
 import type { AcceptableValue } from 'reka-ui'
 import { computed, onMounted, shallowRef, watch } from 'vue'
 import { useRoute, useRouter, type LocationQuery } from 'vue-router'
-import { toast } from 'vue-sonner'
 import type {
-  FindingStatus,
   FindingView,
   ImageScanOverviewView,
   ImageView,
@@ -87,7 +85,6 @@ import { useSettingsStore } from '@/stores/settings'
 
 const ALL_SENTINEL = 'ALL'
 const SEVERITIES: readonly Severity[] = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO', 'UNKNOWN']
-const STATUSES: readonly FindingStatus[] = ['OPEN', 'TRIAGED', 'RESOLVED', 'IGNORED']
 
 const SEVERITY_COLOR: Record<Severity, string> = {
   CRITICAL: 'var(--severity-critical)',
@@ -96,13 +93,6 @@ const SEVERITY_COLOR: Record<Severity, string> = {
   LOW: 'var(--severity-low)',
   INFO: 'var(--severity-info)',
   UNKNOWN: 'var(--severity-unknown)',
-}
-
-const FINDING_STATUS_COLOR: Record<FindingStatus, string> = {
-  OPEN: 'var(--severity-critical)',
-  TRIAGED: 'var(--status-warning)',
-  RESOLVED: 'var(--status-success)',
-  IGNORED: 'var(--muted-foreground)',
 }
 
 type VulnerabilityTab = 'findings' | 'images'
@@ -114,7 +104,7 @@ const settings = useSettingsStore()
 const route = useRoute()
 const router = useRouter()
 const { t, n } = useTidecheckI18n()
-const { severityLabels, findingStatusLabels } = useDomainLabels()
+const { severityLabels } = useDomainLabels()
 
 const activeTab = shallowRef<VulnerabilityTab>(
   route.query.tab === 'images' ? 'images' : 'findings',
@@ -142,21 +132,6 @@ const severityChartSegments = computed<DonutSegment[]>(() => {
       label: severityLabels.value[sev],
       value: counts.get(sev) ?? 0,
       color: SEVERITY_COLOR[sev],
-    }))
-    .filter((segment) => segment.value > 0)
-})
-
-const statusChartSegments = computed<DonutSegment[]>(() => {
-  const counts = new Map<FindingStatus, number>()
-  for (const item of findings.filteredItems) {
-    counts.set(item.status, (counts.get(item.status) ?? 0) + 1)
-  }
-  return STATUSES
-    .map((st) => ({
-      id: st,
-      label: findingStatusLabels.value[st],
-      value: counts.get(st) ?? 0,
-      color: FINDING_STATUS_COLOR[st],
     }))
     .filter((segment) => segment.value > 0)
 })
@@ -194,11 +169,6 @@ const topComponentChartBars = computed<HorizontalBarItem[]>(() => {
 function toggleSeverityFromChart(id: string): void {
   const sev = id as Severity
   findings.severity = findings.severity === sev ? '' : sev
-}
-
-function toggleStatusFromChart(id: string): void {
-  const st = id as FindingStatus
-  findings.status = findings.status === st ? '' : st
 }
 
 function toggleComponentFromChart(id: string): void {
@@ -256,7 +226,6 @@ const hasActiveFilters = computed(
 
 function applyRouteFilters(): void {
   const sev = route.query.severity
-  const st = route.query.status
   const img = route.query.imageId
   const q = route.query.q
   const sort = route.query.sortBy
@@ -265,8 +234,7 @@ function applyRouteFilters(): void {
 
   findings.severity =
     typeof sev === 'string' && SEVERITIES.includes(sev as Severity) ? (sev as Severity) : ''
-  findings.status =
-    typeof st === 'string' && STATUSES.includes(st as FindingStatus) ? (st as FindingStatus) : ''
+  findings.status = ''
   findings.imageId = typeof img === 'string' && Number(img) > 0 ? Number(img) : null
   findings.searchQuery = typeof q === 'string' ? q : ''
 
@@ -387,10 +355,6 @@ function onSeverityFilter(value: AcceptableValue): void {
   findings.severity = value === ALL_SENTINEL || typeof value !== 'string' ? '' : (value as Severity)
 }
 
-function onStatusFilter(value: AcceptableValue): void {
-  findings.status = value === ALL_SENTINEL || typeof value !== 'string' ? '' : (value as FindingStatus)
-}
-
 function onImageFilter(value: AcceptableValue): void {
   if (value === ALL_SENTINEL || typeof value !== 'string') {
     findings.imageId = null
@@ -412,20 +376,6 @@ function openDetails(finding: FindingView): void {
 function explainFinding(finding: FindingView): void {
   openDetails(finding)
   void findings.explain(finding.id)
-}
-
-async function changeStatus(id: number, next: FindingStatus): Promise<void> {
-  try {
-    await findings.setStatus(id, next)
-    toast.success(t('findings.statusUpdated'))
-  } catch (cause) {
-    toast.error(cause instanceof Error ? cause.message : t('findings.updateStatusFailed'))
-  }
-}
-
-function onRowStatusChange(id: number, value: AcceptableValue): void {
-  if (typeof value !== 'string') return
-  void changeStatus(id, value as FindingStatus)
 }
 
 function refreshOverview(): void {
@@ -523,26 +473,6 @@ function onScanQueued(): void {
             </Field>
 
             <Field>
-              <FieldLabel for="filter-status">{{ t('findings.status') }}</FieldLabel>
-              <Select
-                :model-value="findings.status || ALL_SENTINEL"
-                @update:model-value="onStatusFilter"
-              >
-                <SelectTrigger id="filter-status" class="w-full" :aria-label="t('findings.status')">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectItem :value="ALL_SENTINEL">{{ t('findings.all') }}</SelectItem>
-                    <SelectItem v-for="item in STATUSES" :key="item" :value="item">
-                      {{ findingStatusLabels[item] }}
-                    </SelectItem>
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            </Field>
-
-            <Field>
               <FieldLabel for="filter-image">{{ t('findings.imageFilter') }}</FieldLabel>
               <Select
                 :model-value="findings.imageId ? String(findings.imageId) : ALL_SENTINEL"
@@ -576,7 +506,7 @@ function onScanQueued(): void {
 
         <section
           v-if="findings.filteredItems.length"
-          class="grid gap-4 lg:grid-cols-3"
+          class="grid gap-4 lg:grid-cols-2"
         >
           <Card>
             <CardHeader>
@@ -589,21 +519,6 @@ function onScanQueued(): void {
                 :center-label="t('dashboard.totalFindings')"
                 :aria-label="t('findings.chartBySeverity')"
                 @select="toggleSeverityFromChart"
-              />
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle class="text-sm font-medium">{{ t('findings.chartByStatus') }}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <DonutChart
-                :segments="statusChartSegments"
-                :center-value="n(findings.filteredItems.length, 'integer')"
-                :center-label="t('dashboard.totalFindings')"
-                :aria-label="t('findings.chartByStatus')"
-                @select="toggleStatusFromChart"
               />
             </CardContent>
           </Card>
@@ -669,12 +584,6 @@ function onScanQueued(): void {
                   :direction="findingSortDir"
                   @sort="toggleFindingSort('created')"
                 />
-                <SortableTableHead
-                  :label="t('findings.status')"
-                  :active="findingSortBy === 'status'"
-                  :direction="findingSortDir"
-                  @sort="toggleFindingSort('status')"
-                />
                 <TableHead class="text-right">{{ t('common.actions') }}</TableHead>
               </TableRow>
             </TableHeader>
@@ -705,27 +614,6 @@ function onScanQueued(): void {
                 </TableCell>
                 <TableCell class="text-xs">
                   <TimestampCell :value="finding.createdAt" mode="relative" />
-                </TableCell>
-                <TableCell @click.stop>
-                  <Select
-                    :model-value="finding.status"
-                    @update:model-value="(value) => onRowStatusChange(finding.id, value)"
-                  >
-                    <SelectTrigger
-                      size="sm"
-                      class="w-32"
-                      :aria-label="`${finding.vulnId} ${t('findings.status')}`"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        <SelectItem v-for="item in STATUSES" :key="item" :value="item">
-                          {{ findingStatusLabels[item] }}
-                        </SelectItem>
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
                 </TableCell>
                 <TableCell class="text-right" @click.stop>
                   <div class="flex justify-end gap-1">
@@ -803,7 +691,6 @@ function onScanQueued(): void {
     <FindingDetailSheet
       v-model:open="detailOpen"
       :finding="selectedFinding"
-      @status-change="changeStatus"
     />
 
     <TriggerScanSheet

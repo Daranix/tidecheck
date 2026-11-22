@@ -73,7 +73,7 @@ function toggleJobSort(column: JobSort): void {
         </DialogDescription>
       </DialogHeader>
 
-      <ScrollArea class="max-h-[65vh]">
+      <ScrollArea class="min-h-0 max-h-[65vh]">
         <Alert v-if="schedules.runsError" variant="destructive" class="mb-4">
           <AlertCircle aria-hidden="true" />
           <AlertTitle>{{ t('common.errorPrefix') }}</AlertTitle>

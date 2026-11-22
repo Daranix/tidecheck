@@ -98,7 +98,7 @@ function stop(): void {
       <AiMarkdown
         v-if="hasText"
         :content="explanation?.text ?? ''"
-        class="rounded-md border border-border bg-card p-3 text-foreground"
+        class="max-h-96 overflow-y-auto rounded-md border border-border bg-card p-3 text-foreground"
       />
     </div>
   </section>

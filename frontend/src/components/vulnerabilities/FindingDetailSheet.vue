@@ -1,19 +1,9 @@
 <script setup lang="ts">
-import type { AcceptableValue } from 'reka-ui'
-import type { FindingStatus, FindingView } from '@/api/types'
+import type { FindingView } from '@/api/types'
 import SeverityBadge from '@/components/shared/SeverityBadge.vue'
 import TimestampCell from '@/components/shared/TimestampCell.vue'
 import { Badge } from '@/components/ui/badge'
-import { Field, FieldLabel } from '@/components/ui/field'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import {
   Sheet,
@@ -24,7 +14,6 @@ import {
 } from '@/components/ui/sheet'
 import FindingExplanationPanel from '@/components/vulnerabilities/FindingExplanationPanel.vue'
 import { useTidecheckI18n } from '@/i18n'
-import { useDomainLabels } from '@/i18n/domain'
 import { useSettingsStore } from '@/stores/settings'
 
 const open = defineModel<boolean>('open', { default: false })
@@ -33,20 +22,8 @@ const { finding } = defineProps<{
   finding: FindingView | null
 }>()
 
-const emit = defineEmits<{
-  statusChange: [id: number, status: FindingStatus]
-}>()
-
 const settings = useSettingsStore()
 const { t } = useTidecheckI18n()
-const { findingStatusLabels } = useDomainLabels()
-
-const STATUSES: readonly FindingStatus[] = ['OPEN', 'TRIAGED', 'RESOLVED', 'IGNORED']
-
-function onStatusUpdate(value: AcceptableValue): void {
-  if (!finding || typeof value !== 'string') return
-  emit('statusChange', finding.id, value as FindingStatus)
-}
 </script>
 
 <template>
@@ -59,7 +36,7 @@ function onStatusUpdate(value: AcceptableValue): void {
         <SheetDescription>{{ t('findings.triageDescription') }}</SheetDescription>
       </SheetHeader>
 
-      <ScrollArea v-if="finding" class="flex-1 px-4 pb-6">
+      <ScrollArea v-if="finding" class="min-h-0 flex-1 px-4 pb-6">
         <div class="flex flex-col gap-5">
           <div class="flex flex-wrap items-center gap-2">
             <SeverityBadge :severity="finding.severity" />
@@ -83,26 +60,6 @@ function onStatusUpdate(value: AcceptableValue): void {
               </dd>
             </div>
           </dl>
-
-          <Field>
-            <FieldLabel for="detail-finding-status">{{ t('findings.status') }}</FieldLabel>
-            <Select :model-value="finding.status" @update:model-value="onStatusUpdate">
-              <SelectTrigger
-                id="detail-finding-status"
-                class="w-full"
-                :aria-label="t('findings.status')"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem v-for="option in STATUSES" :key="option" :value="option">
-                    {{ findingStatusLabels[option] }}
-                  </SelectItem>
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </Field>
 
           <FindingExplanationPanel
             v-if="settings.findingExplanationAvailable"

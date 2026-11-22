@@ -445,7 +445,7 @@ describe('Views and AppShell', () => {
   it('applies route query filters on initial VulnerabilitiesView mount', async () => {
     const i18n = createTestI18n('en')
     const router = makeRouter()
-    await router.push('/vulnerabilities?severity=CRITICAL&status=OPEN')
+    await router.push('/vulnerabilities?severity=CRITICAL')
     await router.isReady()
 
     mockedApiFetch.mockResolvedValue([])
@@ -455,7 +455,7 @@ describe('Views and AppShell', () => {
     })
     await flushPromises()
 
-    expect(mockedApiFetch).toHaveBeenCalledWith('/findings?severity=CRITICAL&status=OPEN', {
+    expect(mockedApiFetch).toHaveBeenCalledWith('/findings?severity=CRITICAL', {
       signal: expect.any(AbortSignal),
     })
   })

@@ -103,7 +103,7 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
         </div>
       </SheetHeader>
 
-      <ScrollArea class="flex-1 px-4 pb-6">
+      <ScrollArea class="min-h-0 flex-1 px-4 pb-6">
         <Alert v-if="scans.historyError" variant="destructive" class="mb-4">
           <AlertCircle aria-hidden="true" />
           <AlertTitle>{{ t('common.errorPrefix') }}</AlertTitle>
