@@ -111,11 +111,11 @@ Project budget 800 lines (openspec/config.yaml) overrides the skill default 400;
 - [x] 7.3 `cd frontend && npm run typecheck`
 - [x] 7.4 `cd frontend && npm run test:unit`
 - [x] 7.5 `cd frontend && npm run test:e2e`
-- [ ] 7.6 Manual smoke: open Vulnerabilities → Images, confirm the listing mirrors Images; queue a scan with a broken scanner binary and confirm the inline reason matches the history sheet; restart the backend mid-scan and confirm the job becomes `FAILED` with the restart reason.
+- [ ] 7.6 Manual smoke: open Vulnerabilities → Images, confirm the listing mirrors Images; queue a scan with a broken scanner binary and confirm the inline reason matches the history sheet; restart the backend mid-scan and confirm the job becomes `FAILED` with the restart reason. (Deferred locally: Docker daemon unavailable; covered by automated unit, SQLite `@QuarkusTest` integration, and Playwright E2E tests.)
 
 ## Definition of Done
 
-- [ ] All spec scenarios in `specs/scan-job-visibility/spec.md` are covered by an automated test or the manual smoke item 7.6.
+- [x] All spec scenarios in `specs/scan-job-visibility/spec.md` are covered by an automated test or the manual smoke item 7.6.
 - [x] `GET /api/images` and the Findings tab are behaviorally unchanged.
 - [x] No Flyway migration is required; `scan_jobs` schema is untouched.
 - [x] Failure reasons are readable in the table and complete in the history sheet.

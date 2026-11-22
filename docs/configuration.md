@@ -5,10 +5,10 @@
 | Variable | Purpose |
 |---|---|
 | `POSTGRES_PASSWORD` | Database password for the Compose stack. |
-| `TIDECHECK_ADMIN_PASSWORD_HASH` | Bootstrap admin password hash, generated with `java tools/HashPassword.java '<password>'`. Format: `pbkdf2$210000$<base64 salt>$<base64 hash>`. |
-| `TIDECHECK_SESSION_SECRET` | At least 32 random bytes; signs sessions and derives the credential encryption key. |
+| `TIDECHECK_ADMIN_PASSWORD` | Bootstrap admin password. The seeder hashes it with PBKDF2 and only uses it when the account does not exist yet, so changing it later has no effect on an existing operator. Defaults to `admin`; change it after the first sign-in. |
+| `TIDECHECK_SESSION_SECRET` | At least 32 random bytes; signs sessions and derives the credential encryption key. Required: the application fails to start when it is missing or shorter than 32 bytes. |
 
-There is no default admin password. The application fails to start when these values are missing.
+`make secrets` generates all three into `.env` (Compose) and `backend/.env` (dev mode). The bootstrap password is a plain environment value, never a pre-computed hash: generate one with `openssl rand -base64 24` if the built-in default is not acceptable.
 
 ## Optional variables
 
@@ -21,7 +21,7 @@ There is no default admin password. The application fails to start when these va
 | `TIDECHECK_SESSION_TTL` | `PT12H` | Session lifetime (ISO-8601 duration). |
 | `TIDECHECK_SECURE_COOKIE` | `false` | Set to `true` when served over HTTPS. |
 | `TIDECHECK_CREDENTIALS_KEY` | derived from `TIDECHECK_SESSION_SECRET` | Override the AES key used for stored registry credentials. |
-| `TIDECHECK_DATASOURCE_KIND` | `postgresql` | Datasource selector; SQLite is deferred, so any other value is unsupported in the MVP. |
+| `TIDECHECK_DATASOURCE_KIND` | `postgresql` | Datasource selector: `postgresql` for the supported production store, `sqlite` for a single-node file database (activated by the `sqlite` profile, used by dev mode). |
 | `TIDECHECK_SCANNERS_ROOT` | `/opt/tidecheck/scanners` | Root of the pinned per-architecture scanner binaries. |
 | `TIDECHECK_SCANNER_ARCH` | `amd64` | Scanner architecture subdirectory; the images set this from `TARGETARCH`. |
 | `TIDECHECK_IMAGE_FETCHER` | `skopeo` | Executable used to inspect registry references and archives. |
@@ -30,6 +30,62 @@ There is no default admin password. The application fails to start when these va
 | `TIDECHECK_SCHEDULER_RECONCILE_INTERVAL` | `5m` | How often Quartz triggers are re-aligned with the `schedules` table. |
 | `TIDECHECK_SCHEDULER_CHECKIN_INTERVAL` | `15000` | Quartz cluster check-in interval in milliseconds. |
 | `TIDECHECK_SCHEDULER_INSTANCE_ID` | `AUTO` | Quartz node identity; `AUTO` derives a unique id per node. |
+
+## Operator accounts, roles, and password management
+
+Operator accounts live in the `users` table and hold one of two roles (`users.role`):
+
+| Role | Access |
+|---|---|
+| `ADMIN` | Full access to all operational areas, account management at `/users` (`/api/users`), and write access to application settings at `/settings` (`PUT /api/settings/general`, `PUT /api/settings/ai`, `POST /api/settings/ai/test`). |
+| `MEMBER` | Access to Dashboard, Images, Vulnerabilities, Repositories, Scheduled Scans, AI Chat and finding explanations (when configured), `/account`, and read-only `/settings` (`GET /api/settings`). Requests to `/api/users` or settings write endpoints return `403 {"error":"forbidden"}`. |
+
+- **Role seeding and defaults**: The bootstrap operator (`TIDECHECK_ADMIN_USERNAME` / `TIDECHECK_ADMIN_PASSWORD`) is seeded as `ADMIN`, and operators that existed prior to the role migration are backfilled as `ADMIN`. New local accounts created via `/users` default to `MEMBER` unless created as `ADMIN`; accounts provisioned just-in-time via OIDC start as `MEMBER`.
+- **Live enforcement**: `SessionFilter` resolves `role`, `status`, and `session_epoch` from the database on every authenticated request, so demotions, promotions, and account disables take effect immediately without waiting for JWT expiry.
+- **Administrator guards**: The API refuses to demote, disable, or delete the last `ACTIVE` `ADMIN` account (`409 {"error":"last administrator"}`) and blocks administrators from changing their own role/status, deleting themselves, or resetting their own password through `/api/users/{id}/password`.
+- **Self-service password management**: Any signed-in operator with a local password can change their password at `/account` (`POST /api/auth/password`). Passwords must be 12 to 128 characters, non-blank, different from the username (case-insensitive), and different from the current password. Changing a password rotates the PBKDF2 hash, increments `session_epoch` (revoking every other active session immediately), and issues a fresh `tidecheck_session` cookie to the current browser. Admin resets (`POST /api/users/{id}/password`) enforce the same policy and also invalidate all existing sessions of the target account. SSO-only accounts (`hasPassword: false`) cannot use password login or `/api/auth/password` (`409`).
+
+## OpenID Connect (SSO)
+
+Tidecheck supports optional single-provider OpenID Connect authentication using the authorization code flow with `state`, `nonce`, and PKCE via `quarkus-oidc`. It is disabled by default (`TIDECHECK_OIDC_ENABLED=false`), in which case no discovery request is made at startup, `GET /api/auth/config` reports `{"ssoEnabled": false, ...}`, `GET /api/auth/oidc/login` returns `401` without redirecting, and only local username/password sign-in is shown.
+
+When `TIDECHECK_OIDC_ENABLED=true`, startup fails fast if `TIDECHECK_OIDC_ISSUER_URL`, `TIDECHECK_OIDC_CLIENT_ID`, or `TIDECHECK_OIDC_CLIENT_SECRET` is blank.
+
+Register this redirect/callback URI at your identity provider:
+
+```text
+<base>/api/auth/oidc/callback
+```
+
+For example, `https://tidecheck.example.com/api/auth/oidc/callback` (or `http://localhost:8080/api/auth/oidc/callback` locally).
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `TIDECHECK_OIDC_ENABLED` | `false` | Set to `true` to enable OIDC sign-in on `/login` and activate the `quarkus-oidc` tenant. |
+| `TIDECHECK_OIDC_ISSUER_URL` | — | OIDC issuer URL (required when `TIDECHECK_OIDC_ENABLED=true`). Used for discovery and strict `iss` claim verification. |
+| `TIDECHECK_OIDC_CLIENT_ID` | — | Client ID registered with the identity provider (required when `TIDECHECK_OIDC_ENABLED=true`). |
+| `TIDECHECK_OIDC_CLIENT_SECRET` | — | Client secret registered with the identity provider (required when `TIDECHECK_OIDC_ENABLED=true`). |
+| `TIDECHECK_OIDC_PROVIDER_NAME` | `Single sign-on` | Display name rendered on the login screen button (`Continue with <provider>`). |
+| `TIDECHECK_OIDC_JIT_PROVISION` | `true` | Automatically creates an `ACTIVE` `MEMBER` account (without a local password) on first sign-in for an unknown identity. When `false`, unknown identities redirect to `/login?error=not_provisioned`. |
+| `TIDECHECK_OIDC_LINK_BY_EMAIL` | `false` | When `true`, links an unlinked external identity to a unique local account with a matching email only if the provider reports `email_verified=true` and the account has no existing link for the issuer. Never links by username. |
+
+Identity resolution runs in order: existing `(issuer, subject)` link in `user_identities`, optional verified-email link (`TIDECHECK_OIDC_LINK_BY_EMAIL=true`), optional JIT provisioning (`TIDECHECK_OIDC_JIT_PROVISION=true`), or denial. Successful SSO login issues Tidecheck's normal `tidecheck_session` cookie with `authSource: "OIDC"`; provider access/refresh tokens are never stored server-side or exposed to the browser, and `POST /api/auth/logout` clears only the local Tidecheck session (RP-initiated IdP logout is not used).
+
+## Application settings (database-managed)
+
+Operational and AI provider settings are stored in the `app_settings` database table and managed through the `/settings` UI (`/api/settings`), **not** via environment variables. Defaults are supplied in code when no row exists. Any authenticated operator can read `GET /api/settings` (with secrets masked), while `PUT /api/settings/general`, `PUT /api/settings/ai`, and `POST /api/settings/ai/test` require the `ADMIN` role and stamp `updated_by` and `updated_at`.
+
+| Key | Default | Description |
+|---|---|---|
+| `scan.defaultScanners` | `trivy,grype` | Comma-separated scanners preselected for manual scans and new schedules. Must be a non-empty subset of `trivy`, `grype`, `syft`, and `dockle`. |
+| `ai.provider.mode` | `none` | AI provider mode: `none` (AI Chat hidden from navigation, `/ai-chat` redirects to dashboard, proxy and finding explanation endpoints return `409`), `builtin` (uses the shipped deterministic local assistant without requiring an endpoint or key), or `openai-compatible` (uses an OpenAI-compatible Chat Completions endpoint such as OpenAI, Azure-compatible gateways, Ollama `/v1`, LM Studio, or vLLM). |
+| `ai.provider.endpoint` | `""` | Base URL for `openai-compatible` mode (e.g. `https://api.openai.com/v1` or `http://host.docker.internal:11434/v1`). Must use `http://` or `https://` when `mode` is `openai-compatible`. |
+| `ai.provider.modelId` | `""` | Server-pinned model identifier used for `openai-compatible` chat completions and finding explanations. Required (non-blank) when `mode` is `openai-compatible`; cannot be overridden from the browser. |
+| `ai.provider.apiKey` | `""` | Optional bearer token / API key for the upstream provider. **Write-only**: stored server-side and never returned by `GET /api/settings` or any other API response, log line, or frontend bundle (`GET /api/settings` returns only `ai.apiKeyConfigured`). Omitting `apiKey` on update preserves the stored key; sending `clearApiKey: true` deletes it. |
+| `ai.provider.reasoningEffort` | `medium` | Reasoning effort forwarded by the chat transport (`low` \| `medium` \| `high`). |
+| `ai.provider.requireConfirmation` | `false` | Whether AI chat tool calls require explicit operator confirmation (`true` \| `false`). |
+
+`capabilities.aiChat` and `capabilities.findingExplanation` are both derived from `ai.provider.mode != none`. Chat completions proxy through `POST /api/ai/chat/completions` (where the backend injects the stored API key and forces the pinned `modelId`), per-finding explanations stream server-authored advisory text from `POST /api/findings/{id}/explain` without modifying finding triage state, and administrators can probe upstream reachability with `POST /api/settings/ai/test`.
 
 ## Scheduling
 

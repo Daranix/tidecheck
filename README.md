@@ -5,10 +5,12 @@ Container CVE analysis for registry images and docker-archive imports. Tidecheck
 - **Backend**: Quarkus 3.40 on Java 21 bytecode / Java 25 LTS runtime (native GraalVM/Mandrel build, JVM fallback), PostgreSQL via Flyway.
 - **Frontend**: Vue 3 (`<script setup>`), TypeScript, Vue Router 5, Pinia 4, `@vueuse/core` (`useAsyncState` / `useAsyncData`), Tailwind CSS 4, `shadcn-vue`, `vee-validate` + Zod v4, `date-fns` v4, and `vue-i18n`.
 - **Packaging**: Unified single container image bundling the Vue SPA inside Quarkus (`META-INF/resources`), the backend runtime, and pinned `linux/amd64` / `linux/arm64` scanners on port `8080`; no Docker socket and no scanner downloads at runtime.
-- **Areas**: Dashboard, Images, Vulnerabilities, Repositories, Scheduled Scans.
+- **Areas**: Dashboard, Images, Vulnerabilities, Repositories, Scheduled Scans, AI Chat (visible when an AI provider is configured in Settings), Settings, Users (admin), and Account.
+- **Access control & SSO**: Role-based local accounts (`ADMIN` / `MEMBER`), self-service password rotation at `/account`, admin account lifecycle management at `/users`, and optional single-provider OpenID Connect (OIDC) SSO via `TIDECHECK_OIDC_*` (`<base>/api/auth/oidc/callback`).
+- **Settings & AI assistance**: Database-backed settings (`app_settings`) managed by administrators at `/settings` (default scanners, AI provider mode `none` | `builtin` | `openai-compatible`, pinned model, and write-only server-side API key). AI Chat stays hidden from navigation until a provider is configured in Settings, and findings expose streaming advisory AI explanations in Vulnerabilities and Image Detail when enabled.
 - **Registries**: Docker Hub, GHCR, GitLab, Gitea/Forgejo, generic OCI, Nexus3, Azure Container Registry and Google Artifact Registry, each with its own validation adapter (local checks only; no network calls during validation).
 
-See [docs/configuration.md](docs/configuration.md) for environment variables, TLS and rollback, and [docs/license.md](docs/license.md) for provenance.
+See [docs/configuration.md](docs/configuration.md) for environment variables, roles, SSO, persisted settings, TLS and rollback, and [docs/license.md](docs/license.md) for provenance.
 
 ## Repository layout
 
@@ -19,8 +21,8 @@ docker/Dockerfile             Unified JVM image (Vue SPA + Quarkus + scanners, p
 docker/Dockerfile.native      Unified native image (Vue SPA + Mandrel + scanners, pinned bases)
 scanners/                     Pinned scanner versions and SHA-256 checksums
 docker-compose.example.yml    Local/production-style stack (PostgreSQL + unified Tidecheck)
-tools/HashPassword.java       PBKDF2 bootstrap password generator
-openspec/changes/tidecheck-mvp/  SDD proposal, specs, design and tasks
+tools/HashPassword.java       Standalone PBKDF2 hash generator (not used by the bootstrap flow)
+openspec/changes/             SDD proposals, specs, designs and tasks
 .github/workflows/            CI, draft release and publish pipelines
 ```
 
@@ -43,10 +45,9 @@ On Windows, `make dev` opens one terminal per service. Rotate local secrets with
 
 ## Local development
 
-Generate the bootstrap secrets first:
+Generate the session secret first:
 
 ```bash
-java tools/HashPassword.java 'choose-a-password'
 openssl rand -hex 32
 ```
 
@@ -54,13 +55,15 @@ Backend:
 
 ```bash
 cd backend
-export TIDECHECK_ADMIN_PASSWORD_HASH='pbkdf2$...'
+export TIDECHECK_ADMIN_PASSWORD='choose-a-password'
 export TIDECHECK_SESSION_SECRET='<32 random bytes>'
 export DATABASE_URL=jdbc:postgresql://localhost:5432/tidecheck
 export POSTGRES_USER=tidecheck
 export POSTGRES_PASSWORD=tidecheck
 mvn quarkus:dev
 ```
+
+The bootstrap password is hashed on first start and ignored once the operator exists. `make dev` generates it for you and prints it once.
 
 The API and bundled SPA listener runs on `http://localhost:8080`; readiness is exposed at `/q/health/ready`.
 
@@ -95,11 +98,13 @@ The integration profile uses Testcontainers/Dev Services and cannot run without 
 
 ```bash
 cp docker-compose.example.yml docker-compose.yml
-# Set POSTGRES_PASSWORD, TIDECHECK_ADMIN_PASSWORD_HASH and TIDECHECK_SESSION_SECRET
+# Set POSTGRES_PASSWORD, TIDECHECK_ADMIN_PASSWORD and TIDECHECK_SESSION_SECRET
 docker compose up -d --build
 ```
 
 The stack binds Tidecheck to `127.0.0.1:8080` only. Terminate TLS at a reverse proxy and set `TIDECHECK_SECURE_COOKIE=true` before exposing it. See [docs/configuration.md](docs/configuration.md#tls).
+
+To enable single-provider OpenID Connect SSO, configure the `TIDECHECK_OIDC_*` variables shown in `docker-compose.example.yml` and register `<base>/api/auth/oidc/callback` at your provider. Application settings (default scanners and AI provider configuration) are managed by administrators in `/settings` and persisted in PostgreSQL/SQLite (`app_settings`), not in browser storage.
 
 ## Releases
 
@@ -111,4 +116,4 @@ All workflow actions are SHA-pinned, jobs declare least-privilege `permissions:`
 
 ## Status
 
-All five work units of `openspec/changes/tidecheck-mvp/tasks.md` are implemented and extended with full-stack UI/validation hardening and unified single-container packaging. SQLite remains deferred behind `tidecheck.datasource.kind`; PostgreSQL is the supported datasource.
+`openspec/changes/tidecheck-mvp` and `openspec/changes/image-scan-visibility` form the implemented core platform with unified single-container packaging, while `openspec/changes/user-accounts-and-sso` and `openspec/changes/ai-provider-settings` cover operator roles, self-service passwords, OIDC SSO, centralized Settings, AI Chat gating, and per-finding AI explanations. PostgreSQL is the supported production datasource; SQLite is available for single-node local usage via `QUARKUS_PROFILE=sqlite` or `TIDECHECK_DATASOURCE_KIND=sqlite`.

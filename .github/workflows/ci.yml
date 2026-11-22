@@ -83,7 +83,7 @@ jobs:
       - name: Validate compose example
         env:
           POSTGRES_PASSWORD: ci-only
-          TIDECHECK_ADMIN_PASSWORD_HASH: pbkdf2$210000$c2FsdHNhbHRzYWx0c2FsdA==$IclptZBMpOUErgp0d66WvC+1MbcGwlU/DdiVK1+1IXQ=
+          TIDECHECK_ADMIN_PASSWORD: ci-only
           TIDECHECK_SESSION_SECRET: ci-only-session-secret-at-least-thirty-two-bytes
         run: docker compose -f docker-compose.example.yml config --quiet
       - name: Unified Tidecheck JVM image

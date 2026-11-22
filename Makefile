@@ -19,10 +19,13 @@ COMPOSE    ?= docker compose
 COMPOSE_FILE ?= docker-compose.example.yml
 COMPOSE_CMD  = $(COMPOSE) -f $(COMPOSE_FILE) --env-file .env
 
+# Optional OpenID Connect variables (TIDECHECK_OIDC_*) can be added to .env (Compose)
+# or backend/.env (dev mode); see docs/configuration.md for details.
 -include backend/.env
 
 IMAGE ?= tidecheck:local
 
+# Pass QUARKUS_PROFILE=sqlite to target the local SQLite database for Flyway commands.
 ifeq ($(QUARKUS_PROFILE),sqlite)
   SQLITE_PATH      ?= $(or $(TIDECHECK_SQLITE_PATH),tidecheck.db)
   FLYWAY_URL       ?= jdbc:sqlite:$(SQLITE_PATH)
@@ -65,7 +68,7 @@ help:
 	@echo   test-all          Everything above plus npm audit
 	@echo   audit             npm audit --audit-level=high
 	@echo   typecheck         vue-tsc --noEmit
-	@echo   migrate           Run Flyway database migrations
+	@echo   migrate           Run Flyway database migrations (QUARKUS_PROFILE=sqlite for SQLite)
 	@echo   migrate-info      Show Flyway migration status
 	@echo   migrate-validate  Validate applied Flyway migrations
 	@echo   migrate-repair    Repair Flyway schema history table

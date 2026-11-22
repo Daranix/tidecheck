@@ -61,6 +61,6 @@ writeFileSync(composeEnv, [
 
 console.log(`Admin username: ${adminUsername}`)
 console.log(`Admin password: ${adminPassword}${process.env.ADMIN_PASSWORD ? '' : ' (built-in default)'}`)
-console.log('Rotate the password by changing it after signing in, or run `make admin-reset`')
-console.log('to delete the row so the next startup reseeds the default.')
+console.log('Rotate the password from the Account page after signing in, or delete the')
+console.log('operator row so the next startup reseeds the bootstrap password.')
 console.log('Wrote .env and backend/.env')

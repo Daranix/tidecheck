@@ -90,10 +90,10 @@
 
 ## Success Criteria
 
-- [ ] Vulnerabilities shows two tabs; Findings behavior and deep links (`severity`, `status`, `imageId`, `q`) are unchanged.
-- [ ] Images tab lists every active image with its latest scan status, timestamps, duration, and total scan count.
-- [ ] A `FAILED` last scan shows a readable reason inline and the full reason in the history sheet.
-- [ ] History sheet lists every job for the selected image, newest first.
-- [ ] `GET /api/scans/overview` and `GET /api/scans?imageId=` are authenticated, tested, and documented in design.md.
-- [ ] Jobs interrupted by a restart no longer remain `RUNNING` forever.
-- [ ] `mvn -B verify`, `npm run typecheck`, `npm run test:unit`, and `npm run test:e2e` pass.
+- [x] Vulnerabilities shows two tabs; Findings behavior and deep links (`severity`, `status`, `imageId`, `q`) are unchanged.
+- [x] Images tab lists every active image with its latest scan status, timestamps, duration, and total scan count.
+- [x] A `FAILED` last scan shows a readable reason inline and the full reason in the history sheet.
+- [x] History sheet lists every job for the selected image, newest first.
+- [x] `GET /api/scans/overview` and `GET /api/scans?imageId=` are authenticated, tested, and documented in design.md.
+- [x] Jobs interrupted by a restart no longer remain `RUNNING` forever.
+- [x] `mvn -B verify`, `npm run typecheck`, `npm run test:unit`, and `npm run test:e2e` pass.

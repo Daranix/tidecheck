@@ -3,30 +3,47 @@ schema: spec-driven
 strict_tdd: false
 
 context: |
-  Project: tidecheck — planned container CVE analysis tool; no source code exists yet.
-  Detected stack: none (no manifest, source files, CI config, or test config).
-  Planned stack (RFP.txt): Quarkus on GraalVM; Vue + shadcn + Tailwind; SQLite or PostgreSQL; multi-arch Docker (amd64/arm64); GitHub Actions release pipeline; docker-compose.example.yml.
-  Reference product: HarborGuard (Next.js 15, React 19, Tailwind 4, Prisma 6, PostgreSQL, AGPL-3.0) — functional reference only, not the detected stack.
-  Architecture: undefined; planned sidebar areas — Dashboard, Images, Vulnerabilities, Repositories, Scheduled Scans.
-  Testing: no runner detected; strict TDD disabled until test tooling exists.
-  Style: undefined; no lint, format, or type-check conventions detected.
+  Project: tidecheck — container CVE analysis tool running Trivy, Grype, Syft, and Dockle against registry images and docker-archive imports, normalizing findings into one model and keeping raw scanner reports as job artifacts.
+  Detected stack:
+    - Backend: Quarkus 3.40.1.2 (Java 21 bytecode / Temurin Java 25 in CI), Hibernate ORM with Panache, Flyway (postgresql + sqlite), Quartz, quarkus-oidc, Lombok, MapStruct.
+    - Frontend: Vue 3 (<script setup>), TypeScript, Vite, Vue Router 5, Pinia 4, @vueuse/core, Tailwind CSS 4, shadcn-vue / reka-ui, vee-validate + Zod v4, date-fns v4, vue-i18n (en/es), Vercel AI SDK (ai, @ai-sdk/vue, @ai-sdk/openai-compatible).
+    - Packaging & CI: Unified single container image (JVM + Mandrel native) bundling the Vue SPA in META-INF/resources plus pinned linux/amd64 and linux/arm64 scanners; docker-compose.example.yml; GitHub Actions CI, draft release, and publish workflows.
+  Architecture: Quarkus REST (/api/*) + SpaRoutingFilter, cookie-based HS256 JWT sessions (SessionFilter) with ADMIN/MEMBER roles and optional OIDC SSO, database-backed app_settings; sidebar areas — Dashboard, Images, Vulnerabilities, Repositories, Scheduled Scans, AI Chat (capability-gated), Settings, Users (ADMIN-only), Account.
+  Testing: Backend unit tests (`cd backend && mvn -B verify`), backend integration tests (`cd backend && mvn -B verify -Pintegration`, requires Docker), frontend typecheck (`cd frontend && npm run typecheck`), frontend unit tests (`cd frontend && npm run test:unit`), and Playwright E2E (`cd frontend && npm run test:e2e`).
+  Style: Backend uses Quarkus/CDI/Panache + Lombok/MapStruct conventions; frontend uses Vue 3 `<script setup>` TypeScript + shadcn-vue + structurally identical en/es i18n via schema.ts.
   Persistence: hybrid (OpenSpec files + Engram); delivery auto-forecast; review budget 800 lines.
 
 testing:
-  detected_on: "2026-11-18"
-  available: false
-  runner: none
+  detected_on: "2026-11-22"
+  available: true
+  runner: maven-surefire + vitest + playwright
   strict_tdd: false
-  reason: "No test runner, build manifest, or CI configuration detected. Testing capabilities are unavailable."
+  reason: "Backend Maven/JUnit 5 (unit and -Pintegration via Dev Services) and frontend typecheck/Vitest/Playwright runners are configured."
   layers:
-    unit: { available: false, tool: null }
-    integration: { available: false, tool: null }
-    e2e: { available: false, tool: null }
-  coverage: { available: false, command: null }
+    unit:
+      available: true
+      tool: "JUnit 5 + Mockito (backend); Vitest + Vue Test Utils (frontend)"
+      commands:
+        - "cd backend && mvn -B verify"
+        - "cd frontend && npm run test:unit"
+    integration:
+      available: true
+      tool: "JUnit 5 + Quarkus @QuarkusTest + Dev Services + REST Assured"
+      command: "cd backend && mvn -B verify -Pintegration"
+    e2e:
+      available: true
+      tool: "Playwright (Chromium)"
+      command: "cd frontend && npm run test:e2e"
+  coverage:
+    available: true
+    commands:
+      - "cd backend && mvn -B verify"
+      - "cd frontend && npm run test:unit"
   quality:
     linter: { available: false, command: null }
-    type_checker: { available: false, command: null }
+    type_checker: { available: true, command: "cd frontend && npm run typecheck" }
     formatter: { available: false, command: null }
+    audit: { available: true, command: "cd frontend && npm audit --audit-level=high" }
 
 delivery:
   strategy: auto-forecast
@@ -34,7 +51,7 @@ delivery:
 
 rules:
   proposal:
-    - Separate detected facts from planned intent; never present RFP goals as detected stack.
+    - Separate detected facts from planned intent; never present planned capabilities as existing code.
     - Include a rollback plan for risky changes.
   specs:
     - Use Given/When/Then for scenarios.
@@ -46,12 +63,13 @@ rules:
     - Group by phase with hierarchical numbering.
     - Keep tasks completable in one session.
   apply:
-    - Follow existing code patterns once source exists.
+    guidelines:
+      - Follow existing backend (Quarkus/Panache/Lombok) and frontend (Vue 3 script-setup TS/shadcn-vue) conventions.
     tdd: false
-    test_command: ""
+    test_command: "cd backend && mvn -B verify && cd ../frontend && npm run typecheck && npm run test:unit"
   verify:
-    test_command: ""
-    build_command: ""
+    test_command: "cd backend && mvn -B verify && mvn -B verify -Pintegration && cd ../frontend && npm run typecheck && npm run test:unit && npm run test:e2e"
+    build_command: "make build"
     coverage_threshold: 0
   archive:
     - Warn before merging destructive deltas.

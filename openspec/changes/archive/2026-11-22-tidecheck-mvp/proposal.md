@@ -80,8 +80,8 @@
 
 ## Success Criteria
 
-- [ ] 5 views; image/repo/schedule CRUD.
-- [ ] 4 scanners; findings + raw report stored.
-- [ ] Cron scan + history recorded.
-- [ ] `v*.*.*` → draft + artifacts; publish → ghcr multi-arch.
-- [ ] Compose stack starts; anonymous access denied.
+- [x] 5 views; image/repo/schedule CRUD.
+- [x] 4 scanners; findings + raw report stored.
+- [x] Cron scan + history recorded.
+- [x] `v*.*.*` → draft + artifacts; publish → ghcr multi-arch.
+- [x] Compose stack starts; anonymous access denied.
