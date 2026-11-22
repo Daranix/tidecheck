@@ -1,5 +1,8 @@
 package io.tidecheck.api;
 
+import io.smallrye.common.annotation.Blocking;
+import io.tidecheck.ai.FindingExplanationService;
+import io.tidecheck.ai.UpstreamAiClient;
 import io.tidecheck.domain.Finding;
 import io.tidecheck.triage.TriageService;
 import io.tidecheck.triage.TriageService.FindingView;
@@ -9,13 +12,14 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.PATCH;
+import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.util.List;
+import jakarta.ws.rs.core.StreamingOutput;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 
@@ -25,6 +29,7 @@ import lombok.RequiredArgsConstructor;
 public class FindingResource {
 
     private final TriageService triageService;
+    private final FindingExplanationService explanationService;
 
     public record StatusRequest(@NotBlank(message = "status is required") String status) {
     }
@@ -57,6 +62,32 @@ public class FindingResource {
                         .type(MediaType.APPLICATION_JSON_TYPE)
                         .entity(Map.of("error", "finding not found"))
                         .build();
+    }
+
+    @POST
+    @Path("/{id}/explain")
+    @Blocking
+    @Produces("text/plain; charset=utf-8")
+    public Response explain(@PathParam("id") Long id) {
+        try {
+            StreamingOutput output = explanationService.prepareExplanation(id);
+            return Response.ok(output, "text/plain; charset=utf-8").build();
+        } catch (FindingExplanationService.FindingNotFoundException exception) {
+            return Response.status(Response.Status.NOT_FOUND)
+                    .type(MediaType.APPLICATION_JSON_TYPE)
+                    .entity(Map.of("error", "finding not found"))
+                    .build();
+        } catch (FindingExplanationService.AiNotConfiguredException exception) {
+            return Response.status(Response.Status.CONFLICT)
+                    .type(MediaType.APPLICATION_JSON_TYPE)
+                    .entity(Map.of("error", "ai provider is not configured"))
+                    .build();
+        } catch (UpstreamAiClient.UpstreamException | IllegalArgumentException exception) {
+            return Response.status(Response.Status.BAD_GATEWAY)
+                    .type(MediaType.APPLICATION_JSON_TYPE)
+                    .entity(Map.of("error", "ai provider request failed"))
+                    .build();
+        }
     }
 
     private static Finding.Severity parseSeverity(String value) {

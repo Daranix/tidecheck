@@ -9,6 +9,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 
+import com.sun.net.httpserver.HttpServer;
 import io.quarkus.test.junit.QuarkusTest;
 import io.tidecheck.domain.Finding;
 import io.tidecheck.domain.Image;
@@ -16,9 +17,12 @@ import io.tidecheck.domain.ScanJob;
 import io.tidecheck.scan.ScanJobService;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -68,7 +72,279 @@ class ApiIntegrationTest {
                 .then()
                 .statusCode(200)
                 .cookie("tidecheck_session", org.hamcrest.Matchers.not(equalTo("")))
-                .body("username", equalTo("admin"));
+                .body("username", equalTo("admin"))
+                .body("role", equalTo("ADMIN"));
+    }
+
+    @Test
+    void authConfigMeAndDisabledOidcContractWork() {
+        given()
+                .when().get("/api/auth/config")
+                .then()
+                .statusCode(200)
+                .body("ssoEnabled", equalTo(false))
+                .body("providerName", equalTo("Single sign-on"));
+
+        given()
+                .redirects().follow(false)
+                .when().get("/api/auth/oidc/login")
+                .then()
+                .statusCode(401)
+                .body("error", equalTo("unauthorized"));
+
+        given()
+                .cookie("tidecheck_session", loginCookie())
+                .when().get("/api/auth/me")
+                .then()
+                .statusCode(200)
+                .body("username", equalTo("admin"))
+                .body("role", equalTo("ADMIN"))
+                .body("authSource", equalTo("LOCAL"))
+                .body("hasPassword", equalTo(true));
+    }
+
+    @Test
+    void userManagementRoleGuardsAndRevocationWorkEndToEnd() {
+        String adminCookie = loginCookie();
+
+        Integer memberId = given()
+                .cookie("tidecheck_session", adminCookie)
+                .contentType("application/json")
+                .body(Map.of(
+                        "username", "member-int",
+                        "email", "member-int@acme.test",
+                        "role", "MEMBER",
+                        "password", "member-secret-123"))
+                .when().post("/api/users")
+                .then()
+                .statusCode(201)
+                .body("role", equalTo("MEMBER"))
+                .extract().path("id");
+
+        // Duplicate username -> 409
+        given()
+                .cookie("tidecheck_session", adminCookie)
+                .contentType("application/json")
+                .body(Map.of(
+                        "username", "member-int",
+                        "email", "other-int@acme.test",
+                        "password", "member-secret-123"))
+                .when().post("/api/users")
+                .then()
+                .statusCode(409)
+                .body("error", equalTo("username already exists"));
+
+        String memberCookie1 = loginCookie("member-int", "member-secret-123");
+        String memberCookie2 = loginCookie("member-int", "member-secret-123");
+
+        // MEMBER receives 403 across /api/users verbs, keeps /api/images access
+        given().cookie("tidecheck_session", memberCookie1).when().get("/api/users").then().statusCode(403);
+        given().cookie("tidecheck_session", memberCookie1)
+                .contentType("application/json")
+                .body(Map.of("username", "x", "password", "valid-password-123"))
+                .when().post("/api/users").then().statusCode(403);
+        given().cookie("tidecheck_session", memberCookie1)
+                .contentType("application/json")
+                .body(Map.of("role", "ADMIN"))
+                .when().patch("/api/users/" + memberId).then().statusCode(403);
+        given().cookie("tidecheck_session", memberCookie1)
+                .when().delete("/api/users/" + memberId).then().statusCode(403);
+        given().cookie("tidecheck_session", memberCookie1)
+                .when().get("/api/images").then().statusCode(200);
+
+        // Self password change re-issues fresh cookie and invalidates other session
+        String rotatedCookie = given()
+                .cookie("tidecheck_session", memberCookie1)
+                .contentType("application/json")
+                .body(Map.of(
+                        "currentPassword", "member-secret-123",
+                        "newPassword", "member-rotated-123"))
+                .when().post("/api/auth/password")
+                .then()
+                .statusCode(200)
+                .body("username", equalTo("member-int"))
+                .body("role", equalTo("MEMBER"))
+                .extract().cookie("tidecheck_session");
+
+        given().cookie("tidecheck_session", rotatedCookie).when().get("/api/auth/me").then().statusCode(200);
+        given().cookie("tidecheck_session", memberCookie2).when().get("/api/auth/me").then().statusCode(401);
+
+        // Admin reset invalidates target session while admin stays authenticated
+        given()
+                .cookie("tidecheck_session", adminCookie)
+                .contentType("application/json")
+                .body(Map.of("password", "admin-reset-password-1"))
+                .when().post("/api/users/" + memberId + "/password")
+                .then()
+                .statusCode(204);
+        given().cookie("tidecheck_session", rotatedCookie).when().get("/api/auth/me").then().statusCode(401);
+        given().cookie("tidecheck_session", adminCookie).when().get("/api/users").then().statusCode(200);
+
+        // Disable rejects login
+        given()
+                .cookie("tidecheck_session", adminCookie)
+                .contentType("application/json")
+                .body(Map.of("status", "DISABLED"))
+                .when().patch("/api/users/" + memberId)
+                .then()
+                .statusCode(200)
+                .body("status", equalTo("DISABLED"));
+        given()
+                .contentType("application/json")
+                .body(Map.of("username", "member-int", "password", "admin-reset-password-1"))
+                .when().post("/api/auth/login")
+                .then()
+                .statusCode(401);
+
+        // Cleanup
+        given()
+                .cookie("tidecheck_session", adminCookie)
+                .when().delete("/api/users/" + memberId)
+                .then()
+                .statusCode(204);
+    }
+
+    @Test
+    void settingsAiProxyAndFindingExplanationWorkWithRoleGating() throws Exception {
+        String adminCookie = loginCookie();
+        given()
+                .cookie("tidecheck_session", adminCookie)
+                .contentType("application/json")
+                .body(Map.of(
+                        "username", "settings-member",
+                        "role", "MEMBER",
+                        "password", "member-settings-123"))
+                .when().post("/api/users")
+                .then()
+                .statusCode(201);
+        String memberCookie = loginCookie("settings-member", "member-settings-123");
+
+        FixtureIds fixture = persistDashboardFixture("integration/settings-ai-fixture:1.0");
+
+        // Member can read settings but cannot mutate or test
+        given()
+                .cookie("tidecheck_session", memberCookie)
+                .when().get("/api/settings")
+                .then()
+                .statusCode(200)
+                .body("general.defaultScanners", hasItem("trivy"))
+                .body("ai.mode", equalTo("none"))
+                .body("capabilities.aiChat", equalTo(false));
+
+        given().cookie("tidecheck_session", memberCookie)
+                .contentType("application/json")
+                .body(Map.of("defaultScanners", List.of("trivy")))
+                .when().put("/api/settings/general")
+                .then().statusCode(403).body("error", equalTo("forbidden"));
+
+        given().cookie("tidecheck_session", memberCookie)
+                .contentType("application/json")
+                .body(Map.of("mode", "builtin"))
+                .when().put("/api/settings/ai")
+                .then().statusCode(403).body("error", equalTo("forbidden"));
+
+        given().cookie("tidecheck_session", memberCookie)
+                .when().post("/api/settings/ai/test")
+                .then().statusCode(403).body("error", equalTo("forbidden"));
+
+        // Unsupported scanner rejected on general settings & scan trigger
+        given().cookie("tidecheck_session", adminCookie)
+                .contentType("application/json")
+                .body(Map.of("defaultScanners", List.of("nmap")))
+                .when().put("/api/settings/general")
+                .then().statusCode(400).body("fields.defaultScanners", notNullValue());
+
+        given().cookie("tidecheck_session", adminCookie)
+                .contentType("application/json")
+                .body(Map.of("imageId", fixture.imageId(), "scanners", List.of("nmap")))
+                .when().post("/api/scans")
+                .then().statusCode(400);
+
+        // AI endpoints return 409 when mode=none, and 404 for unknown finding
+        given().cookie("tidecheck_session", memberCookie)
+                .contentType("application/json")
+                .body(Map.of("messages", List.of()))
+                .when().post("/api/ai/chat/completions")
+                .then().statusCode(409).body("error", equalTo("ai provider is not configured"));
+
+        given().cookie("tidecheck_session", memberCookie)
+                .when().post("/api/findings/999999/explain")
+                .then().statusCode(404).body("error", equalTo("finding not found"));
+
+        given().cookie("tidecheck_session", memberCookie)
+                .when().post("/api/findings/" + fixture.findingId() + "/explain")
+                .then().statusCode(409).body("error", equalTo("ai provider is not configured"));
+
+        AtomicReference<String> seenModel = new AtomicReference<>();
+        HttpServer upstream = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        try {
+            upstream.createContext("/v1/models", exchange -> {
+                byte[] body = "{}".getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
+                exchange.close();
+            });
+            upstream.createContext("/v1/chat/completions", exchange -> {
+                String req = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                seenModel.set(req);
+                byte[] sse = ("data: {\"choices\":[{\"delta\":{\"content\":\"Explained\"}}]}\n\n"
+                        + "data: [DONE]\n\n").getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "text/event-stream");
+                exchange.sendResponseHeaders(200, sse.length);
+                exchange.getResponseBody().write(sse);
+                exchange.close();
+            });
+            upstream.start();
+
+            String endpoint = "http://127.0.0.1:" + upstream.getAddress().getPort() + "/v1";
+            String secret = "sk-integration-secret";
+
+            String settingsBody = given().cookie("tidecheck_session", adminCookie)
+                    .contentType("application/json")
+                    .body(Map.of(
+                            "mode", "openai-compatible",
+                            "endpoint", endpoint,
+                            "modelId", "gpt-4o-mini",
+                            "apiKey", secret,
+                            "reasoningEffort", "medium",
+                            "requireConfirmation", false))
+                    .when().put("/api/settings/ai")
+                    .then()
+                    .statusCode(200)
+                    .body("ai.apiKeyConfigured", equalTo(true))
+                    .body("capabilities.aiChat", equalTo(true))
+                    .extract().asString();
+            org.junit.jupiter.api.Assertions.assertFalse(settingsBody.contains(secret));
+
+            given().cookie("tidecheck_session", adminCookie)
+                    .when().post("/api/settings/ai/test")
+                    .then().statusCode(200).body("ok", equalTo(true));
+
+            String sseOut = given().cookie("tidecheck_session", memberCookie)
+                    .contentType("application/json")
+                    .body(Map.of("model", "gpt-4o", "stream", false, "messages", List.of()))
+                    .when().post("/api/ai/chat/completions")
+                    .then()
+                    .statusCode(200)
+                    .extract().asString();
+            org.junit.jupiter.api.Assertions.assertTrue(sseOut.contains("Explained"));
+            org.junit.jupiter.api.Assertions.assertTrue(seenModel.get().contains("\"gpt-4o-mini\""));
+
+            String explainOut = given().cookie("tidecheck_session", memberCookie)
+                    .when().post("/api/findings/" + fixture.findingId() + "/explain")
+                    .then()
+                    .statusCode(200)
+                    .contentType(containsString("text/plain"))
+                    .extract().asString();
+            org.junit.jupiter.api.Assertions.assertEquals("Explained", explainOut);
+        } finally {
+            upstream.stop(0);
+            given().cookie("tidecheck_session", adminCookie)
+                    .contentType("application/json")
+                    .body(Map.of("mode", "none", "clearApiKey", true))
+                    .when().put("/api/settings/ai")
+                    .then().statusCode(200);
+        }
     }
 
     @Test
@@ -370,8 +646,13 @@ class ApiIntegrationTest {
 
     @Transactional
     FixtureIds persistDashboardFixture() {
+        return persistDashboardFixture("integration/dashboard-fixture:1.0");
+    }
+
+    @Transactional
+    FixtureIds persistDashboardFixture(String reference) {
         Image image = new Image();
-        image.reference = "integration/dashboard-fixture:1.0";
+        image.reference = reference;
         image.architecture = "amd64";
         image.persist();
 
@@ -441,9 +722,13 @@ class ApiIntegrationTest {
     }
 
     private static String loginCookie() {
+        return loginCookie("admin", "s3cret");
+    }
+
+    private static String loginCookie(String username, String password) {
         return given()
                 .contentType("application/json")
-                .body(Map.of("username", "admin", "password", "s3cret"))
+                .body(Map.of("username", username, "password", password))
                 .when().post("/api/auth/login")
                 .then().statusCode(200)
                 .extract().cookie("tidecheck_session");

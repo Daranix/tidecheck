@@ -1,0 +1,129 @@
+package io.tidecheck.ai;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import io.tidecheck.settings.SettingsService;
+import jakarta.enterprise.context.ApplicationScoped;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
+import java.time.Duration;
+import org.jboss.logging.Logger;
+
+/**
+ * Minimal JDK {@link HttpClient} wrapper for OpenAI-compatible providers.
+ * Never logs authorization headers, API keys, or request/response bodies.
+ */
+@ApplicationScoped
+public class UpstreamAiClient {
+
+    private static final Logger LOG = Logger.getLogger(UpstreamAiClient.class);
+    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
+    private static final Duration PROBE_TIMEOUT = Duration.ofSeconds(5);
+    private static final Duration COMPLETION_TIMEOUT = Duration.ofSeconds(120);
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record ProbeResult(boolean ok, Long latencyMs, String error) {
+    }
+
+    public static final class UpstreamException extends RuntimeException {
+        public UpstreamException(String message) {
+            super(message);
+        }
+
+        public UpstreamException(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
+    private final HttpClient httpClient;
+
+    public UpstreamAiClient() {
+        this(HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build());
+    }
+
+    UpstreamAiClient(HttpClient httpClient) {
+        this.httpClient = httpClient;
+    }
+
+    public ProbeResult probeModels(String endpoint, String apiKey) {
+        String normalized;
+        try {
+            normalized = SettingsService.normalizeAndValidateEndpoint(endpoint);
+        } catch (IllegalArgumentException exception) {
+            return new ProbeResult(false, null, exception.getMessage());
+        }
+
+        URI target = URI.create(normalized + "/models");
+        HttpRequest.Builder builder = HttpRequest.newBuilder(target)
+                .timeout(PROBE_TIMEOUT)
+                .header("Accept", "application/json")
+                .GET();
+        if (apiKey != null && !apiKey.isBlank()) {
+            builder.header("Authorization", "Bearer " + apiKey.trim());
+        }
+
+        long startNanos = System.nanoTime();
+        try {
+            HttpResponse<Void> response = httpClient.send(
+                    builder.build(), HttpResponse.BodyHandlers.discarding());
+            long latencyMs = Math.max(0L, (System.nanoTime() - startNanos) / 1_000_000L);
+            if (response.statusCode() >= 200 && response.statusCode() < 300) {
+                return new ProbeResult(true, latencyMs, null);
+            }
+            return new ProbeResult(false, null, "upstream returned " + response.statusCode());
+        } catch (HttpTimeoutException exception) {
+            return new ProbeResult(false, null, "upstream request timed out");
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            return new ProbeResult(false, null, "upstream probe interrupted");
+        } catch (IOException exception) {
+            LOG.warnf("Upstream AI probe failed for host %s", target.getHost());
+            return new ProbeResult(false, null, "unable to reach upstream endpoint");
+        }
+    }
+
+    public InputStream streamChatCompletion(String endpoint, String apiKey, String jsonBody) {
+        String normalized = SettingsService.normalizeAndValidateEndpoint(endpoint);
+        URI target = URI.create(normalized + "/chat/completions");
+        HttpRequest.Builder builder = HttpRequest.newBuilder(target)
+                .timeout(COMPLETION_TIMEOUT)
+                .header("Content-Type", "application/json")
+                .header("Accept", "text/event-stream")
+                .POST(HttpRequest.BodyPublishers.ofString(jsonBody == null ? "" : jsonBody));
+        if (apiKey != null && !apiKey.isBlank()) {
+            builder.header("Authorization", "Bearer " + apiKey.trim());
+        }
+
+        try {
+            HttpResponse<InputStream> response = httpClient.send(
+                    builder.build(), HttpResponse.BodyHandlers.ofInputStream());
+            if (response.statusCode() >= 400) {
+                closeQuietly(response.body());
+                LOG.warnf("Upstream AI completion returned status %d for host %s",
+                        response.statusCode(), target.getHost());
+                throw new UpstreamException("ai provider request failed");
+            }
+            return response.body();
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new UpstreamException("ai provider request failed", exception);
+        } catch (IOException exception) {
+            LOG.warnf("Upstream AI completion transport failed for host %s", target.getHost());
+            throw new UpstreamException("ai provider request failed", exception);
+        }
+    }
+
+    private static void closeQuietly(InputStream stream) {
+        if (stream != null) {
+            try {
+                stream.close();
+            } catch (IOException ignored) {
+                // Best-effort cleanup after upstream error status.
+            }
+        }
+    }
+}

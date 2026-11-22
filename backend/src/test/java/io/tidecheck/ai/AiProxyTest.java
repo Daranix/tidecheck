@@ -1,0 +1,151 @@
+package io.tidecheck.ai;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpServer;
+import io.tidecheck.settings.AiProviderMode;
+import io.tidecheck.settings.SettingsService;
+import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.StreamingOutput;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.Test;
+
+class AiProxyTest {
+
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    @Test
+    void returns409WhenProviderModeIsNoneOrBuiltin() {
+        SettingsService settings = mock(SettingsService.class);
+        UpstreamAiClient client = mock(UpstreamAiClient.class);
+        AiProxyResource proxy = new AiProxyResource(settings, client, MAPPER);
+
+        for (AiProviderMode mode : new AiProviderMode[] {AiProviderMode.NONE, AiProviderMode.BUILTIN}) {
+            when(settings.ai()).thenReturn(new SettingsService.AiProviderSettingsView(
+                    mode, "", "", "", false, "medium", false));
+            Response response = proxy.proxyCompletions(
+                    new ByteArrayInputStream("{\"messages\":[]}".getBytes(StandardCharsets.UTF_8)));
+            assertEquals(409, response.getStatus());
+            assertEquals(Map.of("error", "ai provider is not configured"), response.getEntity());
+        }
+    }
+
+    @Test
+    void pinsModelForcesStreamInjectsServerKeyAndStreamsSse() throws Exception {
+        String serverKey = "sk-server-only-secret";
+        AtomicReference<String> seenAuth = new AtomicReference<>();
+        AtomicReference<String> seenBody = new AtomicReference<>();
+        AtomicInteger calls = new AtomicInteger();
+
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        try {
+            server.createContext("/v1/chat/completions", exchange -> {
+                calls.incrementAndGet();
+                seenAuth.set(exchange.getRequestHeaders().getFirst("Authorization"));
+                seenBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+                byte[] sse = ("data: {\"choices\":[{\"delta\":{\"content\":\"hello\"}}]}\n\n"
+                        + "data: [DONE]\n\n").getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "text/event-stream");
+                exchange.sendResponseHeaders(200, sse.length);
+                exchange.getResponseBody().write(sse);
+                exchange.close();
+            });
+            server.start();
+
+            String endpoint = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
+            SettingsService settings = mock(SettingsService.class);
+            when(settings.ai()).thenReturn(new SettingsService.AiProviderSettingsView(
+                    AiProviderMode.OPENAI_COMPATIBLE,
+                    endpoint,
+                    "127.0.0.1",
+                    "gpt-4o-mini",
+                    true,
+                    "medium",
+                    false));
+            when(settings.apiKey()).thenReturn(serverKey);
+
+            AiProxyResource proxy = new AiProxyResource(settings, new UpstreamAiClient(), MAPPER);
+            String clientPayload = "{\"model\":\"gpt-4o\",\"stream\":false,\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}";
+            Response response = proxy.proxyCompletions(
+                    new ByteArrayInputStream(clientPayload.getBytes(StandardCharsets.UTF_8)));
+
+            assertEquals(200, response.getStatus());
+            assertEquals("text/event-stream", response.getMediaType().toString());
+            assertEquals("no-cache", response.getHeaderString("Cache-Control"));
+            assertEquals("no", response.getHeaderString("X-Accel-Buffering"));
+            assertEquals(1, calls.get());
+            assertEquals("Bearer " + serverKey, seenAuth.get());
+
+            JsonNode forwarded = MAPPER.readTree(seenBody.get());
+            assertEquals("gpt-4o-mini", forwarded.get("model").asText());
+            assertTrue(forwarded.get("stream").asBoolean());
+
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            ((StreamingOutput) response.getEntity()).write(out);
+            String body = out.toString(StandardCharsets.UTF_8);
+            assertTrue(body.contains("\"content\":\"hello\""));
+            assertTrue(body.contains("[DONE]"));
+            assertFalse(body.contains(serverKey));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void rejectsOversizedOrMalformedBodiesAndMapsPreStreamFailureTo502() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        try {
+            server.createContext("/v1/chat/completions", exchange -> {
+                byte[] msg = "upstream secret detail".getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(401, msg.length);
+                exchange.getResponseBody().write(msg);
+                exchange.close();
+            });
+            server.start();
+
+            String endpoint = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
+            SettingsService settings = mock(SettingsService.class);
+            when(settings.ai()).thenReturn(new SettingsService.AiProviderSettingsView(
+                    AiProviderMode.OPENAI_COMPATIBLE,
+                    endpoint,
+                    "127.0.0.1",
+                    "gpt-4o-mini",
+                    true,
+                    "medium",
+                    false));
+            when(settings.apiKey()).thenReturn("sk-secret");
+
+            AiProxyResource proxy = new AiProxyResource(settings, new UpstreamAiClient(), MAPPER);
+
+            Response empty = proxy.proxyCompletions(new ByteArrayInputStream(new byte[0]));
+            assertEquals(400, empty.getStatus());
+
+            Response tooLarge = proxy.proxyCompletions(
+                    new ByteArrayInputStream(new byte[AiProxyResource.MAX_BODY_BYTES + 1]));
+            assertEquals(400, tooLarge.getStatus());
+
+            Response invalidJson = proxy.proxyCompletions(
+                    new ByteArrayInputStream("not-json".getBytes(StandardCharsets.UTF_8)));
+            assertEquals(400, invalidJson.getStatus());
+
+            Response upstreamFail = proxy.proxyCompletions(
+                    new ByteArrayInputStream("{\"messages\":[]}".getBytes(StandardCharsets.UTF_8)));
+            assertEquals(502, upstreamFail.getStatus());
+            assertEquals(Map.of("error", "ai provider request failed"), upstreamFail.getEntity());
+        } finally {
+            server.stop(0);
+        }
+    }
+}

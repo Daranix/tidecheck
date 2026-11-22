@@ -19,6 +19,20 @@ public class ApiExceptionMapper {
     private static final Logger LOG = Logger.getLogger(ApiExceptionMapper.class);
 
     @ServerExceptionMapper
+    public RestResponse<Map<String, Object>> mapFieldValidation(FieldValidationException exception) {
+        String message = exception.getMessage() == null || exception.getMessage().isBlank()
+                ? "validation failed"
+                : exception.getMessage();
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("error", message);
+        body.put("fields", exception.fields());
+        return RestResponse.ResponseBuilder
+                .<Map<String, Object>>create(Response.Status.BAD_REQUEST, body)
+                .type(MediaType.APPLICATION_JSON_TYPE)
+                .build();
+    }
+
+    @ServerExceptionMapper
     public RestResponse<Map<String, Object>> mapIllegalArgument(IllegalArgumentException exception) {
         String message = exception.getMessage() == null || exception.getMessage().isBlank()
                 ? "invalid request"

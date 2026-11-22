@@ -26,7 +26,7 @@ public class ScanJobService {
     public static final int MAX_HISTORY_LIMIT = 200;
 
     private static final Logger LOG = Logger.getLogger(ScanJobService.class);
-    private static final Set<String> SUPPORTED_SCANNERS = Set.of("trivy", "grype", "syft", "dockle");
+    public static final Set<String> SUPPORTED_SCANNERS = Set.of("trivy", "grype", "syft", "dockle");
 
     private final WorkerIdentity workerIdentity;
 
