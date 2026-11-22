@@ -7,8 +7,11 @@ import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
+import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 @Path("/api/dashboard")
+@Tag(name = "Dashboard")
 @Produces(MediaType.APPLICATION_JSON)
 public class DashboardResource {
 
@@ -20,6 +23,7 @@ public class DashboardResource {
     }
 
     @GET
+    @Operation(summary = "Get dashboard summary", description = "Returns active image counts, open findings by severity, 24h scan count, and recent jobs.")
     public DashboardView summary() {
         return dashboardService.summary();
     }

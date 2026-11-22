@@ -13,6 +13,7 @@ export interface MessageSchema {
     scheduledScans: string
     aiChat: string
     settings: string
+    apiDocs: string
     account: string
     users: string
   }
@@ -189,6 +190,7 @@ export interface MessageSchema {
     authSourceLabels: {
       LOCAL: string
       OIDC: string
+      API_KEY: string
     }
     errors: {
       usernameRequired: string
@@ -276,6 +278,53 @@ export interface MessageSchema {
       updatedBy: string
       neverUpdated: string
     }
+    apiKeys: {
+      title: string
+      description: string
+      adminOnlyNotice: string
+      nameLabel: string
+      namePlaceholder: string
+      expiryLabel: string
+      expiryNever: string
+      expiry30Days: string
+      expiry90Days: string
+      expiry365Days: string
+      createButton: string
+      creatingButton: string
+      createdTitle: string
+      createdWarning: string
+      copyKey: string
+      dismissKey: string
+      mcpConfigTitle: string
+      mcpConfigDescription: string
+      copyConfig: string
+      empty: string
+      nameColumn: string
+      prefixColumn: string
+      createdByColumn: string
+      createdAtColumn: string
+      expiresAtColumn: string
+      lastUsedColumn: string
+      statusColumn: string
+      statusActive: string
+      statusRevoked: string
+      neverExpires: string
+      neverUsed: string
+      revokeButton: string
+      revokeConfirmTitle: string
+      revokeConfirmDescription: string
+      createdToast: string
+      revokedToast: string
+    }
+  }
+  apiDocs: {
+    title: string
+    description: string
+    mcpEndpointLabel: string
+    openNewTab: string
+    openapiJson: string
+    openapiYaml: string
+    iframeTitle: string
   }
   dashboard: {
     title: string

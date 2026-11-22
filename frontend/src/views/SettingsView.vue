@@ -4,6 +4,7 @@ import { computed, onMounted } from 'vue'
 import type { AiProviderMode } from '@/api/types'
 import PageHeader from '@/components/PageHeader.vue'
 import AiProviderSettingsCard from '@/components/settings/AiProviderSettingsCard.vue'
+import ApiKeysSettingsCard from '@/components/settings/ApiKeysSettingsCard.vue'
 import AppearanceSettingsCard from '@/components/settings/AppearanceSettingsCard.vue'
 import GeneralSettingsCard from '@/components/settings/GeneralSettingsCard.vue'
 import TimestampCell from '@/components/shared/TimestampCell.vue'
@@ -82,6 +83,7 @@ const activeModelLabel = computed(() => {
     <div v-else class="grid gap-6">
       <GeneralSettingsCard />
       <AiProviderSettingsCard />
+      <ApiKeysSettingsCard />
       <AppearanceSettingsCard />
 
       <Card>

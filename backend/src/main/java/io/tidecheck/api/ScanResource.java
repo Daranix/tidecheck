@@ -30,8 +30,11 @@ import jakarta.ws.rs.core.SecurityContext;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 @Path("/api/scans")
+@Tag(name = "Scans")
 @Produces(MediaType.APPLICATION_JSON)
 @RequiredArgsConstructor(onConstructor_ = @Inject)
 public class ScanResource {
@@ -56,6 +59,7 @@ public class ScanResource {
 
     @GET
     @Path("/overview")
+    @Operation(summary = "List per-image scan overview", description = "Aggregates scan counts, open finding counts, and the latest job per active image.")
     public PageView<ImageScanOverview> overview(
             @QueryParam("sortBy") String sortBy,
             @QueryParam("sortDir") String sortDir,
@@ -65,6 +69,7 @@ public class ScanResource {
     }
 
     @GET
+    @Operation(summary = "List scan job history", description = "Returns paginated scan jobs optionally filtered by imageId.")
     public Response history(
             @QueryParam("imageId") Long imageId,
             @QueryParam("limit") Integer limit,
@@ -87,6 +92,7 @@ public class ScanResource {
 
     @POST
     @Consumes(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Enqueue a vulnerability scan", description = "Queues a scan job for the target image and selected scanners (trivy, grype, syft, dockle) and wakes the dispatcher immediately.")
     public Response enqueue(@Valid ScanRequest request, @Context SecurityContext securityContext) {
         if (request == null) {
             throw new IllegalArgumentException("Scan payload is required");
@@ -101,7 +107,20 @@ public class ScanResource {
     }
 
     @GET
+    @Path("/{id}")
+    @Operation(summary = "Get a scan job by ID")
+    public Response get(@PathParam("id") Long id) {
+        ScanJob job = ScanJob.findById(id);
+        if (job == null) {
+            return notFound("scan job").build();
+        }
+        Map<Long, String> imageReferences = jobService.imageReferencesFor(List.of(job));
+        return Response.ok(mapper.toJobView(job, imageReferences.get(job.imageId))).build();
+    }
+
+    @GET
     @Path("/{id}/logs")
+    @Operation(summary = "Tail scan job terminal logs", description = "Reads incremental scanner log output starting from the supplied byte offset.")
     public Response logs(
             @PathParam("id") Long id,
             @QueryParam("offset") @DefaultValue("0") long offset) {

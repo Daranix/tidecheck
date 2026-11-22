@@ -33,7 +33,8 @@ public class AuthService {
 
     public enum Source {
         LOCAL,
-        OIDC
+        OIDC,
+        API_KEY
     }
 
     private static final String JWT_HEADER_B64 = Base64.getUrlEncoder().withoutPadding()

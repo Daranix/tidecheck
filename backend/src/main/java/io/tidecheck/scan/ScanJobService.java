@@ -6,6 +6,7 @@ import io.tidecheck.domain.Finding;
 import io.tidecheck.domain.Image;
 import io.tidecheck.domain.ScanJob;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.event.Event;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.time.Instant;
@@ -29,6 +30,7 @@ public class ScanJobService {
     public static final Set<String> SUPPORTED_SCANNERS = Set.of("trivy", "grype", "syft", "dockle");
 
     private final WorkerIdentity workerIdentity;
+    private final Event<ScanQueued> scanQueued;
 
     @Transactional
     public ScanJob enqueue(Long imageId, List<String> scanners, String triggeredBy, Long scheduleId) {
@@ -45,6 +47,9 @@ public class ScanJobService {
         job.scanners = normalized.toArray(String[]::new);
         job.triggeredBy = triggeredBy == null || triggeredBy.isBlank() ? "user" : triggeredBy;
         job.persist();
+        if (scanQueued != null) {
+            scanQueued.fire(new ScanQueued(job.id));
+        }
         return job;
     }
 

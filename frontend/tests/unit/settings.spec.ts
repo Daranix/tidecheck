@@ -140,9 +140,21 @@ describe('useSettingsStore & SettingsView', () => {
     auth.role = 'ADMIN'
     auth.initialized = true
 
-    mockedApiFetch.mockImplementation(async (path: string) => {
+    mockedApiFetch.mockImplementation(async (path: string, init?: RequestInit) => {
       if (path === '/settings') return configuredSettings
       if (path === '/settings/ai/test') return { ok: true, latencyMs: 120 }
+      if (path === '/api-keys' && (!init || !init.method)) return []
+      if (path === '/api-keys' && init?.method === 'POST') {
+        return {
+          id: 99,
+          name: 'Cursor MCP',
+          keyPrefix: 'tc_a1b2c3d4',
+          secretKey: 'tc_a1b2c3d4_secretvalue123456',
+          createdBy: 'admin',
+          createdAt: '2026-11-22T12:00:00Z',
+          expiresAt: null,
+        }
+      }
       return configuredSettings
     })
 
@@ -153,10 +165,23 @@ describe('useSettingsStore & SettingsView', () => {
 
     expect(wrapper.text()).toContain('General')
     expect(wrapper.text()).toContain('AI Provider')
+    expect(wrapper.text()).toContain('Admin API Keys & MCP Access')
     expect(wrapper.text()).toContain('Appearance')
     expect(wrapper.text()).toContain('About')
     expect(wrapper.text()).toContain('Key configured')
     expect(wrapper.text()).not.toContain('Only administrators can modify General and AI Provider settings.')
+
+    await wrapper.get('#api-key-name').setValue('Cursor MCP')
+    const createKeyBtn = wrapper
+      .findAll('button[type="submit"]')
+      .find((btn) => btn.text().includes('Create API key'))
+    expect(createKeyBtn).toBeTruthy()
+    await createKeyBtn!.trigger('click')
+    await wrapper.findAll('form').find((f) => f.find('#api-key-name').exists())!.trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('tc_a1b2c3d4_secretvalue123456')
+    expect(wrapper.text()).toContain('/api/mcp')
 
     const testBtn = wrapper
       .findAll('button')
@@ -187,6 +212,10 @@ describe('useSettingsStore & SettingsView', () => {
     expect(wrapper.text()).toContain(
       'Only administrators can modify General and AI Provider settings.',
     )
+    expect(wrapper.text()).toContain(
+      'API key management and external MCP credentials are restricted to administrators.',
+    )
+    expect(wrapper.find('#api-key-name').exists()).toBe(false)
 
     const saveButtons = wrapper
       .findAll('button[type="submit"]')

@@ -24,8 +24,11 @@ import jakarta.ws.rs.core.SecurityContext;
 import java.io.IOException;
 import java.io.InputStream;
 import lombok.RequiredArgsConstructor;
+import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 @Path("/api/settings")
+@Tag(name = "Settings")
 @Produces(MediaType.APPLICATION_JSON)
 @RequiredArgsConstructor(onConstructor_ = @Inject)
 public class SettingsResource {
@@ -39,6 +42,7 @@ public class SettingsResource {
     }
 
     @GET
+    @Operation(summary = "Read application and AI provider settings")
     public AppSettingsView read() {
         return settingsService.read();
     }
@@ -47,6 +51,7 @@ public class SettingsResource {
     @Path("/general")
     @AdminOnly
     @Consumes(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Update general scanner settings (Admin only)")
     public AppSettingsView updateGeneral(
             GeneralSettingsUpdate request,
             @Context SecurityContext securityContext) {
@@ -57,6 +62,7 @@ public class SettingsResource {
     @Path("/ai")
     @AdminOnly
     @Consumes(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Update AI provider settings (Admin only)")
     public AppSettingsView updateAi(
             AiProviderUpdate request,
             @Context SecurityContext securityContext) {

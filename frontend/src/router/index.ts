@@ -79,6 +79,12 @@ const router = createRouter({
           meta: { titleKey: 'nav.settings' },
         },
         {
+          path: 'api-docs',
+          name: 'api-docs',
+          component: () => import('@/views/ApiDocsView.vue'),
+          meta: { titleKey: 'nav.apiDocs' },
+        },
+        {
           path: 'account',
           name: 'account',
           component: () => import('@/views/AccountView.vue'),

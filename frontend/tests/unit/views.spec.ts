@@ -10,6 +10,7 @@ import AppShell from '@/layouts/AppShell.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useSettingsStore } from '@/stores/settings'
 import AccountView from '@/views/AccountView.vue'
+import ApiDocsView from '@/views/ApiDocsView.vue'
 import ImagesView from '@/views/ImagesView.vue'
 import LoginView from '@/views/LoginView.vue'
 import RepositoriesView from '@/views/RepositoriesView.vue'
@@ -40,6 +41,7 @@ function makeRouter() {
       { path: '/scheduled-scans', name: 'scheduled-scans', component: { template: '<div />' } },
       { path: '/ai-chat', name: 'ai-chat', component: { template: '<div />' } },
       { path: '/settings', name: 'settings', component: { template: '<div />' } },
+      { path: '/api-docs', name: 'api-docs', component: ApiDocsView },
       { path: '/account', name: 'account', component: { template: '<div />' } },
       { path: '/users', name: 'users', component: { template: '<div />' } },
     ],
@@ -171,6 +173,7 @@ describe('Views and AppShell', () => {
     expect(adminWrapper.text()).toContain('Repositories')
     expect(adminWrapper.text()).toContain('Scheduled Scans')
     expect(adminWrapper.text()).toContain('Settings')
+    expect(adminWrapper.text()).toContain('API Documentation')
     expect(adminWrapper.text()).toContain('Account')
     expect(adminWrapper.text()).toContain('Users')
     expect(adminWrapper.text()).not.toContain('AI Chat')
@@ -205,8 +208,16 @@ describe('Views and AppShell', () => {
 
     expect(memberWrapper.text()).toContain('AI Chat')
     expect(memberWrapper.text()).toContain('Settings')
+    expect(memberWrapper.text()).toContain('API Documentation')
     expect(memberWrapper.text()).toContain('Account')
     expect(memberWrapper.text()).not.toContain('Users')
+
+    const apiDocsWrapper = mount(ApiDocsView, { global: { plugins: [i18n, router] } })
+    await flushPromises()
+    expect(apiDocsWrapper.text()).toContain('API Documentation')
+    expect(apiDocsWrapper.get('iframe').attributes('src')).toBe('/q/swagger-ui/')
+    expect(apiDocsWrapper.find('a[href="/q/openapi?format=json"]').exists()).toBe(true)
+    expect(apiDocsWrapper.find('a[href="/q/openapi?format=yaml"]').exists()).toBe(true)
   })
 
   it('mounts UsersView with rows and hides self-destructive actions on current admin row', async () => {

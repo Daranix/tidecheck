@@ -12,22 +12,33 @@ import jakarta.ws.rs.ext.Provider;
 import java.security.Principal;
 import java.util.Optional;
 import java.util.Set;
-import lombok.RequiredArgsConstructor;
 
 /**
- * Denies anonymous requests to /api, resolves the session against the stored account (status and
- * revocation epoch) and exposes the account's role to the JAX-RS security context.
+ * Denies anonymous requests to /api, resolves either an admin API key ({@code tc_...} via
+ * {@code Authorization: Bearer} or {@code X-API-Key}) or the session against the stored account
+ * (status and revocation epoch) and exposes the account's role to the JAX-RS security context.
  *
  * <p>Public endpoints: {@code POST /api/auth/login}, {@code GET /api/auth/config} and everything
  * under {@code /api/auth/oidc/}, which is authenticated by the OpenID Connect mechanism instead.
  */
 @Provider
 @Priority(Priorities.AUTHENTICATION)
-@RequiredArgsConstructor(onConstructor_ = @Inject)
 public class SessionFilter implements ContainerRequestFilter {
 
     private final AuthService authService;
     private final UserService users;
+    private final ApiKeyService apiKeyService;
+
+    @Inject
+    public SessionFilter(AuthService authService, UserService users, ApiKeyService apiKeyService) {
+        this.authService = authService;
+        this.users = users;
+        this.apiKeyService = apiKeyService;
+    }
+
+    SessionFilter(AuthService authService, UserService users) {
+        this(authService, users, null);
+    }
 
     @Override
     public void filter(ContainerRequestContext context) {
@@ -37,10 +48,27 @@ public class SessionFilter implements ContainerRequestFilter {
             return;
         }
 
+        boolean secure = context.getSecurityContext() != null && context.getSecurityContext().isSecure();
+        String apiKeyHeader = context.getHeaderString("X-API-Key");
         String authHeader = context.getHeaderString("Authorization");
         String bearerToken = (authHeader != null && authHeader.regionMatches(true, 0, "Bearer ", 0, 7))
                 ? authHeader.substring(7).trim()
                 : null;
+
+        String rawApiKey = (apiKeyHeader != null && !apiKeyHeader.isBlank())
+                ? apiKeyHeader.trim()
+                : (ApiKeyService.isApiKeyFormat(bearerToken) ? bearerToken : null);
+        if (rawApiKey != null) {
+            Optional<User> apiUser = apiKeyService == null
+                    ? Optional.empty()
+                    : apiKeyService.authenticate(rawApiKey);
+            if (apiUser.isEmpty()) {
+                context.abortWith(AuthResponses.unauthorized());
+                return;
+            }
+            populateContext(context, apiUser.get(), AuthService.Source.API_KEY.name(), secure);
+            return;
+        }
 
         Optional<AuthService.Session> session = (bearerToken != null && !bearerToken.isEmpty())
                 ? authService.verifySession(bearerToken)
@@ -60,12 +88,16 @@ public class SessionFilter implements ContainerRequestFilter {
             return;
         }
 
-        boolean secure = context.getSecurityContext() != null && context.getSecurityContext().isSecure();
-        context.setProperty("tidecheck.role", user.get().role);
+        populateContext(context, user.get(), session.get().source().name(), secure);
+    }
+
+    private static void populateContext(
+            ContainerRequestContext context, User user, String scheme, boolean secure) {
+        context.setProperty("tidecheck.role", user.role);
         context.setSecurityContext(new SessionSecurityContext(
-                user.get().username,
-                Set.of(user.get().role.name()),
-                session.get().source().name(),
+                user.username,
+                Set.of(user.role.name()),
+                scheme,
                 secure));
     }
 

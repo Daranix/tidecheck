@@ -158,6 +158,19 @@ public class ScheduleJobRegistry {
                         .build());
     }
 
+    void onScanQueued(@Observes(during = TransactionPhase.AFTER_SUCCESS) ScanQueued event) {
+        if (event == null || event.jobId() == null) {
+            return;
+        }
+        try {
+            if (scheduler.checkExists(EXECUTOR_JOB)) {
+                scheduler.triggerJob(EXECUTOR_JOB);
+            }
+        } catch (SchedulerException exception) {
+            LOG.debugf(exception, "Unable to trigger immediate scan execution for job %d", event.jobId());
+        }
+    }
+
     void onScheduleChanged(@Observes(during = TransactionPhase.AFTER_SUCCESS) ScheduleChanged event) {
         if (event.scheduleId() == null) {
             return;

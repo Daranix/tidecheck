@@ -23,12 +23,14 @@ public class SpaRoutingFilter {
         router.route().order(SECURITY_HEADERS_ORDER).handler(rc -> {
             rc.addHeadersEndHandler(ignored -> {
                 var headers = rc.response().headers();
+                String path = rc.request().path();
+                boolean isSwaggerUi = path != null
+                        && ("/q/swagger-ui".equals(path) || path.startsWith("/q/swagger-ui/"));
                 headers.set("X-Content-Type-Options", "nosniff");
-                headers.set("X-Frame-Options", "DENY");
+                headers.set("X-Frame-Options", isSwaggerUi ? "SAMEORIGIN" : "DENY");
                 headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
                 headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
 
-                String path = rc.request().path();
                 if (path != null && path.startsWith("/assets/")) {
                     headers.set("Cache-Control", "public, max-age=31536000, immutable");
                 } else if ("/".equals(path) || "/index.html".equals(path)) {

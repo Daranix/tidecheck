@@ -26,8 +26,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 @Path("/api/repositories")
+@Tag(name = "Repositories")
 @Produces(MediaType.APPLICATION_JSON)
 @RequiredArgsConstructor(onConstructor_ = @Inject)
 public class RepositoryResource {
@@ -41,6 +44,7 @@ public class RepositoryResource {
     }
 
     @GET
+    @Operation(summary = "List container registry connections")
     public PageView<RepositoryView> list(
             @QueryParam("sortBy") String sortBy,
             @QueryParam("sortDir") String sortDir,
@@ -57,6 +61,7 @@ public class RepositoryResource {
 
     @POST
     @Consumes(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Create container registry connection")
     public Response create(@Valid CreateRepository request) {
         return Response.status(Response.Status.CREATED)
                 .entity(repositoryService.create(request))

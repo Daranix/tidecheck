@@ -23,8 +23,11 @@ import jakarta.ws.rs.core.Response;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 @Path("/api")
+@Tag(name = "Schedules")
 @Produces(MediaType.APPLICATION_JSON)
 @RequiredArgsConstructor(onConstructor_ = @Inject)
 public class ScheduleResource {
@@ -35,6 +38,7 @@ public class ScheduleResource {
 
     @GET
     @Path("/schedules")
+    @Operation(summary = "List recurring UTC cron scan schedules")
     public PageView<ScheduleView> list(
             @QueryParam("sortBy") String sortBy,
             @QueryParam("sortDir") String sortDir,
@@ -46,6 +50,7 @@ public class ScheduleResource {
     @POST
     @Path("/schedules")
     @Consumes(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Create a recurring UTC cron scan schedule")
     public Response create(@Valid CreateSchedule request) {
         return Response.status(Response.Status.CREATED)
                 .entity(scheduleService.create(request))

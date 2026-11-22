@@ -117,6 +117,7 @@ function makeRouter() {
       { path: '/scheduled-scans', name: 'scheduled-scans', component: { template: '<div />' } },
       { path: '/ai-chat', name: 'ai-chat', component: AiChatView },
       { path: '/settings', name: 'settings', component: { template: '<div />' } },
+      { path: '/api-docs', name: 'api-docs', component: { template: '<div />' } },
       { path: '/account', name: 'account', component: { template: '<div />' } },
       { path: '/users', name: 'users', component: { template: '<div />' } },
     ],
@@ -632,5 +633,89 @@ describe('AI Elements & AI Chat Integration', () => {
     })
     expect(msgWrapper.get('[data-slot="ai-markdown"] strong').text()).toBe('Severity:')
     expect(msgWrapper.get('[data-slot="ai-markdown"] code').text()).toBe('HIGH')
+  })
+
+  it('calls /api/mcp SSE stream for triggerImageScan and delivers findings summary without stopping on QUEUED', async () => {
+    const i18n = createTestI18n('en')
+    const router = makeRouter()
+    await router.push('/ai-chat')
+    await router.isReady()
+
+    mockedApiFetch.mockImplementation(async (path: string) => {
+      if (path === '/settings') return configuredAiSettings
+      if (path === '/images') return sampleImages
+      if (path === '/schedules') return sampleSchedules
+      return []
+    })
+
+    const mcpSseBody =
+      'event: message\n'
+      + 'data: {"jsonrpc":"2.0","method":"notifications/progress","params":{"progressToken":"tok-1","progress":1,"total":120,"message":"Scan progress: 0/1 finished","data":{"phase":"polling","jobs":[{"id":5,"imageId":1,"imageReference":"alpine:3.20","scheduleId":null,"status":"RUNNING","scanners":["trivy","grype"],"triggeredBy":"admin","errorMessage":null,"createdAt":"2026-11-22T20:00:00Z","startedAt":"2026-11-22T20:00:01Z","finishedAt":null}],"logs":[{"jobId":5,"status":"RUNNING","offset":0,"content":"Running scanner: trivy","finished":false}]}}}\n\n'
+      + 'event: message\n'
+      + 'data: {"jsonrpc":"2.0","id":"tc-mcp-1","result":{"content":[{"type":"text","text":"{}"}],"structuredContent":{"completed":true,"timedOut":false,"jobs":[{"id":5,"imageId":1,"imageReference":"alpine:3.20","scheduleId":null,"status":"COMPLETED","scanners":["trivy","grype"],"triggeredBy":"admin","errorMessage":null,"createdAt":"2026-11-22T20:00:00Z","startedAt":"2026-11-22T20:00:01Z","finishedAt":"2026-11-22T20:00:08Z"}],"logs":[{"jobId":5,"status":"COMPLETED","offset":42,"content":"[trivy] found 1 CRITICAL CVE-2026-0001","finished":true}],"findingsSummary":{"total":1,"bySeverity":{"CRITICAL":1},"topFindings":[{"id":90,"scanJobId":5,"scanner":"trivy","vulnId":"CVE-2026-0001","severity":"CRITICAL","component":"openssl","version":"3.0.1","detail":"OpenSSL bug","status":"OPEN","createdAt":"2026-11-22T20:00:08Z"}]}},"isError":false}}\n\n'
+
+    const fetchSpy = vi.fn().mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === '/api/mcp') {
+        const rpc = init?.body ? (JSON.parse(String(init.body)) as { id?: string; params?: { name?: string } }) : {}
+        if (rpc.params?.name === 'inspect_scan_logs') {
+          return new Response(
+            JSON.stringify({
+              jsonrpc: '2.0',
+              id: rpc.id ?? 'tc-mcp-2',
+              result: {
+                structuredContent: {
+                  jobId: 5,
+                  imageId: 1,
+                  imageReference: 'alpine:3.20',
+                  scanners: ['trivy', 'grype'],
+                  status: 'COMPLETED',
+                  offset: 42,
+                  content: '[trivy] found 1 CRITICAL CVE-2026-0001',
+                  finished: true,
+                },
+                isError: false,
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          )
+        }
+        return new Response(mcpSseBody, {
+          status: 200,
+          headers: { 'Content-Type': 'text/event-stream' },
+        })
+      }
+      return new Response('{}', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetchSpy)
+
+    const aiChat = useAiChatStore()
+    const imagesStore = useImagesStore()
+    const schedulesStore = useSchedulesStore()
+    aiChat.setLanguageModelOverride(
+      createLocalTidecheckModel({
+        getImages: () => imagesStore.items,
+        getSchedules: () => schedulesStore.items,
+        getAttachedImageIds: () => aiChat.attachedImages.map((item) => item.id),
+      }),
+    )
+
+    const wrapper = mount(AiChatView, {
+      global: { plugins: [i18n, router] },
+    })
+    await flushPromises()
+
+    const textarea = wrapper.get('#ai-chat-prompt-textarea')
+    await textarea.setValue('Scan alpine:3.20 with trivy and grype')
+    await wrapper.get('[data-slot="ai-prompt-input"]').trigger('submit')
+
+    await vi.waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        '/api/mcp',
+        expect.objectContaining({ method: 'POST', credentials: 'include' }),
+      )
+      expect(wrapper.text()).toContain('Scan #5')
+      expect(wrapper.text()).toContain('COMPLETED')
+      expect(wrapper.text()).toContain('[trivy] found 1 CRITICAL CVE-2026-0001')
+    })
   })
 })

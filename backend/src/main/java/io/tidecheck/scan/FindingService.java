@@ -41,13 +41,24 @@ public class FindingService {
     }
 
     public List<Finding> search(Finding.Severity severity, Finding.Status status, Long imageId) {
-        return search(severity, status, imageId, null, null);
+        return search(severity, status, imageId, null, null, null, null);
     }
 
     public List<Finding> search(
             Finding.Severity severity,
             Finding.Status status,
             Long imageId,
+            String sortBy,
+            String sortDir) {
+        return search(severity, status, imageId, null, null, sortBy, sortDir);
+    }
+
+    public List<Finding> search(
+            Finding.Severity severity,
+            Finding.Status status,
+            Long imageId,
+            Long scanJobId,
+            String q,
             String sortBy,
             String sortDir) {
         StringBuilder query = new StringBuilder("1=1");
@@ -64,6 +75,19 @@ public class FindingService {
             query.append(" and scanJobId in (select id from ScanJob where imageId = ?")
                     .append(parameters.size() + 1).append(")");
             parameters.add(imageId);
+        }
+        if (scanJobId != null) {
+            query.append(" and scanJobId = ?").append(parameters.size() + 1);
+            parameters.add(scanJobId);
+        }
+        if (q != null && !q.isBlank()) {
+            String pattern = "%" + q.trim().toLowerCase() + "%";
+            int paramIndex = parameters.size() + 1;
+            query.append(" and (lower(vulnId) like ?").append(paramIndex)
+                    .append(" or lower(component) like ?").append(paramIndex)
+                    .append(" or lower(coalesce(detail, '')) like ?").append(paramIndex)
+                    .append(")");
+            parameters.add(pattern);
         }
         String field = switch (sortBy == null ? "" : sortBy.trim()) {
             case "vulnerability", "vulnId" -> "vulnId";

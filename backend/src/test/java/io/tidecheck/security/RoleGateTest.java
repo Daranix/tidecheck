@@ -32,6 +32,7 @@ class RoleGateTest {
 
     private AuthService authService;
     private UserService userService;
+    private ApiKeyService apiKeyService;
     private SessionFilter sessionFilter;
     private AdminOnlyFilter adminOnlyFilter;
 
@@ -39,7 +40,8 @@ class RoleGateTest {
     void setUp() {
         authService = new AuthService(SECRET, Duration.ofHours(1), "tidecheck_session", false);
         userService = mock(UserService.class);
-        sessionFilter = new SessionFilter(authService, userService);
+        apiKeyService = mock(ApiKeyService.class);
+        sessionFilter = new SessionFilter(authService, userService, apiKeyService);
         adminOnlyFilter = new AdminOnlyFilter();
     }
 
@@ -107,6 +109,44 @@ class RoleGateTest {
 
         verify(ctx2).setProperty("tidecheck.role", User.Role.ADMIN);
         assertTrue(capturedSecurity.get().isUserInRole("ADMIN"));
+    }
+
+    @Test
+    void apiKeyBearerAndHeaderAuthenticateAdminAndRejectInvalidKeys() {
+        User admin = new User();
+        admin.username = "admin";
+        admin.role = User.Role.ADMIN;
+        admin.status = User.Status.ACTIVE;
+
+        String validKey = "tc_12345678_abcdefghijklmnopqrstuvwxyz012345";
+        when(apiKeyService.authenticate(validKey)).thenReturn(Optional.of(admin));
+
+        AtomicReference<SecurityContext> capturedSecurity = new AtomicReference<>();
+        ContainerRequestContext bearerCtx = mockContext(
+                "POST", "api/mcp", Map.of(), capturedSecurity);
+        when(bearerCtx.getHeaderString("Authorization")).thenReturn("Bearer " + validKey);
+
+        sessionFilter.filter(bearerCtx);
+
+        verify(bearerCtx, never()).abortWith(any());
+        assertNotNull(capturedSecurity.get());
+        assertEquals("admin", capturedSecurity.get().getUserPrincipal().getName());
+        assertEquals("API_KEY", capturedSecurity.get().getAuthenticationScheme());
+        assertTrue(capturedSecurity.get().isUserInRole("ADMIN"));
+
+        ContainerRequestContext headerCtx = mockContext(
+                "GET", "api/images", Map.of(), capturedSecurity);
+        when(headerCtx.getHeaderString("X-API-Key")).thenReturn(validKey);
+        sessionFilter.filter(headerCtx);
+        verify(headerCtx, never()).abortWith(any());
+
+        ContainerRequestContext invalidCtx = mockContext(
+                "POST", "api/mcp", Map.of(), capturedSecurity);
+        when(invalidCtx.getHeaderString("X-API-Key")).thenReturn("tc_bad_key_1234567890");
+        sessionFilter.filter(invalidCtx);
+        ArgumentCaptor<Response> aborted = ArgumentCaptor.forClass(Response.class);
+        verify(invalidCtx).abortWith(aborted.capture());
+        assertEquals(401, aborted.getValue().getStatus());
     }
 
     @Test

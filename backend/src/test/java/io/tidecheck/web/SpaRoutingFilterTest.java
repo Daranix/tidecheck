@@ -13,6 +13,7 @@ class SpaRoutingFilterTest {
         assertTrue(SpaRoutingFilter.shouldFallbackToSpa("/vulnerabilities"));
         assertTrue(SpaRoutingFilter.shouldFallbackToSpa("/repositories"));
         assertTrue(SpaRoutingFilter.shouldFallbackToSpa("/scheduled-scans"));
+        assertTrue(SpaRoutingFilter.shouldFallbackToSpa("/api-docs"));
         assertTrue(SpaRoutingFilter.shouldFallbackToSpa("/login"));
     }
 
@@ -22,8 +23,11 @@ class SpaRoutingFilterTest {
         assertFalse(SpaRoutingFilter.shouldFallbackToSpa("/index.html"));
         assertFalse(SpaRoutingFilter.shouldFallbackToSpa("/api"));
         assertFalse(SpaRoutingFilter.shouldFallbackToSpa("/api/dashboard"));
+        assertFalse(SpaRoutingFilter.shouldFallbackToSpa("/api/mcp"));
         assertFalse(SpaRoutingFilter.shouldFallbackToSpa("/q"));
         assertFalse(SpaRoutingFilter.shouldFallbackToSpa("/q/health/ready"));
+        assertFalse(SpaRoutingFilter.shouldFallbackToSpa("/q/openapi"));
+        assertFalse(SpaRoutingFilter.shouldFallbackToSpa("/q/swagger-ui/"));
         assertFalse(SpaRoutingFilter.shouldFallbackToSpa("/assets/app-123.js"));
         assertFalse(SpaRoutingFilter.shouldFallbackToSpa("/favicon.svg"));
     }

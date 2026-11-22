@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  BookOpen,
   BotMessageSquare,
   CalendarClock,
   Container,
@@ -32,6 +33,7 @@ interface NavItem {
     | 'scheduledScans'
     | 'aiChat'
     | 'settings'
+    | 'apiDocs'
     | 'account'
     | 'users'
   to: string
@@ -66,6 +68,7 @@ const navigation = computed<NavItem[]>(() => {
     items.push({ key: 'aiChat', to: '/ai-chat', icon: BotMessageSquare })
   }
   items.push({ key: 'settings', to: '/settings', icon: Settings2 })
+  items.push({ key: 'apiDocs', to: '/api-docs', icon: BookOpen })
   return items
 })
 

@@ -22,12 +22,15 @@ import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.SecurityContext;
 import java.util.Arrays;
 import lombok.RequiredArgsConstructor;
+import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 /**
  * Administrator-only account management. Every method is gated by {@link AdminOnlyFilter},
  * which answers {@code 403} before the method is reached.
  */
 @Path("/api/users")
+@Tag(name = "Users")
 @AdminOnly
 @Produces(MediaType.APPLICATION_JSON)
 @RequiredArgsConstructor(onConstructor_ = @Inject)
@@ -39,6 +42,7 @@ public class UserResource {
     }
 
     @GET
+    @Operation(summary = "List operator accounts (Admin only)")
     public PageView<UserView> list(
             @QueryParam("q") String query,
             @QueryParam("page") Integer page,

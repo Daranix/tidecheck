@@ -1,7 +1,34 @@
 export type Role = 'ADMIN' | 'MEMBER'
 export type UserRole = Role
 export type UserStatus = 'ACTIVE' | 'DISABLED'
-export type AuthSource = 'LOCAL' | 'OIDC'
+export type AuthSource = 'LOCAL' | 'OIDC' | 'API_KEY'
+
+export interface ApiKeyView {
+  id: number
+  name: string
+  keyPrefix: string
+  createdBy: string
+  createdAt: string
+  expiresAt: string | null
+  lastUsedAt: string | null
+  revokedAt: string | null
+  active: boolean
+}
+
+export interface CreatedApiKeyView {
+  id: number
+  name: string
+  keyPrefix: string
+  secretKey: string
+  createdBy: string
+  createdAt: string
+  expiresAt: string | null
+}
+
+export interface CreateApiKeyInput {
+  name: string
+  expiresInDays?: number | null
+}
 
 export interface SessionView {
   username: string

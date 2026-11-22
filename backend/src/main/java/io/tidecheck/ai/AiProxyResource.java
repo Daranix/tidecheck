@@ -26,12 +26,15 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 /**
  * Streaming SSE proxy for the AI chat assistant.
  * Enforces provider availability, server-side model pinning, body size cap, and API key injection.
  */
 @Path("/api/ai/chat/completions")
+@Tag(name = "AI Proxy")
 @RequiredArgsConstructor(onConstructor_ = @Inject)
 public class AiProxyResource {
 
@@ -45,6 +48,7 @@ public class AiProxyResource {
     @Blocking
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.SERVER_SENT_EVENTS)
+    @Operation(summary = "Proxy chat completions SSE stream to configured AI provider")
     public Response proxyCompletions(InputStream bodyStream) {
         AiProviderSettingsView ai = settingsService.ai();
         if (ai.mode() != AiProviderMode.OPENAI_COMPATIBLE

@@ -723,6 +723,138 @@ class ApiIntegrationTest {
                 .body("error", equalTo("Malformed cron expression: not a cron"));
     }
 
+    @Test
+    void adminApiKeysMcpEndpointAndSwaggerWorkEndToEnd() {
+        String adminCookie = loginCookie();
+        given()
+                .cookie("tidecheck_session", adminCookie)
+                .contentType("application/json")
+                .body(Map.of(
+                        "username", "mcp-member",
+                        "role", "MEMBER",
+                        "password", "member-mcp-secret-123"))
+                .when().post("/api/users")
+                .then()
+                .statusCode(201);
+        String memberCookie = loginCookie("mcp-member", "member-mcp-secret-123");
+
+        // API keys are strictly admin-only
+        given().cookie("tidecheck_session", memberCookie)
+                .when().get("/api/api-keys")
+                .then().statusCode(403).body("error", equalTo("forbidden"));
+        given().cookie("tidecheck_session", memberCookie)
+                .contentType("application/json")
+                .body(Map.of("name", "member-forbidden"))
+                .when().post("/api/api-keys")
+                .then().statusCode(403).body("error", equalTo("forbidden"));
+
+        // Admin creates an API key and receives secret once
+        var createResp = given()
+                .cookie("tidecheck_session", adminCookie)
+                .contentType("application/json")
+                .body(Map.of("name", "integration-mcp-client", "expiresInDays", 30))
+                .when().post("/api/api-keys")
+                .then()
+                .statusCode(201)
+                .body("name", equalTo("integration-mcp-client"))
+                .body("secretKey", containsString("tc_"))
+                .extract();
+        Integer keyId = createResp.path("id");
+        String secretKey = createResp.path("secretKey");
+
+        // Listed keys never leak plaintext secretKey
+        String listBody = given().cookie("tidecheck_session", adminCookie)
+                .when().get("/api/api-keys")
+                .then()
+                .statusCode(200)
+                .body("name", hasItem("integration-mcp-client"))
+                .extract().asString();
+        org.junit.jupiter.api.Assertions.assertFalse(listBody.contains(secretKey));
+
+        // API key authenticates against /api/mcp and /api/** via Bearer and X-API-Key
+        given()
+                .header("Authorization", "Bearer " + secretKey)
+                .contentType("application/json")
+                .body(Map.of("jsonrpc", "2.0", "id", 1, "method", "initialize", "params", Map.of()))
+                .when().post("/api/mcp")
+                .then()
+                .statusCode(200)
+                .body("result.serverInfo.name", equalTo("tidecheck-mcp"));
+
+        given()
+                .header("X-API-Key", secretKey)
+                .contentType("application/json")
+                .body(Map.of("jsonrpc", "2.0", "id", 2, "method", "tools/list", "params", Map.of()))
+                .when().post("/api/mcp")
+                .then()
+                .statusCode(200)
+                .body("result.tools.name", hasItem("trigger_image_scan"))
+                .body("result.tools.name", hasItem("wait_for_scan"))
+                .body("result.tools.name", hasItem("search_findings"));
+
+        FixtureIds fixture = persistDashboardFixture("integration/mcp-target:1.0");
+        given()
+                .header("Authorization", "Bearer " + secretKey)
+                .contentType("application/json")
+                .body(Map.of(
+                        "jsonrpc", "2.0",
+                        "id", 3,
+                        "method", "tools/call",
+                        "params", Map.of(
+                                "name", "search_findings",
+                                "arguments", Map.of("scanJobId", fixture.jobId(), "q", "openssl"))))
+                .when().post("/api/mcp")
+                .then()
+                .statusCode(200)
+                .body("result.isError", equalTo(false))
+                .body("result.structuredContent.total", equalTo(1))
+                .body("result.structuredContent.findings[0].vulnId", equalTo("CVE-2026-9999"));
+
+        given()
+                .header("Authorization", "Bearer " + secretKey)
+                .when().get("/api/scans/" + fixture.jobId())
+                .then()
+                .statusCode(200)
+                .body("id", equalTo(fixture.jobId().intValue()))
+                .body("status", equalTo("COMPLETED"));
+
+        given()
+                .header("Authorization", "Bearer " + secretKey)
+                .when().get("/api/findings?scanJobId=" + fixture.jobId() + "&q=openssl")
+                .then()
+                .statusCode(200)
+                .body("items", hasSize(1));
+
+        // Revoking key immediately blocks further MCP/API calls
+        given()
+                .cookie("tidecheck_session", adminCookie)
+                .when().delete("/api/api-keys/" + keyId)
+                .then()
+                .statusCode(204);
+
+        given()
+                .header("Authorization", "Bearer " + secretKey)
+                .contentType("application/json")
+                .body(Map.of("jsonrpc", "2.0", "id", 4, "method", "tools/list", "params", Map.of()))
+                .when().post("/api/mcp")
+                .then()
+                .statusCode(401);
+
+        // OpenAPI spec & Swagger UI are enabled and frameable same-origin
+        given()
+                .when().get("/q/openapi?format=json")
+                .then()
+                .statusCode(200)
+                .body(containsString("/api/mcp"))
+                .body(containsString("/api/api-keys"));
+
+        given()
+                .when().get("/q/swagger-ui/")
+                .then()
+                .statusCode(200)
+                .header("X-Frame-Options", equalTo("SAMEORIGIN"));
+    }
+
     @Transactional
     Image persistImage(String reference) {
         Image image = new Image();

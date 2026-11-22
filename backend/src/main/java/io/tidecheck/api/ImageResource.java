@@ -22,8 +22,11 @@ import java.nio.file.Files;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 @Path("/api/images")
+@Tag(name = "Images")
 @Produces(MediaType.APPLICATION_JSON)
 @RequiredArgsConstructor(onConstructor_ = @Inject)
 public class ImageResource {
@@ -34,6 +37,7 @@ public class ImageResource {
     private final ImageService imageService;
 
     @GET
+    @Operation(summary = "List tracked container images", description = "Returns paginated active tracked container images.")
     public PageView<ImageView> list(
             @QueryParam("sortBy") String sortBy,
             @QueryParam("sortDir") String sortDir,
@@ -44,6 +48,7 @@ public class ImageResource {
 
     @POST
     @Consumes(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Register a container image", description = "Registers a registry container image reference for scanning and scheduling.")
     public Response register(@Valid RegisterImage request) {
         return Response.status(Response.Status.CREATED)
                 .entity(imageService.register(request))
@@ -80,6 +85,7 @@ public class ImageResource {
 
     @GET
     @Path("/{id}")
+    @Operation(summary = "Get tracked image details")
     public Response get(@PathParam("id") Long id) {
         return imageService.find(id)
                 .map(view -> Response.ok(view).build())
@@ -88,6 +94,7 @@ public class ImageResource {
 
     @DELETE
     @Path("/{id}")
+    @Operation(summary = "Delete a tracked image")
     public Response delete(@PathParam("id") Long id) {
         return imageService.delete(id)
                 ? Response.noContent().build()

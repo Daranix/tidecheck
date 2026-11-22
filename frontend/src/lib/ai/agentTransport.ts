@@ -11,8 +11,20 @@ import {
 } from 'ai'
 import { z } from 'zod'
 import { apiFetch } from '@/api/client'
-import type { ImageView, JobView, ScanLogsView, ScheduleInput, ScheduleView } from '@/api/types'
+import {
+  normalizePageView,
+  type DashboardView,
+  type FindingStatus,
+  type FindingView,
+  type ImageView,
+  type JobView,
+  type PageView,
+  type ScanLogsView,
+  type ScheduleInput,
+  type ScheduleView,
+} from '@/api/types'
 import { SUPPORTED_SCANNERS, type ScannerName } from '@/schemas/constants'
+import { callMcpTool, McpUnavailableError } from './mcpClient'
 import {
   type AiChainStep,
   type AiFileTreeNode,
@@ -43,6 +55,21 @@ export interface TidecheckAgentDeps {
   removeSchedule: (id: number) => Promise<void>
   recordUsage: (usage: Partial<AiTokenUsage>) => void
   onJobsTriggered?: (jobs: JobView[]) => void
+  pollIntervalMs?: number
+}
+
+interface ScanFindingsSummary {
+  total: number
+  bySeverity: Record<string, number>
+  topFindings: FindingView[]
+}
+
+interface ScanWaitResult {
+  jobs: JobView[]
+  completed: boolean
+  timedOut: boolean
+  logs: ScanLogsView[]
+  findingsSummary: ScanFindingsSummary
 }
 
 function buildSystemPrompt(images: ImageView[], schedules: ScheduleView[]): string {
@@ -61,10 +88,13 @@ function buildSystemPrompt(images: ImageView[], schedules: ScheduleView[]): stri
       : 'None configured yet'
 
   return [
-    'You are the TIDECHECK Container Security Assistant.',
-    'Help operators scan container images and manage recurring UTC cron scan schedules using natural language.',
+    'You are the TIDECHECK Container Security Assistant connected to the TIDECHECK MCP server.',
+    'Help operators scan container images, inspect findings, triage vulnerabilities, and manage recurring UTC cron scan schedules using natural language.',
     'Supported vulnerability scanners: trivy, grype, syft, dockle. Default to ["trivy", "grype"] when the user does not specify scanners.',
     'When the user references a container image tag not yet tracked, call registerImage first, then call triggerImageScan or createScanSchedule.',
+    'triggerImageScan waits for scan completion by default (waitForCompletion=true) and returns the final job statuses, scanner logs, and findingsSummary.',
+    'NEVER end your reply saying "give me a few seconds" or promising to send findings later when a job is still QUEUED or RUNNING: if completed=false or timedOut=true, call waitForScan({ jobId }) until completed=true, then summarize the actual findingsSummary or error.',
+    'Use searchFindings and triageFinding when operators ask about CVEs or want to change finding statuses.',
     'Always convert natural-language scheduling cadences (e.g. "daily at 03:00", "every 6 hours", "every Monday at 02:00") into valid 5-field UNIX UTC cron expressions.',
     `Tracked images: ${imageSummary}.`,
     `Existing schedules: ${scheduleSummary}.`,
@@ -98,6 +128,66 @@ function normalizeScanners(input?: string[]): ScannerName[] {
     (SUPPORTED_SCANNERS as readonly string[]).includes(s.toLowerCase()),
   )
   return valid.length > 0 ? valid : ['trivy', 'grype']
+}
+
+function isFinishedStatus(status: string | undefined): boolean {
+  return status === 'COMPLETED' || status === 'FAILED'
+}
+
+function buildFindingsSummary(findings: FindingView[]): ScanFindingsSummary {
+  const bySeverity: Record<string, number> = {}
+  const order = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO', 'UNKNOWN']
+  for (const item of findings) {
+    bySeverity[item.severity] = (bySeverity[item.severity] ?? 0) + 1
+  }
+  const sorted = [...findings].sort((a, b) => {
+    const rankDiff = order.indexOf(a.severity) - order.indexOf(b.severity)
+    return rankDiff !== 0 ? rankDiff : b.id - a.id
+  })
+  return {
+    total: findings.length,
+    bySeverity,
+    topFindings: sorted.slice(0, 25),
+  }
+}
+
+async function runMcpOrFallback<T>(
+  toolName: string,
+  args: Record<string, unknown>,
+  fallback: () => Promise<T>,
+  options?: {
+    signal?: AbortSignal
+    onProgress?: (data: Record<string, unknown> | undefined) => void
+  },
+): Promise<T> {
+  try {
+    return await callMcpTool<T>(toolName, args, {
+      signal: options?.signal,
+      onProgress: (note) => options?.onProgress?.(note.data),
+    })
+  } catch (cause) {
+    if (cause instanceof McpUnavailableError) {
+      return await fallback()
+    }
+    throw cause
+  }
+}
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) {
+    return Promise.resolve()
+  }
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    function onAbort() {
+      clearTimeout(timer)
+      resolve()
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
 }
 
 export function createTidecheckChatTransport(
@@ -162,7 +252,7 @@ export function createTidecheckChatTransport(
             },
             {
               id: 'inventory',
-              label: 'Resolve tracked container images & schedules',
+              label: 'Resolve tracked container images & schedules via MCP',
               status: 'running',
             },
           ]
@@ -177,13 +267,13 @@ export function createTidecheckChatTransport(
             {
               id: 'plan-2',
               title: 'Execute requested scan or schedule operation',
-              description: 'Invoke TIDECHECK REST endpoints through AI SDK tools',
+              description: 'Invoke unified TIDECHECK MCP tools and stream execution progress',
               status: 'running',
             },
             {
               id: 'plan-3',
               title: 'Verify logs & security artifacts',
-              description: 'Collect terminal stream, scanner checks, and citations',
+              description: 'Collect terminal stream, scanner checks, findings, and citations',
               status: 'pending',
             },
           ]
@@ -193,6 +283,12 @@ export function createTidecheckChatTransport(
           const fileNodes: AiFileTreeNode[] = []
           const citations: AiInlineCitationItem[] = []
           const sources: AiSourceItem[] = [
+            {
+              id: 'src-mcp',
+              title: 'POST /api/mcp',
+              url: '/api-docs',
+              description: 'Unified TIDECHECK Model Context Protocol endpoint',
+            },
             {
               id: 'src-images',
               title: 'GET /api/images',
@@ -207,6 +303,15 @@ export function createTidecheckChatTransport(
             },
           ]
           const invokedTools: string[] = []
+
+          const upsertQueueItem = (entry: AiQueueEntry) => {
+            const idx = queueItems.findIndex((item) => item.id === entry.id)
+            if (idx >= 0) {
+              queueItems[idx] = entry
+            } else {
+              queueItems.push(entry)
+            }
+          }
 
           const emitProgress = () => {
             writer.write({ type: 'data-chain-of-thought', data: [...chainSteps] })
@@ -229,12 +334,173 @@ export function createTidecheckChatTransport(
                 type: 'data-subagent',
                 data: {
                   id: 'subagent-orchestrator',
-                  name: 'Container Security Orchestrator',
+                  name: 'Container Security Orchestrator (MCP)',
                   status: 'running',
-                  summary: 'Executing TIDECHECK API tools and collecting verification output.',
+                  summary: 'Executing TIDECHECK MCP tools and collecting verification output.',
                   tools: [...invokedTools],
                 },
               })
+            }
+          }
+
+          const emitJobArtifacts = (
+            jobs: JobView[],
+            logsList: ScanLogsView[],
+          ) => {
+            for (const job of jobs) {
+              const img = deps.getImages().find((i) => i.id === job.imageId)
+              const ref = job.imageReference ?? img?.reference ?? `image-${job.imageId}`
+              const scanners = job.scanners?.length ? job.scanners : ['trivy', 'grype']
+              upsertQueueItem({
+                id: `queue-job-${job.id}`,
+                label: `Scan #${job.id} (${ref})`,
+                detail: `${scanners.join(', ')} · ${job.status}`,
+                status: job.status === 'FAILED' ? 'error' : job.status === 'COMPLETED' ? 'completed' : 'pending',
+                timestamp: job.finishedAt ?? job.startedAt ?? job.createdAt,
+              })
+              if (!citations.some((c) => c.id === `job-${job.id}`)) {
+                citations.push({
+                  id: `job-${job.id}`,
+                  label: `job #${job.id}`,
+                  kind: 'job',
+                  summary: `${ref} · ${scanners.join(', ')}`,
+                  status: job.status,
+                  to: `/images/${job.imageId}`,
+                })
+              }
+              if (!fileNodes.some((f) => f.id === `folder-job-${job.id}`)) {
+                fileNodes.push({
+                  id: `folder-job-${job.id}`,
+                  name: `job-${job.id}`,
+                  path: `/scans/job-${job.id}`,
+                  type: 'folder',
+                  children: [
+                    {
+                      id: `file-manifest-${job.id}`,
+                      name: 'scan-request.json',
+                      path: `/scans/job-${job.id}/scan-request.json`,
+                      type: 'file',
+                      meta: `${scanners.length} scanners`,
+                      content: JSON.stringify(
+                        { jobId: job.id, imageId: job.imageId, reference: ref, scanners },
+                        null,
+                        2,
+                      ),
+                    },
+                  ],
+                })
+              }
+
+              const matchingLog = logsList.find((l) => l.jobId === job.id)
+              if (matchingLog) {
+                const terminalEntry: AiTerminalEntry = {
+                  id: `term-${job.id}`,
+                  jobId: job.id,
+                  title: `Scan #${job.id} (${ref})`,
+                  command: `$ tidecheck scan --job ${job.id} --scanners ${scanners.join(',')}`,
+                  status: matchingLog.status,
+                  content: matchingLog.content || '[tidecheck] Waiting for scanner stdout…',
+                  finished: matchingLog.finished,
+                }
+                writer.write({ type: 'data-terminal', data: terminalEntry })
+
+                const testSuite: AiTestResultSuite = {
+                  id: `suite-${job.id}`,
+                  imageReference: ref,
+                  jobId: job.id,
+                  status: matchingLog.status,
+                  checks: scanners.map((scanner) => ({
+                    name: 'vulnerability-gate',
+                    scanner,
+                    passed: matchingLog.status !== 'FAILED',
+                    message:
+                      matchingLog.status === 'FAILED'
+                        ? 'Scanner reported execution failure; inspect terminal logs.'
+                        : matchingLog.status === 'COMPLETED'
+                          ? 'Analyzer completed cleanly and normalized findings.'
+                          : `Analyzer ${matchingLog.status.toLowerCase()} in worker queue.`,
+                    severitySummary: matchingLog.status,
+                  })),
+                }
+                writer.write({ type: 'data-test-results', data: testSuite })
+              }
+            }
+            emitProgress()
+          }
+
+          async function pollJobsInFallback(
+            initialJobs: JobView[],
+            timeoutSeconds: number,
+          ): Promise<ScanWaitResult> {
+            let jobs = [...initialJobs]
+            const pollInterval = deps.pollIntervalMs ?? 1000
+            const deadline = Date.now() + timeoutSeconds * 1000
+
+            while (
+              jobs.length > 0
+              && !jobs.every((j) => isFinishedStatus(j.status))
+              && Date.now() < deadline
+              && !abortSignal?.aborted
+            ) {
+              // Probe once before sleeping to detect mocked/offline endpoints immediately.
+              const refreshed: JobView[] = []
+              let canPoll = false
+              for (const job of jobs) {
+                const candidate = await apiFetch<JobView>(`/scans/${job.id}`).catch(() => null)
+                if (candidate && typeof candidate === 'object' && !Array.isArray(candidate) && typeof candidate.status === 'string') {
+                  canPoll = true
+                  refreshed.push(candidate)
+                } else {
+                  refreshed.push(job)
+                }
+              }
+              if (!canPoll) {
+                break
+              }
+              jobs = refreshed
+              const logs = await Promise.all(
+                jobs.map((job) =>
+                  apiFetch<ScanLogsView>(`/scans/${job.id}/logs?offset=0`).catch(() => ({
+                    jobId: job.id,
+                    status: job.status,
+                    offset: 0,
+                    content: '',
+                    finished: isFinishedStatus(job.status),
+                  })),
+                ),
+              )
+              emitJobArtifacts(jobs, logs)
+              if (jobs.every((j) => isFinishedStatus(j.status))) {
+                break
+              }
+              await sleep(pollInterval, abortSignal)
+            }
+
+            const completed = jobs.length > 0 && jobs.every((j) => isFinishedStatus(j.status))
+            const logs = await Promise.all(
+              jobs.map((job) =>
+                apiFetch<ScanLogsView>(`/scans/${job.id}/logs?offset=0`).catch(() => ({
+                  jobId: job.id,
+                  status: job.status,
+                  offset: 0,
+                  content: '[tidecheck] Scan job queued; awaiting worker output…',
+                  finished: isFinishedStatus(job.status),
+                })),
+              ),
+            )
+            const collectedFindings: FindingView[] = []
+            for (const job of jobs) {
+              const raw = await apiFetch<PageView<FindingView> | FindingView[]>(
+                `/findings?scanJobId=${job.id}`,
+              ).catch(() => [])
+              collectedFindings.push(...normalizePageView(raw).items)
+            }
+            return {
+              jobs,
+              completed,
+              timedOut: !completed,
+              logs,
+              findingsSummary: buildFindingsSummary(collectedFindings),
             }
           }
 
@@ -247,8 +513,17 @@ export function createTidecheckChatTransport(
               inputSchema: z.object({}),
               execute: async () => {
                 invokedTools.push('listImages')
-                await deps.loadImages()
-                const images = deps.getImages()
+                const res = await runMcpOrFallback<{ images: ImageView[] }>(
+                  'list_images',
+                  {},
+                  async () => {
+                    await deps.loadImages()
+                    return { images: deps.getImages() }
+                  },
+                  { signal: abortSignal },
+                )
+                await deps.loadImages().catch(() => undefined)
+                const images = res.images ?? deps.getImages()
                 taskItems.push({
                   id: `task-list-images-${Date.now()}`,
                   title: 'Fetched tracked images',
@@ -275,8 +550,17 @@ export function createTidecheckChatTransport(
               inputSchema: z.object({}),
               execute: async () => {
                 invokedTools.push('listSchedules')
-                await deps.loadSchedules()
-                const schedules = deps.getSchedules()
+                const res = await runMcpOrFallback<{ schedules: ScheduleView[] }>(
+                  'list_schedules',
+                  {},
+                  async () => {
+                    await deps.loadSchedules()
+                    return { schedules: deps.getSchedules() }
+                  },
+                  { signal: abortSignal },
+                )
+                await deps.loadSchedules().catch(() => undefined)
+                const schedules = res.schedules ?? deps.getSchedules()
                 taskItems.push({
                   id: `task-list-schedules-${Date.now()}`,
                   title: 'Fetched scan schedules',
@@ -296,99 +580,279 @@ export function createTidecheckChatTransport(
               }),
               execute: async ({ reference, architecture }) => {
                 invokedTools.push('registerImage')
-                await deps.registerImage(reference, architecture)
-                const created = deps
-                  .getImages()
-                  .find((img) => img.reference.toLowerCase() === reference.toLowerCase())
-                if (!created) {
+                const created = await runMcpOrFallback<ImageView>(
+                  'register_image',
+                  { reference, architecture },
+                  async () => {
+                    await deps.registerImage(reference, architecture)
+                    const found = deps
+                      .getImages()
+                      .find((img) => img.reference.toLowerCase() === reference.toLowerCase())
+                    if (!found) {
+                      throw new Error(`Registered "${reference}" but could not resolve its image ID.`)
+                    }
+                    return found
+                  },
+                  { signal: abortSignal },
+                )
+                await deps.loadImages().catch(() => undefined)
+                const resolved =
+                  created && 'id' in created && created.id
+                    ? created
+                    : deps.getImages().find((img) => img.reference.toLowerCase() === reference.toLowerCase())
+                if (!resolved) {
                   throw new Error(`Registered "${reference}" but could not resolve its image ID.`)
                 }
                 taskItems.push({
-                  id: `task-register-${created.id}`,
-                  title: `Registered ${created.reference}`,
-                  detail: `ID #${created.id} (${created.architecture})`,
+                  id: `task-register-${resolved.id}`,
+                  title: `Registered ${resolved.reference}`,
+                  detail: `ID #${resolved.id} (${resolved.architecture})`,
                   status: 'completed',
                 })
                 citations.push({
-                  id: `img-${created.id}`,
-                  label: created.reference,
+                  id: `img-${resolved.id}`,
+                  label: resolved.reference,
                   kind: 'image',
-                  summary: `Registered ${created.architecture} image`,
-                  status: created.status,
-                  to: `/images/${created.id}`,
+                  summary: `Registered ${resolved.architecture} image`,
+                  status: resolved.status,
+                  to: `/images/${resolved.id}`,
                 })
                 emitProgress()
-                return created
+                return resolved
               },
             }),
 
             triggerImageScan: tool({
-              description: 'Queue vulnerability scans for one or more tracked container image IDs.',
+              description:
+                'Queue vulnerability scans for one or more tracked container image IDs. '
+                + 'Waits for scan completion by default (waitForCompletion=true) and returns jobs, terminal logs, and findingsSummary.',
               inputSchema: z.object({
                 imageIds: z.array(z.number().int().positive()).min(1),
                 scanners: z.array(z.string()).default(['trivy', 'grype']),
+                waitForCompletion: z.boolean().default(true),
+                timeoutSeconds: z.number().int().min(1).max(300).default(120),
               }),
               needsApproval: () => deps.getConfig().requireConfirmation,
-              execute: async ({ imageIds, scanners }) => {
+              execute: async ({ imageIds, scanners, waitForCompletion, timeoutSeconds }) => {
                 invokedTools.push('triggerImageScan')
                 const normalized = normalizeScanners(scanners)
-                const jobs: JobView[] = []
-                for (const imageId of imageIds) {
-                  const job = await deps.triggerScan(imageId, normalized)
-                  jobs.push(job)
-                  const img = deps.getImages().find((i) => i.id === imageId)
-                  const ref = job.imageReference ?? img?.reference ?? `image-${imageId}`
-                  queueItems.push({
-                    id: `queue-job-${job.id}`,
-                    label: `Scan #${job.id} (${ref})`,
-                    detail: normalized.join(', '),
-                    status: job.status === 'FAILED' ? 'error' : job.status === 'COMPLETED' ? 'completed' : 'pending',
-                    timestamp: job.createdAt,
-                  })
-                  citations.push({
-                    id: `job-${job.id}`,
-                    label: `job #${job.id}`,
-                    kind: 'job',
-                    summary: `${ref} · ${normalized.join(', ')}`,
-                    status: job.status,
-                    to: `/images/${imageId}`,
-                  })
-                  fileNodes.push({
-                    id: `folder-job-${job.id}`,
-                    name: `job-${job.id}`,
-                    path: `/scans/job-${job.id}`,
-                    type: 'folder',
-                    children: [
-                      {
-                        id: `file-manifest-${job.id}`,
-                        name: 'scan-request.json',
-                        path: `/scans/job-${job.id}/scan-request.json`,
-                        type: 'file',
-                        meta: `${normalized.length} scanners`,
-                        content: JSON.stringify(
-                          { jobId: job.id, imageId, reference: ref, scanners: normalized },
-                          null,
-                          2,
-                        ),
-                      },
-                    ],
-                  })
-                }
+                const shouldWait = waitForCompletion !== false
+                const timeout = timeoutSeconds ?? 120
+
+                const result = await runMcpOrFallback<ScanWaitResult>(
+                  'trigger_image_scan',
+                  {
+                    imageIds,
+                    scanners: normalized,
+                    waitForCompletion: shouldWait,
+                    timeoutSeconds: timeout,
+                  },
+                  async () => {
+                    const queuedJobs: JobView[] = []
+                    for (const imageId of imageIds) {
+                      const job = await deps.triggerScan(imageId, normalized)
+                      queuedJobs.push(job)
+                    }
+                    emitJobArtifacts(queuedJobs, [])
+                    if (!shouldWait) {
+                      return {
+                        jobs: queuedJobs,
+                        completed: false,
+                        timedOut: false,
+                        logs: [],
+                        findingsSummary: buildFindingsSummary([]),
+                      }
+                    }
+                    return await pollJobsInFallback(queuedJobs, timeout)
+                  },
+                  {
+                    signal: abortSignal,
+                    onProgress: (progressData) => {
+                      const progressJobs = Array.isArray(progressData?.jobs)
+                        ? (progressData.jobs as JobView[])
+                        : []
+                      const progressLogs = Array.isArray(progressData?.logs)
+                        ? (progressData.logs as ScanLogsView[])
+                        : []
+                      if (progressJobs.length > 0) {
+                        emitJobArtifacts(progressJobs, progressLogs)
+                      }
+                    },
+                  },
+                )
+
+                const jobs = result.jobs ?? []
+                const logs = result.logs ?? []
+                emitJobArtifacts(jobs, logs)
                 taskItems.push({
                   id: `task-scan-${Date.now()}`,
-                  title: `Queued ${jobs.length} scan job(s)`,
+                  title: result.completed
+                    ? `Completed ${jobs.length} scan job(s)`
+                    : `Queued ${jobs.length} scan job(s)`,
                   detail: normalized.join(', '),
-                  status: 'completed',
+                  status: jobs.some((j) => j.status === 'FAILED') ? 'error' : 'completed',
                 })
                 sources.push({
                   id: 'src-scans-post',
                   title: 'POST /api/scans',
                   url: '/images',
-                  description: `Enqueued ${jobs.length} scan job(s)`,
+                  description: `Executed ${jobs.length} scan job(s)`,
                 })
                 deps.onJobsTriggered?.(jobs)
                 emitProgress()
-                return { jobs }
+                return result
+              },
+            }),
+
+            waitForScan: tool({
+              description: 'Wait for a queued or running scan job to finish and return its final status, logs, and findingsSummary.',
+              inputSchema: z.object({
+                jobId: z.number().int().positive(),
+                timeoutSeconds: z.number().int().min(1).max(300).default(120),
+              }),
+              execute: async ({ jobId, timeoutSeconds }) => {
+                invokedTools.push('waitForScan')
+                const timeout = timeoutSeconds ?? 120
+                const result = await runMcpOrFallback<ScanWaitResult>(
+                  'wait_for_scan',
+                  { jobId, timeoutSeconds: timeout },
+                  async () => {
+                    const current = await apiFetch<JobView>(`/scans/${jobId}`)
+                    return await pollJobsInFallback([current], timeout)
+                  },
+                  {
+                    signal: abortSignal,
+                    onProgress: (progressData) => {
+                      const progressJobs = Array.isArray(progressData?.jobs)
+                        ? (progressData.jobs as JobView[])
+                        : []
+                      const progressLogs = Array.isArray(progressData?.logs)
+                        ? (progressData.logs as ScanLogsView[])
+                        : []
+                      if (progressJobs.length > 0) {
+                        emitJobArtifacts(progressJobs, progressLogs)
+                      }
+                    },
+                  },
+                )
+                emitJobArtifacts(result.jobs ?? [], result.logs ?? [])
+                deps.onJobsTriggered?.(result.jobs ?? [])
+                emitProgress()
+                return result
+              },
+            }),
+
+            getScanStatus: tool({
+              description: 'Get the current status of a specific scan job or recent scan jobs for an image.',
+              inputSchema: z.object({
+                jobId: z.number().int().positive().optional(),
+                imageId: z.number().int().positive().optional(),
+                limit: z.number().int().min(1).max(100).default(10),
+              }),
+              execute: async ({ jobId, imageId, limit }) => {
+                invokedTools.push('getScanStatus')
+                return await runMcpOrFallback(
+                  'get_scan_status',
+                  {
+                    ...(jobId !== undefined ? { jobId } : {}),
+                    ...(imageId !== undefined ? { imageId } : {}),
+                    limit: limit ?? 10,
+                  },
+                  async () => {
+                    if (jobId !== undefined) {
+                      return { job: await apiFetch<JobView>(`/scans/${jobId}`) }
+                    }
+                    const qs = new URLSearchParams()
+                    if (imageId !== undefined) qs.set('imageId', String(imageId))
+                    qs.set('limit', String(limit ?? 10))
+                    const raw = await apiFetch<PageView<JobView> | JobView[]>(`/scans?${qs.toString()}`)
+                    return { jobs: normalizePageView(raw).items }
+                  },
+                  { signal: abortSignal },
+                )
+              },
+            }),
+
+            searchFindings: tool({
+              description: 'Search vulnerability findings by imageId, scanJobId, severity, status, or keyword.',
+              inputSchema: z.object({
+                imageId: z.number().int().positive().optional(),
+                scanJobId: z.number().int().positive().optional(),
+                severity: z.enum(['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO', 'UNKNOWN']).optional(),
+                status: z.enum(['OPEN', 'TRIAGED', 'RESOLVED', 'IGNORED']).optional(),
+                q: z.string().optional(),
+                limit: z.number().int().min(1).max(200).default(50),
+              }),
+              execute: async ({ imageId, scanJobId, severity, status, q, limit }) => {
+                invokedTools.push('searchFindings')
+                return await runMcpOrFallback(
+                  'search_findings',
+                  {
+                    ...(imageId !== undefined ? { imageId } : {}),
+                    ...(scanJobId !== undefined ? { scanJobId } : {}),
+                    ...(severity ? { severity } : {}),
+                    ...(status ? { status } : {}),
+                    ...(q ? { q } : {}),
+                    limit: limit ?? 50,
+                  },
+                  async () => {
+                    const qs = new URLSearchParams()
+                    if (imageId !== undefined) qs.set('imageId', String(imageId))
+                    if (scanJobId !== undefined) qs.set('scanJobId', String(scanJobId))
+                    if (severity) qs.set('severity', severity)
+                    if (status) qs.set('status', status)
+                    if (q) qs.set('q', q)
+                    const raw = await apiFetch<PageView<FindingView> | FindingView[]>(`/findings?${qs.toString()}`)
+                    const all = normalizePageView(raw).items
+                    const summary = buildFindingsSummary(all)
+                    const items = all.slice(0, limit ?? 50)
+                    return {
+                      total: all.length,
+                      returned: items.length,
+                      bySeverity: summary.bySeverity,
+                      findings: items,
+                    }
+                  },
+                  { signal: abortSignal },
+                )
+              },
+            }),
+
+            triageFinding: tool({
+              description: 'Update the triage status of a vulnerability finding.',
+              inputSchema: z.object({
+                findingId: z.number().int().positive(),
+                status: z.enum(['OPEN', 'TRIAGED', 'RESOLVED', 'IGNORED']),
+              }),
+              needsApproval: () => deps.getConfig().requireConfirmation,
+              execute: async ({ findingId, status }) => {
+                invokedTools.push('triageFinding')
+                return await runMcpOrFallback(
+                  'triage_finding',
+                  { findingId, status },
+                  async () => {
+                    await apiFetch<void>(`/findings/${findingId}/status`, {
+                      method: 'PATCH',
+                      body: JSON.stringify({ status: status as FindingStatus }),
+                    })
+                    return { findingId, status, updated: true }
+                  },
+                  { signal: abortSignal },
+                )
+              },
+            }),
+
+            getDashboardSummary: tool({
+              description: 'Get overall TIDECHECK container security posture and recent scan activity.',
+              inputSchema: z.object({}),
+              execute: async () => {
+                invokedTools.push('getDashboardSummary')
+                return await runMcpOrFallback(
+                  'get_dashboard_summary',
+                  {},
+                  async () => ({ summary: await apiFetch<DashboardView>('/dashboard') }),
+                  { signal: abortSignal },
+                )
               },
             }),
 
@@ -408,14 +872,50 @@ export function createTidecheckChatTransport(
                 invokedTools.push('createScanSchedule')
                 const normalized = normalizeScanners(scanners)
                 const createdSchedules: Array<Record<string, unknown>> = []
-                if (allImages) {
-                  await deps.createSchedule({
+
+                await runMcpOrFallback(
+                  'create_scan_schedule',
+                  {
                     name,
-                    imageId: null,
+                    ...(imageIds ? { imageIds } : {}),
+                    ...(allImages !== undefined ? { allImages } : {}),
                     cron,
+                    ...(cronDescription ? { cronDescription } : {}),
                     scanners: normalized,
                     enabled,
-                  })
+                  },
+                  async () => {
+                    if (allImages) {
+                      await deps.createSchedule({
+                        name,
+                        imageId: null,
+                        cron,
+                        scanners: normalized,
+                        enabled,
+                      })
+                      return { schedules: [{ name, imageId: null, cron, scanners: normalized, enabled }] }
+                    }
+                    const targets = imageIds ?? []
+                    if (targets.length === 0) {
+                      throw new Error('Specify allImages=true or at least one imageId.')
+                    }
+                    for (const imageId of targets) {
+                      const scheduleName = targets.length > 1 ? `${name}-${imageId}`.slice(0, 120) : name
+                      await deps.createSchedule({
+                        name: scheduleName,
+                        imageId,
+                        cron,
+                        scanners: normalized,
+                        enabled,
+                      })
+                    }
+                    return { schedules: [] }
+                  },
+                  { signal: abortSignal },
+                )
+                await deps.loadSchedules().catch(() => undefined)
+
+                if (allImages) {
                   createdSchedules.push({
                     name,
                     imageId: null,
@@ -454,20 +954,9 @@ export function createTidecheckChatTransport(
                   })
                 } else {
                   const targets = imageIds ?? []
-                  if (targets.length === 0) {
-                    throw new Error('Specify allImages=true or at least one imageId.')
-                  }
-                  for (let idx = 0; idx < targets.length; idx++) {
-                    const imageId = targets[idx]!
+                  for (const imageId of targets) {
                     const scheduleName =
                       targets.length > 1 ? `${name}-${imageId}`.slice(0, 120) : name
-                    await deps.createSchedule({
-                      name: scheduleName,
-                      imageId,
-                      cron,
-                      scanners: normalized,
-                      enabled,
-                    })
                     const img = deps.getImages().find((i) => i.id === imageId)
                     const ref = img?.reference ?? `image #${imageId}`
                     createdSchedules.push({
@@ -534,17 +1023,26 @@ export function createTidecheckChatTransport(
               needsApproval: () => deps.getConfig().requireConfirmation,
               execute: async ({ scheduleId, enabled }) => {
                 invokedTools.push('toggleScanSchedule')
-                const target = deps.getSchedules().find((s) => s.id === scheduleId)
-                if (!target) throw new Error(`Schedule #${scheduleId} not found.`)
-                await deps.updateSchedule(scheduleId, {
-                  name: target.name,
-                  imageId: target.imageId,
-                  cron: target.cron,
-                  scanners: target.scanners,
-                  enabled,
-                })
+                const res = await runMcpOrFallback<{ id: number; name: string; enabled: boolean }>(
+                  'toggle_scan_schedule',
+                  { scheduleId, enabled },
+                  async () => {
+                    const target = deps.getSchedules().find((s) => s.id === scheduleId)
+                    if (!target) throw new Error(`Schedule #${scheduleId} not found.`)
+                    await deps.updateSchedule(scheduleId, {
+                      name: target.name,
+                      imageId: target.imageId,
+                      cron: target.cron,
+                      scanners: target.scanners,
+                      enabled,
+                    })
+                    return { id: scheduleId, name: target.name, enabled }
+                  },
+                  { signal: abortSignal },
+                )
+                await deps.loadSchedules().catch(() => undefined)
                 emitProgress()
-                return { id: scheduleId, name: target.name, enabled }
+                return res
               },
             }),
 
@@ -557,7 +1055,16 @@ export function createTidecheckChatTransport(
               execute: async ({ scheduleId }) => {
                 invokedTools.push('deleteScanSchedule')
                 const target = deps.getSchedules().find((s) => s.id === scheduleId)
-                await deps.removeSchedule(scheduleId)
+                await runMcpOrFallback(
+                  'delete_scan_schedule',
+                  { scheduleId },
+                  async () => {
+                    await deps.removeSchedule(scheduleId)
+                    return { id: scheduleId, name: target?.name ?? `#${scheduleId}`, deleted: true }
+                  },
+                  { signal: abortSignal },
+                )
+                await deps.loadSchedules().catch(() => undefined)
                 emitProgress()
                 return { id: scheduleId, name: target?.name ?? `#${scheduleId}`, deleted: true }
               },
@@ -574,41 +1081,72 @@ export function createTidecheckChatTransport(
                 let targetJobId = jobId
                 let targetRef = ''
                 let scanners: string[] = ['trivy', 'grype']
-                if (!targetJobId) {
-                  const jobs = await apiFetch<JobView[]>(
-                    imageId ? `/scans?imageId=${imageId}&limit=1` : '/scans?limit=1',
-                  ).catch(() => [])
-                  const latest = jobs[0]
-                  if (latest) {
-                    targetJobId = latest.id
-                    targetRef = latest.imageReference ?? `image #${latest.imageId}`
-                    scanners = latest.scanners
-                  }
+
+                const mcpResult = await runMcpOrFallback<
+                  ScanLogsView & { imageReference?: string; scanners?: string[]; message?: string }
+                >(
+                  'inspect_scan_logs',
+                  {
+                    ...(jobId !== undefined ? { jobId } : {}),
+                    ...(imageId !== undefined ? { imageId } : {}),
+                  },
+                  async () => {
+                    if (!targetJobId) {
+                      const raw = await apiFetch<PageView<JobView> | JobView[]>(
+                        imageId ? `/scans?imageId=${imageId}&limit=1` : '/scans?limit=1',
+                      ).catch(() => [])
+                      const latest = normalizePageView(raw).items[0]
+                      if (latest) {
+                        targetJobId = latest.id
+                        targetRef = latest.imageReference ?? `image #${latest.imageId}`
+                        scanners = latest.scanners
+                      }
+                    }
+                    if (!targetJobId) {
+                      return {
+                        jobId: 0,
+                        status: 'QUEUED' as const,
+                        offset: 0,
+                        content: '',
+                        finished: false,
+                        message: 'No scan jobs found yet.',
+                      }
+                    }
+                    return await apiFetch<ScanLogsView>(`/scans/${targetJobId}/logs?offset=0`).catch(
+                      () => ({
+                        jobId: targetJobId!,
+                        status: 'QUEUED' as const,
+                        offset: 0,
+                        content: '[tidecheck] Scan job queued; awaiting worker output…',
+                        finished: false,
+                      }),
+                    )
+                  },
+                  { signal: abortSignal },
+                )
+
+                if (mcpResult.message && !mcpResult.jobId) {
+                  return { message: mcpResult.message }
                 }
+                targetJobId = mcpResult.jobId || targetJobId
                 if (!targetJobId) {
                   return { message: 'No scan jobs found yet.' }
                 }
-
-                const logs = await apiFetch<ScanLogsView>(`/scans/${targetJobId}/logs?offset=0`).catch(
-                  () => ({
-                    jobId: targetJobId!,
-                    status: 'QUEUED' as const,
-                    offset: 0,
-                    content: '[tidecheck] Scan job queued; awaiting worker output…',
-                    finished: false,
-                  }),
-                )
-
+                if (mcpResult.scanners?.length) {
+                  scanners = mcpResult.scanners
+                }
                 const img = imageId ? deps.getImages().find((i) => i.id === imageId) : undefined
-                const labelRef = targetRef || img?.reference || `job-${targetJobId}`
+                const labelRef = mcpResult.imageReference || targetRef || img?.reference || `job-${targetJobId}`
+                const resolvedStatus = mcpResult.status ?? 'QUEUED'
+                const resolvedFinished = Boolean(mcpResult.finished)
                 const terminalEntry: AiTerminalEntry = {
                   id: `term-${targetJobId}`,
                   jobId: targetJobId,
                   title: `Scan #${targetJobId} (${labelRef})`,
                   command: `$ tidecheck scan --job ${targetJobId} --scanners ${scanners.join(',')}`,
-                  status: logs.status,
-                  content: logs.content || '[tidecheck] Waiting for scanner stdout…',
-                  finished: logs.finished,
+                  status: resolvedStatus,
+                  content: mcpResult.content || '[tidecheck] Waiting for scanner stdout…',
+                  finished: resolvedFinished,
                 }
                 writer.write({ type: 'data-terminal', data: terminalEntry })
 
@@ -616,18 +1154,18 @@ export function createTidecheckChatTransport(
                   id: `suite-${targetJobId}`,
                   imageReference: labelRef,
                   jobId: targetJobId,
-                  status: logs.status,
+                  status: resolvedStatus,
                   checks: scanners.map((scanner) => ({
                     name: 'vulnerability-gate',
                     scanner,
-                    passed: logs.status !== 'FAILED',
+                    passed: resolvedStatus !== 'FAILED',
                     message:
-                      logs.status === 'FAILED'
+                      resolvedStatus === 'FAILED'
                         ? 'Scanner reported execution failure; inspect terminal logs.'
-                        : logs.status === 'COMPLETED'
+                        : resolvedStatus === 'COMPLETED'
                           ? 'Analyzer completed cleanly and normalized findings.'
-                          : `Analyzer ${logs.status.toLowerCase()} in worker queue.`,
-                    severitySummary: logs.status,
+                          : `Analyzer ${resolvedStatus.toLowerCase()} in worker queue.`,
+                    severitySummary: resolvedStatus,
                   })),
                 }
                 writer.write({ type: 'data-test-results', data: testSuite })
@@ -637,11 +1175,11 @@ export function createTidecheckChatTransport(
                   name: `job-${targetJobId}.log`,
                   path: `/logs/job-${targetJobId}.log`,
                   type: 'file',
-                  meta: logs.status,
-                  content: logs.content || terminalEntry.command,
+                  meta: mcpResult.status,
+                  content: mcpResult.content || terminalEntry.command,
                 })
                 emitProgress()
-                return logs
+                return mcpResult
               },
             }),
           }
@@ -654,7 +1192,7 @@ export function createTidecheckChatTransport(
               system: buildSystemPrompt(deps.getImages(), deps.getSchedules()),
               messages: modelMessages,
               tools,
-              stopWhen: stepCountIs(6),
+              stopWhen: stepCountIs(10),
               abortSignal,
               onStepFinish: () => {
                 if (chainSteps[1]) {
@@ -700,11 +1238,11 @@ export function createTidecheckChatTransport(
               type: 'data-subagent',
               data: {
                 id: 'subagent-orchestrator',
-                name: 'Container Security Orchestrator',
+                name: 'Container Security Orchestrator (MCP)',
                 status: 'completed',
                 summary:
                   invokedTools.length > 0
-                    ? `Completed ${invokedTools.length} tool invocation(s).`
+                    ? `Completed ${invokedTools.length} MCP tool invocation(s).`
                     : 'Responded directly in natural language.',
                 tools: [...invokedTools],
               },

@@ -22,8 +22,11 @@ import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.StreamingOutput;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 @Path("/api/findings")
+@Tag(name = "Findings")
 @Produces(MediaType.APPLICATION_JSON)
 @RequiredArgsConstructor(onConstructor_ = @Inject)
 public class FindingResource {
@@ -35,22 +38,25 @@ public class FindingResource {
     }
 
     @GET
+    @Operation(summary = "Search vulnerability findings", description = "Filters normalized findings by severity, triage status, imageId, scanJobId, or keyword q.")
     public PageView<FindingView> search(
             @QueryParam("severity") String severity,
             @QueryParam("status") String status,
             @QueryParam("imageId") Long imageId,
+            @QueryParam("scanJobId") Long scanJobId,
             @QueryParam("q") String q,
             @QueryParam("sortBy") String sortBy,
             @QueryParam("sortDir") String sortDir,
             @QueryParam("page") Integer page,
             @QueryParam("size") Integer size) {
         return triageService.searchPage(
-                parseSeverity(severity), parseStatus(status), imageId, sortBy, sortDir, page, size);
+                parseSeverity(severity), parseStatus(status), imageId, scanJobId, q, sortBy, sortDir, page, size);
     }
 
     @PATCH
     @Path("/{id}/status")
     @Consumes(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Update finding triage status")
     public Response setStatus(@PathParam("id") Long id, @Valid StatusRequest request) {
         if (request == null || request.status() == null || request.status().isBlank()) {
             throw new IllegalArgumentException("status is required");
@@ -68,6 +74,7 @@ public class FindingResource {
     @Path("/{id}/explain")
     @Blocking
     @Produces("text/plain; charset=utf-8")
+    @Operation(summary = "Stream AI remediation explanation for a finding")
     public Response explain(@PathParam("id") Long id) {
         try {
             StreamingOutput output = explanationService.prepareExplanation(id);

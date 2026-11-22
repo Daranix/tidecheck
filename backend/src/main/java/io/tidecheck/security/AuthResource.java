@@ -23,8 +23,11 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 @Path("/api/auth")
+@Tag(name = "Authentication")
 @Produces(MediaType.APPLICATION_JSON)
 @RequiredArgsConstructor(onConstructor_ = @Inject)
 public class AuthResource {
@@ -51,6 +54,7 @@ public class AuthResource {
     /** Public: the sign-in screen asks whether single sign-on is available. */
     @GET
     @Path("/config")
+    @Operation(summary = "Get authentication configuration", description = "Public endpoint returning whether OIDC single sign-on is enabled and the provider name.")
     public Response config() {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("ssoEnabled", oidcSettings.enabled());
@@ -60,6 +64,7 @@ public class AuthResource {
 
     @GET
     @Path("/me")
+    @Operation(summary = "Get current operator session", description = "Returns the authenticated operator profile, role, and authentication source.")
     public Response me(@Context SecurityContext securityContext) {
         String username = principalName(securityContext);
         return users.findByUsername(username)
@@ -109,6 +114,7 @@ public class AuthResource {
     @POST
     @Path("/login")
     @Consumes(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Sign in with local credentials", description = "Issues an HttpOnly tidecheck_session cookie for valid local credentials.")
     public Response login(@Valid LoginRequest request) {
         User user = null;
         try {
