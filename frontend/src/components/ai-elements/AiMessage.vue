@@ -39,6 +39,7 @@ import AiChainOfThought from './AiChainOfThought.vue'
 import AiConfirmation, { type ConfirmationState } from './AiConfirmation.vue'
 import AiFileTree from './AiFileTree.vue'
 import AiInlineCitation from './AiInlineCitation.vue'
+import AiMarkdown from './AiMarkdown.vue'
 import AiPlan from './AiPlan.vue'
 import AiQueue from './AiQueue.vue'
 import AiReasoning from './AiReasoning.vue'
@@ -295,15 +296,13 @@ function getApprovalOutcome(part: NonNullable<ReturnType<typeof toolParts.value.
         <AiStackTrace v-if="stackTrace" :stack-trace="stackTrace" />
 
         <BubbleGroup v-if="textParts.some((p) => p.text.trim().length > 0)">
-          <Bubble align="start" variant="secondary" class="max-w-full">
-            <BubbleContent class="flex flex-col gap-2">
-              <div
+          <Bubble align="start" variant="secondary" class="w-full max-w-full">
+            <BubbleContent class="flex w-full flex-col gap-2">
+              <AiMarkdown
                 v-for="(part, idx) in textParts"
                 :key="`text-${idx}`"
-                class="whitespace-pre-wrap text-sm leading-relaxed"
-              >
-                {{ part.text }}
-              </div>
+                :content="part.text"
+              />
               <div v-if="citations.length > 0" class="flex flex-wrap items-center gap-1.5 pt-1">
                 <AiInlineCitation
                   v-for="citation in citations"

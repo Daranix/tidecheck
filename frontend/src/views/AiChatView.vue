@@ -70,8 +70,8 @@ function handleRestoreCheckpoint(messageId: string): void {
 </script>
 
 <template>
-  <div class="mx-auto flex h-[calc(100dvh-3.5rem)] w-full max-w-7xl flex-col gap-4 px-4 py-5 sm:px-6 lg:h-dvh">
-    <div v-if="!settings.aiChatAvailable" class="flex flex-1 items-center justify-center">
+  <div class="flex h-[calc(100dvh-3.5rem)] w-full flex-col lg:h-dvh">
+    <div v-if="!settings.aiChatAvailable" class="flex flex-1 items-center justify-center p-4">
       <Empty class="max-w-lg border border-dashed border-border bg-card">
         <EmptyHeader>
           <EmptyMedia variant="icon">
@@ -130,7 +130,7 @@ function handleRestoreCheckpoint(messageId: string): void {
       </template>
 
       <template #empty>
-        <Empty class="my-auto border border-dashed border-border bg-background/50">
+        <Empty class="m-auto border border-dashed border-border bg-background/50">
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <BotMessageSquare aria-hidden="true" />

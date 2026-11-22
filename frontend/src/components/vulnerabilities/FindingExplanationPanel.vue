@@ -2,6 +2,7 @@
 import { AlertCircle, RefreshCw, Sparkles, Square } from '@lucide/vue'
 import { computed } from 'vue'
 import type { FindingView } from '@/api/types'
+import { AiMarkdown } from '@/components/ai-elements'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -94,12 +95,11 @@ function stop(): void {
         <Skeleton class="h-3.5 w-2/3" />
       </div>
 
-      <p
+      <AiMarkdown
         v-if="hasText"
-        class="rounded-md border border-border bg-card p-3 text-sm leading-relaxed whitespace-pre-wrap text-foreground"
-      >
-        {{ explanation?.text }}
-      </p>
+        :content="explanation?.text ?? ''"
+        class="rounded-md border border-border bg-card p-3 text-foreground"
+      />
     </div>
   </section>
 </template>

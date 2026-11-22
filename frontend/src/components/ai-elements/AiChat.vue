@@ -16,19 +16,19 @@ const { messageIds = [] } = defineProps<{
 <template>
   <section
     data-slot="ai-chat"
-    class="flex h-full min-h-0 flex-1 flex-col overflow-hidden border border-border bg-card"
+    class="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-card"
   >
     <header
       v-if="$slots.header"
-      class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border bg-background/70 px-4 py-3"
+      class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border bg-background/70 px-3 py-2.5 sm:px-4"
     >
       <slot name="header" />
     </header>
 
     <MessageScrollerProvider :auto-scroll="true" default-scroll-position="end">
       <MessageScroller class="min-h-0 flex-1">
-        <MessageScrollerViewport class="px-4 py-5 sm:px-6">
-          <MessageScrollerContent class="mx-auto w-full max-w-4xl gap-6">
+        <MessageScrollerViewport class="px-3 py-3 sm:px-4">
+          <MessageScrollerContent class="w-full gap-4">
             <slot name="empty" v-if="messageIds.length === 0" />
             <slot v-else>
               <MessageScrollerItem
@@ -49,12 +49,12 @@ const { messageIds = [] } = defineProps<{
 
     <footer
       v-if="$slots.suggestions || $slots.composer"
-      class="flex shrink-0 flex-col gap-3 border-t border-border bg-background/70 px-4 py-3 sm:px-6"
+      class="flex shrink-0 flex-col gap-2.5 border-t border-border bg-background/70 px-3 py-2.5 sm:px-4"
     >
-      <div v-if="$slots.suggestions" class="mx-auto w-full max-w-4xl">
+      <div v-if="$slots.suggestions" class="w-full">
         <slot name="suggestions" />
       </div>
-      <div v-if="$slots.composer" class="mx-auto w-full max-w-4xl">
+      <div v-if="$slots.composer" class="w-full">
         <slot name="composer" />
       </div>
     </footer>

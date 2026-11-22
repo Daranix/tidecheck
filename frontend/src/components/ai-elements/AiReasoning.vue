@@ -12,6 +12,7 @@ import {
   TraceTitle,
 } from '@/components/ui/trace'
 import { useTidecheckI18n } from '@/i18n'
+import AiMarkdown from './AiMarkdown.vue'
 
 const {
   text,
@@ -46,9 +47,7 @@ const headerText = computed(() =>
         </TraceLine>
       </TraceCollapsibleTrigger>
       <TraceCollapsibleContent>
-        <p class="whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground">
-          {{ text }}
-        </p>
+        <AiMarkdown :content="text" class="text-xs text-muted-foreground" />
       </TraceCollapsibleContent>
     </TraceCollapsible>
   </Trace>

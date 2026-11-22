@@ -13,6 +13,7 @@ import {
   AiContext,
   AiFileTree,
   AiInlineCitation,
+  AiMarkdown,
   AiMessage,
   AiPlan,
   AiPromptInput,
@@ -576,5 +577,60 @@ describe('AI Elements & AI Chat Integration', () => {
     expect(wrapper.text()).toContain('EndpointConnectionError')
     expect(wrapper.text()).toContain('Failed to reach http://localhost:11434/v1')
     expect(wrapper.text()).toContain('agentTransport.ts:390')
+  })
+
+  it('parses Markdown blocks and inline formatting safely in AiMarkdown and AiMessage', () => {
+    const i18n = createTestI18n('en')
+    const markdown = [
+      '## Scan Summary',
+      '',
+      'Found **2 critical** issues in `openssl@3.0.1` (*urgent* update).',
+      '',
+      '- Patch `openssl`',
+      '- Re-scan image via [docs](https://tidecheck.io/docs) or [bad](javascript:alert(1))',
+      '',
+      '| Package | Severity |',
+      '| --- | --- |',
+      '| openssl | CRITICAL |',
+      '',
+      '```bash',
+      'trivy image nginx:latest',
+      '```',
+      '',
+      '<script>alert("xss")</script>',
+    ].join('\n')
+
+    const wrapper = mount(AiMarkdown, {
+      props: { content: markdown },
+      global: { plugins: [i18n] },
+    })
+
+    expect(wrapper.get('h2').text()).toBe('Scan Summary')
+    expect(wrapper.get('strong').text()).toBe('2 critical')
+    expect(wrapper.get('em').text()).toBe('urgent')
+    expect(wrapper.findAll('ul li')).toHaveLength(2)
+    expect(wrapper.find('table').exists()).toBe(true)
+    expect(wrapper.find('thead th').text()).toBe('Package')
+    expect(wrapper.find('pre code').text()).toBe('trivy image nginx:latest')
+
+    const links = wrapper.findAll('a')
+    expect(links).toHaveLength(1)
+    expect(links[0]!.attributes('href')).toBe('https://tidecheck.io/docs')
+    expect(wrapper.html()).not.toContain('javascript:')
+    expect(wrapper.find('script').exists()).toBe(false)
+    expect(wrapper.text()).toContain('<script>alert("xss")</script>')
+
+    const msgWrapper = mount(AiMessage, {
+      props: {
+        message: {
+          id: 'msg-md-1',
+          role: 'assistant',
+          parts: [{ type: 'text', text: '**Severity:** `HIGH`' }],
+        },
+      },
+      global: { plugins: [i18n] },
+    })
+    expect(msgWrapper.get('[data-slot="ai-markdown"] strong').text()).toBe('Severity:')
+    expect(msgWrapper.get('[data-slot="ai-markdown"] code').text()).toBe('HIGH')
   })
 })
