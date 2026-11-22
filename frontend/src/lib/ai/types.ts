@@ -11,8 +11,6 @@ export interface AiRuntimeConfig {
   requireConfirmation: boolean
 }
 
-export const BUILTIN_LOCAL_MODEL_ID = 'tidecheck-assistant'
-
 export interface AiTokenUsage {
   inputTokens: number
   outputTokens: number

@@ -1,4 +1,5 @@
 import { useChat } from '@ai-sdk/vue'
+import type { LanguageModel } from 'ai'
 import { lastAssistantMessageIsCompleteWithApprovalResponses } from 'ai'
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
@@ -8,7 +9,6 @@ import {
   type AiAttachedImage,
   type AiRuntimeConfig,
   type AiTokenUsage,
-  BUILTIN_LOCAL_MODEL_ID,
   type ReasoningEffort,
   type TidecheckUIMessage,
 } from '@/lib/ai/types'
@@ -25,6 +25,7 @@ export const useAiChatStore = defineStore('aiChat', () => {
   const schedulesStore = useSchedulesStore()
   const settingsStore = useSettingsStore()
 
+  const languageModelOverride = shallowRef<LanguageModel | null>(null)
   const reasoningEffortOverride = shallowRef<ReasoningEffort | null>(null)
   const attachedImages = ref<AiAttachedImage[]>([])
   const usage = ref<AiTokenUsage>({
@@ -40,14 +41,15 @@ export const useAiChatStore = defineStore('aiChat', () => {
     const ai = settingsStore.data.ai
     return {
       mode: ai.mode,
-      modelId:
-        ai.mode === 'openai-compatible'
-          ? ai.modelId.trim() || 'default'
-          : BUILTIN_LOCAL_MODEL_ID,
+      modelId: ai.modelId.trim() || 'default',
       reasoningEffort: reasoningEffortOverride.value ?? ai.reasoningEffort,
       requireConfirmation: ai.requireConfirmation,
     }
   })
+
+  function setLanguageModelOverride(model: LanguageModel | null): void {
+    languageModelOverride.value = model
+  }
 
   function updateReasoningEffort(reasoningEffort: ReasoningEffort): void {
     reasoningEffortOverride.value = reasoningEffort
@@ -67,6 +69,7 @@ export const useAiChatStore = defineStore('aiChat', () => {
 
   const transport = createTidecheckChatTransport({
     getConfig: () => runtimeConfig.value,
+    getLanguageModel: () => languageModelOverride.value,
     getAttachedImageIds: () => attachedImages.value.map((item) => item.id),
     getImages: () => imagesStore.items,
     loadImages: async () => {
@@ -185,6 +188,7 @@ export const useAiChatStore = defineStore('aiChat', () => {
     error: chat.error,
     isStreaming,
     updateReasoningEffort,
+    setLanguageModelOverride,
     attachImage,
     removeAttachment,
     sendPrompt,

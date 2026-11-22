@@ -19,12 +19,10 @@ import {
 } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTidecheckI18n } from '@/i18n'
-import { BUILTIN_LOCAL_MODEL_ID } from '@/lib/ai/types'
 import { useSettingsStore } from '@/stores/settings'
 
-const MODE_LABEL_KEYS: Record<AiProviderMode, 'none' | 'builtin' | 'openaiCompatible'> = {
+const MODE_LABEL_KEYS: Record<AiProviderMode, 'none' | 'openaiCompatible'> = {
   none: 'none',
-  builtin: 'builtin',
   'openai-compatible': 'openaiCompatible',
 }
 
@@ -42,9 +40,6 @@ const providerModeLabel = computed(() =>
 const activeModelLabel = computed(() => {
   if (settings.data.ai.mode === 'openai-compatible') {
     return settings.data.ai.modelId || t('common.noValue')
-  }
-  if (settings.data.ai.mode === 'builtin') {
-    return BUILTIN_LOCAL_MODEL_ID
   }
   return t('common.noValue')
 })

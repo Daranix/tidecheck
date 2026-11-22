@@ -268,7 +268,7 @@ class ApiIntegrationTest {
 
         given().cookie("tidecheck_session", memberCookie)
                 .contentType("application/json")
-                .body(Map.of("mode", "builtin"))
+                .body(Map.of("mode", "none"))
                 .when().put("/api/settings/ai")
                 .then().statusCode(403).body("error", equalTo("forbidden"));
 

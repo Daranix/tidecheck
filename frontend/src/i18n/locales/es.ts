@@ -228,7 +228,6 @@ const es = {
       mode: 'Modo de proveedor',
       modes: {
         none: 'Deshabilitado (none)',
-        builtin: 'Asistente determinista integrado',
         openaiCompatible: 'Endpoint compatible con OpenAI',
       },
       endpoint: 'URL del endpoint',

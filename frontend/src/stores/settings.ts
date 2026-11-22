@@ -35,7 +35,7 @@ export function createDefaultAppSettings(): AppSettingsView {
 }
 
 function isAiProviderMode(value: unknown): value is AiProviderMode {
-  return value === 'none' || value === 'builtin' || value === 'openai-compatible'
+  return value === 'none' || value === 'openai-compatible'
 }
 
 function isReasoningEffort(value: unknown): value is ReasoningEffort {
@@ -67,7 +67,8 @@ export function normalizeAppSettings(raw: unknown): AppSettingsView {
   }
 
   const rawCaps = source.capabilities as Partial<AppSettingsView['capabilities']> | undefined
-  const derivedAvailable = mode !== 'none'
+  const derivedAvailable =
+    mode === 'openai-compatible' && Boolean(ai.endpoint) && Boolean(ai.modelId)
   const capabilities = {
     aiChat: typeof rawCaps?.aiChat === 'boolean' ? rawCaps.aiChat : derivedAvailable,
     findingExplanation:

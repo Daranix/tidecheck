@@ -92,12 +92,13 @@ describe('useSettingsStore & SettingsView', () => {
         ...configuredSettings,
         ai: {
           ...configuredSettings.ai,
-          mode: 'builtin',
+          mode: 'none',
           endpoint: '',
           endpointHost: null,
           modelId: '',
           apiKeyConfigured: false,
         },
+        capabilities: { aiChat: false, findingExplanation: false },
       })
 
     const auth = useAuthStore()
@@ -122,14 +123,14 @@ describe('useSettingsStore & SettingsView', () => {
     })
 
     await settings.updateAi({
-      mode: 'builtin',
+      mode: 'none',
       endpoint: '',
       modelId: '',
       reasoningEffort: 'medium',
       requireConfirmation: false,
     })
-    expect(settings.data.ai.mode).toBe('builtin')
-    expect(settings.aiChatAvailable).toBe(true)
+    expect(settings.data.ai.mode).toBe('none')
+    expect(settings.aiChatAvailable).toBe(false)
   })
 
   it('renders editable settings for ADMIN and runs test connection inline', async () => {

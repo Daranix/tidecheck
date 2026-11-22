@@ -229,7 +229,6 @@ export interface MessageSchema {
       mode: string
       modes: {
         none: string
-        builtin: string
         openaiCompatible: string
       }
       endpoint: string

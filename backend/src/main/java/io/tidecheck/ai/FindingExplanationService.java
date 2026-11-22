@@ -89,20 +89,11 @@ public class FindingExplanationService {
                 .orElseThrow(FindingNotFoundException::new);
 
         AiProviderSettingsView ai = settingsService.ai();
-        if (ai.mode() == AiProviderMode.NONE) {
-            throw new AiNotConfiguredException();
-        }
-
-        if (ai.mode() == AiProviderMode.BUILTIN) {
-            String builtinText = buildBuiltinExplanation(context);
-            return out -> {
-                out.write(builtinText.getBytes(StandardCharsets.UTF_8));
-                out.flush();
-            };
-        }
-
-        if (ai.endpoint() == null || ai.endpoint().isBlank()
-                || ai.modelId() == null || ai.modelId().isBlank()) {
+        if (ai.mode() != AiProviderMode.OPENAI_COMPATIBLE
+                || ai.endpoint() == null
+                || ai.endpoint().isBlank()
+                || ai.modelId() == null
+                || ai.modelId().isBlank()) {
             throw new AiNotConfiguredException();
         }
 
@@ -193,31 +184,6 @@ public class FindingExplanationService {
         } catch (JsonProcessingException ignored) {
             return null;
         }
-    }
-
-    private static String buildBuiltinExplanation(FindingContext context) {
-        Finding finding = context.finding();
-        String imageRef = nonBlankOrDefault(context.imageReference(), "this image");
-        String arch = nonBlankOrDefault(context.imageArchitecture(), "unknown architecture");
-        String component = nonBlankOrDefault(finding.component, "the reported component");
-        if (finding.version != null && !finding.version.isBlank()) {
-            component = component + "@" + finding.version.trim();
-        }
-        String severity = finding.severity == null ? "UNKNOWN" : finding.severity.name();
-        String status = finding.status == null ? "OPEN" : finding.status.name();
-        String detailSummary = finding.detail == null || finding.detail.isBlank()
-                ? "Scanner detail is unavailable; missing package fix version or advisory summary prevents confirming exact patch bounds."
-                : "Scanner detail: " + finding.detail.trim();
-
-        return "What it is: " + nonBlankOrDefault(finding.scanner, "The scanner")
-                + " reported " + nonBlankOrDefault(finding.vulnId, "a finding")
-                + " in " + component + " on " + imageRef + " (" + arch + ") with "
-                + severity + " severity (status " + status + ").\n\n"
-                + "Why it matters: " + detailSummary + "\n\n"
-                + "How it is exploited in practice: When a container exposes or executes an affected package or library, "
-                + "untrusted inputs or runtime processes reaching that component can trigger the flaw depending on container privileges and exposure.\n\n"
-                + "Concrete remediation: Rebuild " + imageRef + " from an updated base image or upgrade "
-                + component + " to a patched release, then re-run the scan to verify the finding resolves.";
     }
 
     private static String nonBlankOrDefault(String value, String fallback) {

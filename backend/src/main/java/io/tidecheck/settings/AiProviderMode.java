@@ -7,7 +7,6 @@ import java.util.Locale;
 /** Supported runtime modes for the AI assistant and finding explanations. */
 public enum AiProviderMode {
     NONE("none"),
-    BUILTIN("builtin"),
     OPENAI_COMPATIBLE("openai-compatible");
 
     private final String wireValue;

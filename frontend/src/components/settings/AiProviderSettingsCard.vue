@@ -55,12 +55,11 @@ import { focusFirstInvalidField, toZodTypedSchema } from '@/lib/zod-schema'
 import { createAiSettingsSchema } from '@/schemas/settings'
 import { useSettingsStore } from '@/stores/settings'
 
-const PROVIDER_MODES: readonly AiProviderMode[] = ['none', 'builtin', 'openai-compatible']
+const PROVIDER_MODES: readonly AiProviderMode[] = ['none', 'openai-compatible']
 const EFFORTS: readonly ReasoningEffort[] = ['low', 'medium', 'high']
 
-const MODE_LABEL_KEYS: Record<AiProviderMode, 'none' | 'builtin' | 'openaiCompatible'> = {
+const MODE_LABEL_KEYS: Record<AiProviderMode, 'none' | 'openaiCompatible'> = {
   none: 'none',
-  builtin: 'builtin',
   'openai-compatible': 'openaiCompatible',
 }
 
@@ -120,7 +119,7 @@ const clearApiKeyChecked = computed(() => Boolean(values.clearApiKey))
 
 function onModeChange(value: AcceptableValue): void {
   if (readOnly.value) return
-  if (value === 'none' || value === 'builtin' || value === 'openai-compatible') {
+  if (value === 'none' || value === 'openai-compatible') {
     setFieldValue('mode', value, true)
     testResult.value = null
   }

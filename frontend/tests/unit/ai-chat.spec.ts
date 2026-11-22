@@ -28,6 +28,7 @@ import {
   AiTool,
 } from '@/components/ai-elements'
 import AppShell from '@/layouts/AppShell.vue'
+import { createLocalTidecheckModel } from '@/lib/ai/localLanguageModel'
 import {
   extractImageReferencesFromText,
   parseCronFromNaturalLanguage,
@@ -35,6 +36,8 @@ import {
   parseScannersFromText,
 } from '@/lib/ai/naturalLanguageParser'
 import { useAiChatStore } from '@/stores/aiChat'
+import { useImagesStore } from '@/stores/images'
+import { useSchedulesStore } from '@/stores/schedules'
 import { useSettingsStore } from '@/stores/settings'
 import AiChatView from '@/views/AiChatView.vue'
 import { createTestI18n } from '../support/i18n'
@@ -49,13 +52,13 @@ vi.mock('@/api/client', async (importOriginal) => {
 
 const mockedApiFetch = vi.mocked(apiFetch)
 
-const builtinSettings: AppSettingsView = {
+const configuredAiSettings: AppSettingsView = {
   general: { defaultScanners: ['trivy', 'grype'] },
   ai: {
-    mode: 'builtin',
-    endpoint: '',
-    endpointHost: null,
-    modelId: '',
+    mode: 'openai-compatible',
+    endpoint: 'https://llm.example.com/v1',
+    endpointHost: 'llm.example.com',
+    modelId: 'gpt-4o-mini',
     apiKeyConfigured: false,
     reasoningEffort: 'medium',
     requireConfirmation: false,
@@ -236,8 +239,8 @@ describe('AI Elements & AI Chat Integration', () => {
     mockedApiFetch.mockImplementation(async (path: string) => {
       if (path === '/settings') {
         return {
-          ...builtinSettings,
-          ai: { ...builtinSettings.ai, mode: 'none' },
+          ...configuredAiSettings,
+          ai: { ...configuredAiSettings.ai, mode: 'none' },
           capabilities: { aiChat: false, findingExplanation: false },
         }
       }
@@ -252,7 +255,7 @@ describe('AI Elements & AI Chat Integration', () => {
 
     setActivePinia(createPinia())
     mockedApiFetch.mockImplementation(async (path: string) => {
-      if (path === '/settings') return builtinSettings
+      if (path === '/settings') return configuredAiSettings
       return []
     })
 
@@ -276,8 +279,8 @@ describe('AI Elements & AI Chat Integration', () => {
     mockedApiFetch.mockImplementation(async (path: string) => {
       if (path === '/settings') {
         return {
-          ...builtinSettings,
-          ai: { ...builtinSettings.ai, mode: 'none' },
+          ...configuredAiSettings,
+          ai: { ...configuredAiSettings.ai, mode: 'none' },
           capabilities: { aiChat: false, findingExplanation: false },
         }
       }
@@ -375,7 +378,7 @@ describe('AI Elements & AI Chat Integration', () => {
     }
 
     mockedApiFetch.mockImplementation(async (path: string, init?: RequestInit) => {
-      if (path === '/settings') return builtinSettings
+      if (path === '/settings') return configuredAiSettings
       if (path === '/images') return sampleImages
       if (path === '/schedules' && (!init || !init.method)) return sampleSchedules
       if (path === '/scans' && init?.method === 'POST') return queuedJob
@@ -403,6 +406,17 @@ describe('AI Elements & AI Chat Integration', () => {
       }
       return []
     })
+
+    const aiChat = useAiChatStore()
+    const imagesStore = useImagesStore()
+    const schedulesStore = useSchedulesStore()
+    aiChat.setLanguageModelOverride(
+      createLocalTidecheckModel({
+        getImages: () => imagesStore.items,
+        getSchedules: () => schedulesStore.items,
+        getAttachedImageIds: () => aiChat.attachedImages.map((item) => item.id),
+      }),
+    )
 
     const wrapper = mount(AiChatView, {
       global: { plugins: [i18n, router] },
@@ -476,8 +490,8 @@ describe('AI Elements & AI Chat Integration', () => {
     mockedApiFetch.mockImplementation(async (path: string, init?: RequestInit) => {
       if (path === '/settings') {
         return {
-          ...builtinSettings,
-          ai: { ...builtinSettings.ai, requireConfirmation: true },
+          ...configuredAiSettings,
+          ai: { ...configuredAiSettings.ai, requireConfirmation: true },
         }
       }
       if (path === '/images') return sampleImages
@@ -505,6 +519,16 @@ describe('AI Elements & AI Chat Integration', () => {
 
     const settings = useSettingsStore()
     await settings.ensureLoaded()
+    const aiChat = useAiChatStore()
+    const imagesStore = useImagesStore()
+    const schedulesStore = useSchedulesStore()
+    aiChat.setLanguageModelOverride(
+      createLocalTidecheckModel({
+        getImages: () => imagesStore.items,
+        getSchedules: () => schedulesStore.items,
+        getAttachedImageIds: () => aiChat.attachedImages.map((item) => item.id),
+      }),
+    )
 
     const wrapper = mount(AiChatView, {
       global: { plugins: [i18n, router] },

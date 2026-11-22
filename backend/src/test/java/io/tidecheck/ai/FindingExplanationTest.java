@@ -132,33 +132,6 @@ class FindingExplanationTest {
         }
     }
 
-    @Test
-    void builtinModeGeneratesDeterministicPlainTextWithoutUpstreamCall() throws Exception {
-        SettingsService settings = mock(SettingsService.class);
-        when(settings.ai()).thenReturn(new SettingsService.AiProviderSettingsView(
-                AiProviderMode.BUILTIN, "", "", "", false, "medium", false));
-
-        Finding finding = sampleFinding(null);
-        FindingExplanationService svc = new FindingExplanationService(
-                settings,
-                new UpstreamAiClient(),
-                MAPPER,
-                id -> Optional.of(new FindingExplanationService.FindingContext(finding, "nginx:1.25", "amd64")));
-        FindingResource resource = new FindingResource(mock(TriageService.class), svc);
-
-        Response response = resource.explain(42L);
-        assertEquals(200, response.getStatus());
-
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        ((StreamingOutput) response.getEntity()).write(out);
-        String text = out.toString(StandardCharsets.UTF_8);
-        assertTrue(text.contains("CVE-2023-1234"));
-        assertTrue(text.contains("openssl@3.0.8"));
-        assertTrue(text.contains("Scanner detail is unavailable"));
-        assertFalse(text.contains("#"));
-        assertEquals(Finding.Status.OPEN, finding.status);
-    }
-
     private static Finding sampleFinding(String detail) {
         Finding finding = new Finding();
         finding.id = 42L;

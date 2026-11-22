@@ -9,7 +9,8 @@ import type {
 } from '@ai-sdk/provider'
 import type { ImageView, ScheduleView } from '@/api/types'
 import { parseNaturalLanguageIntent } from './naturalLanguageParser'
-import { BUILTIN_LOCAL_MODEL_ID } from './types'
+
+const LOCAL_MODEL_ID = 'tidecheck-assistant'
 
 export interface LocalModelContextProvider {
   getImages: () => ImageView[]
@@ -420,7 +421,7 @@ export function createLocalTidecheckModel(context: LocalModelContextProvider): L
   return {
     specificationVersion: 'v4',
     provider: 'tidecheck-local',
-    modelId: BUILTIN_LOCAL_MODEL_ID,
+    modelId: LOCAL_MODEL_ID,
     supportedUrls: {},
 
     async doGenerate(options: LanguageModelV4CallOptions): Promise<LanguageModelV4GenerateResult> {

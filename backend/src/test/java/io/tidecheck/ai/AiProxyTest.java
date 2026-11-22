@@ -27,19 +27,17 @@ class AiProxyTest {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     @Test
-    void returns409WhenProviderModeIsNoneOrBuiltin() {
+    void returns409WhenProviderModeIsNone() {
         SettingsService settings = mock(SettingsService.class);
         UpstreamAiClient client = mock(UpstreamAiClient.class);
         AiProxyResource proxy = new AiProxyResource(settings, client, MAPPER);
 
-        for (AiProviderMode mode : new AiProviderMode[] {AiProviderMode.NONE, AiProviderMode.BUILTIN}) {
-            when(settings.ai()).thenReturn(new SettingsService.AiProviderSettingsView(
-                    mode, "", "", "", false, "medium", false));
-            Response response = proxy.proxyCompletions(
-                    new ByteArrayInputStream("{\"messages\":[]}".getBytes(StandardCharsets.UTF_8)));
-            assertEquals(409, response.getStatus());
-            assertEquals(Map.of("error", "ai provider is not configured"), response.getEntity());
-        }
+        when(settings.ai()).thenReturn(new SettingsService.AiProviderSettingsView(
+                AiProviderMode.NONE, "", "", "", false, "medium", false));
+        Response response = proxy.proxyCompletions(
+                new ByteArrayInputStream("{\"messages\":[]}".getBytes(StandardCharsets.UTF_8)));
+        assertEquals(409, response.getStatus());
+        assertEquals(Map.of("error", "ai provider is not configured"), response.getEntity());
     }
 
     @Test

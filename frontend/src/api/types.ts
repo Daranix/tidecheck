@@ -49,7 +49,7 @@ export interface UpdateUserInput {
   status?: UserStatus
 }
 
-export type AiProviderMode = 'none' | 'builtin' | 'openai-compatible'
+export type AiProviderMode = 'none' | 'openai-compatible'
 export type ReasoningEffort = 'low' | 'medium' | 'high'
 
 export interface GeneralSettingsView {

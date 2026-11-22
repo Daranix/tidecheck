@@ -13,7 +13,6 @@ import { z } from 'zod'
 import { apiFetch } from '@/api/client'
 import type { ImageView, JobView, ScanLogsView, ScheduleInput, ScheduleView } from '@/api/types'
 import { SUPPORTED_SCANNERS, type ScannerName } from '@/schemas/constants'
-import { createLocalTidecheckModel } from './localLanguageModel'
 import {
   type AiChainStep,
   type AiFileTreeNode,
@@ -26,12 +25,12 @@ import {
   type AiTerminalEntry,
   type AiTestResultSuite,
   type AiTokenUsage,
-  BUILTIN_LOCAL_MODEL_ID,
   type TidecheckUIMessage,
 } from './types'
 
 export interface TidecheckAgentDeps {
   getConfig: () => AiRuntimeConfig
+  getLanguageModel?: () => LanguageModel | null
   getAttachedImageIds: () => number[]
   getImages: () => ImageView[]
   loadImages: () => Promise<void>
@@ -105,31 +104,28 @@ export function createTidecheckChatTransport(
   deps: TidecheckAgentDeps,
 ): ChatTransport<TidecheckUIMessage> {
   function resolveLanguageModel(cfg: AiRuntimeConfig): LanguageModel {
-    if (cfg.mode === 'openai-compatible') {
-      const origin =
-        typeof window !== 'undefined' && window.location?.origin && window.location.origin !== 'null'
-          ? window.location.origin
-          : 'http://localhost'
-      const provider = createOpenAICompatible({
-        name: 'tidecheck-proxy',
-        baseURL: `${origin}/api/ai`,
-        apiKey: 'server-managed',
-        includeUsage: true,
-        fetch: (input, init) => {
-          const url =
-            typeof input === 'string' && input.startsWith(`${origin}/api/ai`)
-              ? input.slice(origin.length)
-              : input
-          return globalThis.fetch(url, { ...init, credentials: 'include' })
-        },
-      })
-      return provider.chatModel(cfg.modelId.trim() || 'default')
+    const override = deps.getLanguageModel?.()
+    if (override) {
+      return override
     }
-    return createLocalTidecheckModel({
-      getImages: deps.getImages,
-      getSchedules: deps.getSchedules,
-      getAttachedImageIds: deps.getAttachedImageIds,
+    const origin =
+      typeof window !== 'undefined' && window.location?.origin && window.location.origin !== 'null'
+        ? window.location.origin
+        : 'http://localhost'
+    const provider = createOpenAICompatible({
+      name: 'tidecheck-proxy',
+      baseURL: `${origin}/api/ai`,
+      apiKey: 'server-managed',
+      includeUsage: true,
+      fetch: (input, init) => {
+        const url =
+          typeof input === 'string' && input.startsWith(`${origin}/api/ai`)
+            ? input.slice(origin.length)
+            : input
+        return globalThis.fetch(url, { ...init, credentials: 'include' })
+      },
     })
+    return provider.chatModel(cfg.modelId.trim() || 'default')
   }
 
   return {
@@ -626,10 +622,7 @@ export function createTidecheckChatTransport(
                     deps.recordUsage(usage)
                     return {
                       createdAt: new Date().toISOString(),
-                      modelId:
-                        cfg.mode === 'openai-compatible'
-                          ? cfg.modelId.trim() || 'default'
-                          : BUILTIN_LOCAL_MODEL_ID,
+                      modelId: cfg.modelId.trim() || 'default',
                       reasoningDurationSec: Math.max(1, Math.round((Date.now() - startedAt) / 1000)),
                       usage,
                     }

@@ -114,10 +114,10 @@ describe('authGuard', () => {
         return {
           general: { defaultScanners: ['trivy'] },
           ai: {
-            mode: 'builtin',
-            endpoint: '',
-            endpointHost: null,
-            modelId: '',
+            mode: 'openai-compatible',
+            endpoint: 'https://llm.example.com/v1',
+            endpointHost: 'llm.example.com',
+            modelId: 'gpt-4o-mini',
             apiKeyConfigured: false,
             reasoningEffort: 'medium',
             requireConfirmation: false,

@@ -45,13 +45,10 @@ onMounted(() => {
 const messageIds = computed(() => aiChat.messages.map((m) => m.id))
 
 const endpointBadgeLabel = computed(() => {
-  if (aiChat.config.mode === 'openai-compatible') {
-    if (aiChat.endpointHost) {
-      return t('aiChat.customEndpointBadge', { host: aiChat.endpointHost })
-    }
-    return t('aiChat.modelBadge', { model: aiChat.config.modelId })
+  if (aiChat.endpointHost) {
+    return t('aiChat.customEndpointBadge', { host: aiChat.endpointHost })
   }
-  return t('aiChat.localAgentBadge')
+  return t('aiChat.modelBadge', { model: aiChat.config.modelId })
 })
 
 async function handleSubmitPrompt(text: string): Promise<void> {

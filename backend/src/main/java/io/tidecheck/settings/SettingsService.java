@@ -91,7 +91,7 @@ public class SettingsService {
         Map<String, AppSetting> byKey = loadByKey();
         GeneralSettingsView general = readGeneral(byKey);
         AiProviderSettingsView ai = readAi(byKey);
-        boolean aiEnabled = ai.mode() != AiProviderMode.NONE;
+        boolean aiEnabled = isConfigured(ai);
         CapabilitiesView capabilities = new CapabilitiesView(aiEnabled, aiEnabled);
 
         AppSetting latest = byKey.values().stream()
@@ -116,8 +116,17 @@ public class SettingsService {
     }
 
     public CapabilitiesView capabilities() {
-        boolean aiEnabled = ai().mode() != AiProviderMode.NONE;
+        boolean aiEnabled = isConfigured(ai());
         return new CapabilitiesView(aiEnabled, aiEnabled);
+    }
+
+    private static boolean isConfigured(AiProviderSettingsView ai) {
+        return ai != null
+                && ai.mode() == AiProviderMode.OPENAI_COMPATIBLE
+                && ai.endpoint() != null
+                && !ai.endpoint().isBlank()
+                && ai.modelId() != null
+                && !ai.modelId().isBlank();
     }
 
     /** Internal accessor for upstream calls only; never serialize this value in any response. */

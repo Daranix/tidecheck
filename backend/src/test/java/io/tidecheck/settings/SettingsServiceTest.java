@@ -84,9 +84,11 @@ class SettingsServiceTest {
 
         FieldValidationException badEffort = assertThrows(FieldValidationException.class, () ->
                 service.updateAi(new SettingsService.AiProviderUpdate(
-                        AiProviderMode.BUILTIN, null, null, null, false, "extreme", false),
+                        AiProviderMode.NONE, null, null, null, false, "extreme", false),
                         "admin"));
         assertTrue(badEffort.fields().containsKey("reasoningEffort"));
+
+        assertThrows(IllegalArgumentException.class, () -> AiProviderMode.fromWire("builtin"));
 
         String secret = "sk-very-secret-test-key-987654";
         SettingsService.AppSettingsView configured = service.updateAi(
@@ -129,24 +131,23 @@ class SettingsServiceTest {
         assertTrue(modelChanged.ai().apiKeyConfigured());
         assertEquals(secret, service.apiKey());
 
-        // Switching to none preserves endpoint, model, and key
+        // Switching to none preserves endpoint, model, and key and disables capabilities
         SettingsService.AppSettingsView disabled = service.updateAi(
                 new SettingsService.AiProviderUpdate(
                         AiProviderMode.NONE, "", "", null, false, "medium", false),
                 "admin");
         assertFalse(disabled.capabilities().aiChat());
+        assertFalse(disabled.capabilities().findingExplanation());
         assertEquals("https://api.example.com/v1", disabled.ai().endpoint());
         assertEquals("gpt-4.1", disabled.ai().modelId());
         assertTrue(disabled.ai().apiKeyConfigured());
 
-        // Builtin mode enables capabilities without requiring endpoint
-        SettingsService.AppSettingsView builtin = service.updateAi(
+        // Clearing API key removes stored secret
+        SettingsService.AppSettingsView cleared = service.updateAi(
                 new SettingsService.AiProviderUpdate(
-                        AiProviderMode.BUILTIN, "", "", null, true, "medium", false),
+                        AiProviderMode.NONE, "", "", null, true, "medium", false),
                 "admin");
-        assertTrue(builtin.capabilities().aiChat());
-        assertTrue(builtin.capabilities().findingExplanation());
-        assertFalse(builtin.ai().apiKeyConfigured());
+        assertFalse(cleared.ai().apiKeyConfigured());
         assertEquals("", service.apiKey());
     }
 

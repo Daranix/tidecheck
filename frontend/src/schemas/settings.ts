@@ -11,7 +11,7 @@ export function createGeneralSettingsSchema(t: Translate) {
 export function createAiSettingsSchema(t: Translate) {
   return z
     .object({
-      mode: z.enum(['none', 'builtin', 'openai-compatible']),
+      mode: z.enum(['none', 'openai-compatible']),
       endpoint: z.string().trim(),
       modelId: z.string().trim(),
       apiKey: z.string().trim(),
