@@ -49,6 +49,17 @@ public class UpstreamAiClient {
         this.httpClient = httpClient;
     }
 
+    public static String normalizeApiKey(String rawKey) {
+        if (rawKey == null) {
+            return "";
+        }
+        String trimmed = rawKey.trim();
+        while (trimmed.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            trimmed = trimmed.substring(7).trim();
+        }
+        return trimmed;
+    }
+
     public ProbeResult probeModels(String endpoint, String apiKey) {
         String normalized;
         try {
@@ -62,8 +73,9 @@ public class UpstreamAiClient {
                 .timeout(PROBE_TIMEOUT)
                 .header("Accept", "application/json")
                 .GET();
-        if (apiKey != null && !apiKey.isBlank()) {
-            builder.header("Authorization", "Bearer " + apiKey.trim());
+        String normalizedKey = normalizeApiKey(apiKey);
+        if (!normalizedKey.isEmpty()) {
+            builder.header("Authorization", "Bearer " + normalizedKey);
         }
 
         long startNanos = System.nanoTime();
@@ -93,9 +105,11 @@ public class UpstreamAiClient {
                 .timeout(COMPLETION_TIMEOUT)
                 .header("Content-Type", "application/json")
                 .header("Accept", "text/event-stream")
+                .header("Cache-Control", "no-cache")
                 .POST(HttpRequest.BodyPublishers.ofString(jsonBody == null ? "" : jsonBody));
-        if (apiKey != null && !apiKey.isBlank()) {
-            builder.header("Authorization", "Bearer " + apiKey.trim());
+        String normalizedKey = normalizeApiKey(apiKey);
+        if (!normalizedKey.isEmpty()) {
+            builder.header("Authorization", "Bearer " + normalizedKey);
         }
 
         try {

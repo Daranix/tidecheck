@@ -122,7 +122,16 @@ export function createTidecheckChatTransport(
           typeof input === 'string' && input.startsWith(`${origin}/api/ai`)
             ? input.slice(origin.length)
             : input
-        return globalThis.fetch(url, { ...init, credentials: 'include' })
+        const headers = new Headers(init?.headers)
+        // Strip the client-side AI SDK placeholder bearer token so backend SessionFilter authenticates
+        // the HttpOnly tidecheck_session cookie instead of failing verification on "server-managed".
+        headers.delete('authorization')
+        headers.set('accept', 'text/event-stream')
+        return globalThis.fetch(url, {
+          ...init,
+          headers,
+          credentials: 'include',
+        })
       },
     })
     return provider.chatModel(cfg.modelId.trim() || 'default')

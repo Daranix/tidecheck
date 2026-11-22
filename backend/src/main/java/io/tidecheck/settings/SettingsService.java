@@ -1,5 +1,6 @@
 package io.tidecheck.settings;
 
+import io.tidecheck.ai.UpstreamAiClient;
 import io.tidecheck.api.FieldValidationException;
 import io.tidecheck.domain.AppSetting;
 import io.tidecheck.scan.ScanJobService;
@@ -133,7 +134,7 @@ public class SettingsService {
     public String apiKey() {
         return store.findByKey(SettingKey.AI_PROVIDER_API_KEY.key())
                 .map(setting -> setting.settingValue)
-                .map(String::trim)
+                .map(UpstreamAiClient::normalizeApiKey)
                 .orElse("");
     }
 
@@ -187,8 +188,11 @@ public class SettingsService {
         }
         if (Boolean.TRUE.equals(request.clearApiKey())) {
             store.deleteByKey(SettingKey.AI_PROVIDER_API_KEY.key());
-        } else if (request.apiKey() != null && !request.apiKey().isBlank()) {
-            upsert(SettingKey.AI_PROVIDER_API_KEY, request.apiKey().trim(), now, effectiveActor);
+        } else {
+            String normalizedKey = UpstreamAiClient.normalizeApiKey(request.apiKey());
+            if (!normalizedKey.isEmpty()) {
+                upsert(SettingKey.AI_PROVIDER_API_KEY, normalizedKey, now, effectiveActor);
+            }
         }
         upsert(SettingKey.AI_PROVIDER_REASONING_EFFORT, normalizedEffort, now, effectiveActor);
         upsert(

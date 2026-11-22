@@ -349,12 +349,15 @@ class ApiIntegrationTest {
                     .when().post("/api/settings/ai/test")
                     .then().statusCode(200).body("ok", equalTo(true));
 
-            String sseOut = given().cookie("tidecheck_session", memberCookie)
+            String sseOut = given()
+                    .cookie("tidecheck_session", memberCookie)
+                    .header("Authorization", "Bearer server-managed")
                     .contentType("application/json")
                     .body(Map.of("model", "gpt-4o", "stream", false, "messages", List.of()))
                     .when().post("/api/ai/chat/completions")
                     .then()
                     .statusCode(200)
+                    .contentType(containsString("text/event-stream"))
                     .extract().asString();
             org.junit.jupiter.api.Assertions.assertTrue(sseOut.contains("Explained"));
             org.junit.jupiter.api.Assertions.assertTrue(seenModel.get().contains("\"gpt-4o-mini\""));

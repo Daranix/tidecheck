@@ -146,4 +146,54 @@ class AiProxyTest {
             server.stop(0);
         }
     }
+
+    @Test
+    void convertsNonSseJsonResponseToSseAndNormalizesBearerKey() throws Exception {
+        AtomicReference<String> seenAuth = new AtomicReference<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        try {
+            server.createContext("/v1/chat/completions", exchange -> {
+                seenAuth.set(exchange.getRequestHeaders().getFirst("Authorization"));
+                byte[] json = ("{\"id\":\"cmpl-1\",\"object\":\"chat.completion\",\"created\":42,"
+                        + "\"model\":\"gpt-4o-mini\",\"choices\":[{\"index\":0,"
+                        + "\"message\":{\"role\":\"assistant\",\"content\":\"Converted SSE\"},"
+                        + "\"finish_reason\":\"stop\"}]}").getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, json.length);
+                exchange.getResponseBody().write(json);
+                exchange.close();
+            });
+            server.start();
+
+            String endpoint = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
+            SettingsService settings = mock(SettingsService.class);
+            when(settings.ai()).thenReturn(new SettingsService.AiProviderSettingsView(
+                    AiProviderMode.OPENAI_COMPATIBLE,
+                    endpoint,
+                    "127.0.0.1",
+                    "gpt-4o-mini",
+                    true,
+                    "medium",
+                    false));
+            when(settings.apiKey()).thenReturn("Bearer sk-pasted-with-prefix");
+
+            AiProxyResource proxy = new AiProxyResource(settings, new UpstreamAiClient(), MAPPER);
+            Response response = proxy.proxyCompletions(
+                    new ByteArrayInputStream("{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}".getBytes(StandardCharsets.UTF_8)));
+
+            assertEquals(200, response.getStatus());
+            assertEquals("text/event-stream", response.getMediaType().toString());
+            assertEquals("Bearer sk-pasted-with-prefix", seenAuth.get());
+
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            ((StreamingOutput) response.getEntity()).write(out);
+            String body = out.toString(StandardCharsets.UTF_8);
+            assertTrue(body.contains("\"object\":\"chat.completion.chunk\""));
+            assertTrue(body.contains("\"content\":\"Converted SSE\""));
+            assertTrue(body.contains("\"finish_reason\":\"stop\""));
+            assertTrue(body.endsWith("data: [DONE]\n\n"));
+        } finally {
+            server.stop(0);
+        }
+    }
 }

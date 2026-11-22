@@ -38,15 +38,18 @@ public class SessionFilter implements ContainerRequestFilter {
         }
 
         String authHeader = context.getHeaderString("Authorization");
-        String token = (authHeader != null && authHeader.regionMatches(true, 0, "Bearer ", 0, 7))
+        String bearerToken = (authHeader != null && authHeader.regionMatches(true, 0, "Bearer ", 0, 7))
                 ? authHeader.substring(7).trim()
                 : null;
-        if (token == null || token.isEmpty()) {
-            Cookie cookie = context.getCookies().get(authService.cookieName());
-            token = cookie == null ? null : cookie.getValue();
-        }
 
-        Optional<AuthService.Session> session = authService.verifySession(token);
+        Optional<AuthService.Session> session = (bearerToken != null && !bearerToken.isEmpty())
+                ? authService.verifySession(bearerToken)
+                : Optional.empty();
+        if (session.isEmpty()) {
+            Cookie cookie = context.getCookies().get(authService.cookieName());
+            String cookieToken = cookie == null ? null : cookie.getValue();
+            session = authService.verifySession(cookieToken);
+        }
         if (session.isEmpty()) {
             context.abortWith(AuthResponses.unauthorized());
             return;

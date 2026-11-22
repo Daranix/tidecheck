@@ -352,9 +352,10 @@ describe('AI Elements & AI Chat Integration', () => {
     })
     const [requestUrl, requestInit] = fetchSpy.mock.calls[0]!
     expect(String(requestUrl)).toBe('/api/ai/chat/completions')
-    const authHeader = (requestInit?.headers as Record<string, string>)?.authorization
-      ?? (requestInit?.headers as Record<string, string>)?.Authorization
-    expect(authHeader).toBe('Bearer server-managed')
+    const headers = new Headers(requestInit?.headers)
+    expect(headers.get('authorization')).toBeNull()
+    expect(headers.get('accept')).toBe('text/event-stream')
+    expect(requestInit?.credentials).toBe('include')
   })
 
   it('scans an image and creates a schedule from natural language via AI SDK', async () => {

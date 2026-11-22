@@ -2,6 +2,7 @@ package io.tidecheck.ai;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.smallrye.common.annotation.Blocking;
 import io.tidecheck.settings.AiProviderMode;
@@ -11,12 +12,18 @@ import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.StreamingOutput;
+import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 
@@ -37,6 +44,7 @@ public class AiProxyResource {
     @POST
     @Blocking
     @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.SERVER_SENT_EVENTS)
     public Response proxyCompletions(InputStream bodyStream) {
         AiProviderSettingsView ai = settingsService.ai();
         if (ai.mode() != AiProviderMode.OPENAI_COMPATIBLE
@@ -81,21 +89,145 @@ public class AiProxyResource {
             return errorResponse(Response.Status.BAD_GATEWAY, "ai provider request failed");
         }
 
-        StreamingOutput output = out -> {
-            try (InputStream in = upstreamStream) {
-                byte[] buffer = new byte[4096];
-                int read;
-                while ((read = in.read(buffer)) != -1) {
-                    out.write(buffer, 0, read);
-                    out.flush();
-                }
-            }
-        };
+        StreamingOutput output = out -> writeSseStream(upstreamStream, out, objectMapper, ai.modelId());
 
-        return Response.ok(output, "text/event-stream")
+        return Response.ok(output, MediaType.SERVER_SENT_EVENTS)
                 .header("Cache-Control", "no-cache")
+                .header("Connection", "keep-alive")
                 .header("X-Accel-Buffering", "no")
                 .build();
+    }
+
+    static void writeSseStream(
+            InputStream upstreamStream,
+            OutputStream out,
+            ObjectMapper objectMapper,
+            String pinnedModel) throws IOException {
+        boolean seenSse = false;
+        boolean seenDone = false;
+        boolean lastLineBlank = true;
+        StringBuilder nonSseBody = null;
+
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(upstreamStream, StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (!seenSse && nonSseBody == null) {
+                    if (line.isBlank()) {
+                        continue;
+                    }
+                    if (isSseLine(line)) {
+                        seenSse = true;
+                    } else {
+                        nonSseBody = new StringBuilder(line).append('\n');
+                        continue;
+                    }
+                }
+
+                if (seenSse) {
+                    String trimmed = line.trim();
+                    if ("data: [DONE]".equals(trimmed) || "data:[DONE]".equals(trimmed)) {
+                        seenDone = true;
+                    }
+                    out.write((line + "\n").getBytes(StandardCharsets.UTF_8));
+                    lastLineBlank = trimmed.isEmpty();
+                    if (lastLineBlank || line.startsWith("data:")) {
+                        out.flush();
+                    }
+                } else {
+                    nonSseBody.append(line).append('\n');
+                }
+            }
+        }
+
+        if (seenSse) {
+            if (!seenDone) {
+                if (!lastLineBlank) {
+                    out.write('\n');
+                }
+                out.write("data: [DONE]\n\n".getBytes(StandardCharsets.UTF_8));
+            }
+            out.flush();
+            return;
+        }
+
+        if (nonSseBody != null && !nonSseBody.isEmpty()) {
+            writeConvertedCompletionAsSse(nonSseBody.toString(), out, objectMapper, pinnedModel);
+        }
+    }
+
+    private static boolean isSseLine(String line) {
+        return line.startsWith("data:")
+                || line.startsWith("event:")
+                || line.startsWith("id:")
+                || line.startsWith("retry:")
+                || line.startsWith(":");
+    }
+
+    private static void writeConvertedCompletionAsSse(
+            String jsonBody,
+            OutputStream out,
+            ObjectMapper objectMapper,
+            String pinnedModel) throws IOException {
+        JsonNode root = objectMapper.readTree(jsonBody);
+        if (root == null || !root.isObject() || !root.path("choices").isArray()) {
+            out.write("data: [DONE]\n\n".getBytes(StandardCharsets.UTF_8));
+            out.flush();
+            return;
+        }
+
+        String id = root.path("id").asText("chatcmpl-proxy");
+        long created = root.path("created").asLong(Instant.now().getEpochSecond());
+        String model = root.path("model").asText(pinnedModel);
+
+        ArrayNode deltaChoices = objectMapper.createArrayNode();
+        ArrayNode finishChoices = objectMapper.createArrayNode();
+
+        for (JsonNode choice : root.path("choices")) {
+            int index = choice.path("index").asInt(0);
+
+            ObjectNode deltaChoice = objectMapper.createObjectNode();
+            deltaChoice.put("index", index);
+            JsonNode messageNode = choice.get("message");
+            deltaChoice.set("delta", messageNode != null && messageNode.isObject()
+                    ? messageNode.deepCopy()
+                    : objectMapper.createObjectNode());
+            deltaChoice.putNull("finish_reason");
+            deltaChoices.add(deltaChoice);
+
+            ObjectNode finishChoice = objectMapper.createObjectNode();
+            finishChoice.put("index", index);
+            finishChoice.set("delta", objectMapper.createObjectNode());
+            JsonNode finishReason = choice.get("finish_reason");
+            finishChoice.put("finish_reason", finishReason != null && finishReason.isTextual()
+                    ? finishReason.asText()
+                    : "stop");
+            finishChoices.add(finishChoice);
+        }
+
+        ObjectNode deltaChunk = objectMapper.createObjectNode();
+        deltaChunk.put("id", id);
+        deltaChunk.put("object", "chat.completion.chunk");
+        deltaChunk.put("created", created);
+        deltaChunk.put("model", model);
+        deltaChunk.set("choices", deltaChoices);
+
+        ObjectNode finishChunk = objectMapper.createObjectNode();
+        finishChunk.put("id", id);
+        finishChunk.put("object", "chat.completion.chunk");
+        finishChunk.put("created", created);
+        finishChunk.put("model", model);
+        finishChunk.set("choices", finishChoices);
+        if (root.has("usage") && root.get("usage").isObject()) {
+            finishChunk.set("usage", root.get("usage").deepCopy());
+        }
+
+        out.write(("data: " + objectMapper.writeValueAsString(deltaChunk) + "\n\n")
+                .getBytes(StandardCharsets.UTF_8));
+        out.write(("data: " + objectMapper.writeValueAsString(finishChunk) + "\n\n")
+                .getBytes(StandardCharsets.UTF_8));
+        out.write("data: [DONE]\n\n".getBytes(StandardCharsets.UTF_8));
+        out.flush();
     }
 
     private static byte[] readLimited(InputStream stream, int maxBytes) throws IOException {
