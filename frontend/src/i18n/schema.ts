@@ -557,6 +557,31 @@ export interface MessageSchema {
     syncDone: string
     detailTitle: string
     detailDescription: string
+    codeSourceTitle: string
+    codeSourceDescription: string
+    codeSourceUrl: string
+    codeSourceBranch: string
+    codeCredential: string
+    codeCredentialHint: string
+    clearCodeCredential: string
+    saveCodeSource: string
+    savingCodeSource: string
+    codeSourceSaved: string
+    codeAnalysisTitle: string
+    analyzeCode: string
+    analyzingCode: string
+    codeAnalysisStarted: string
+    codeAnalysisHistoryTitle: string
+    codeAnalysisHistoryDescription: string
+    codeAnalysisHistoryEmpty: string
+    codeAnalysisFindingsCount: string
+    codeAnalysisCommit: string
+    codeAnalysisViewFindings: string
+    codeAnalysisHideFindings: string
+    codeAnalysisFindingsTitle: string
+    codeAnalysisFindingsEmpty: string
+    codeAnalysisFileLocation: string
+    codeAnalysisOpenFinding: string
     associatedImages: string
     associatedImagesEmpty: string
     created: string

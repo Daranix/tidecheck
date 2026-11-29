@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import {
   ArrowLeft,
+  Code2,
   Container,
+  History,
   Play,
   Radar,
   RefreshCw,
@@ -10,12 +12,19 @@ import {
   Trash2,
 } from '@lucide/vue'
 import { computed, ref, shallowRef, watch } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { toast } from 'vue-sonner'
-import type { ImageScanOverviewView, ImageView, RepositoryView } from '@/api/types'
+import type {
+  CodeSourceUpdateInput,
+  ImageScanOverviewView,
+  ImageView,
+  RepositoryView,
+} from '@/api/types'
 import TriggerScanSheet from '@/components/images/TriggerScanSheet.vue'
+import CodeAnalysisHistorySheet from '@/components/repositories/CodeAnalysisHistorySheet.vue'
 import RepositoryCatalogSheet from '@/components/repositories/RepositoryCatalogSheet.vue'
+import CodeSourceSettingsCard from '@/components/repositories/CodeSourceSettingsCard.vue'
 import ConfirmDeleteDialog from '@/components/shared/ConfirmDeleteDialog.vue'
 import DataTableContainer from '@/components/shared/DataTableContainer.vue'
 import JobStatusBadge from '@/components/shared/JobStatusBadge.vue'
@@ -56,6 +65,7 @@ import { useScansStore } from '@/stores/scans'
 const REPO_IMAGE_SORTS: readonly ImageSort[] = ['risk', 'name', 'lastScan', 'arch', 'created']
 
 const route = useRoute()
+const router = useRouter()
 const repositories = useRepositoriesStore()
 const images = useImagesStore()
 const scans = useScansStore()
@@ -65,10 +75,17 @@ const repoId = computed(() => Number(route.params.id))
 const repo = computed<RepositoryView | null>(
   () => repositories.items.find((item) => item.id === repoId.value) ?? null,
 )
+const analysisFindingId = computed(() => {
+  const value = route.query.analysisFindingId
+  return typeof value === 'string' ? value : null
+})
 
 const validating = shallowRef(false)
 const syncing = shallowRef(false)
 const catalogOpen = shallowRef(false)
+const analysisHistoryOpen = shallowRef(Boolean(analysisFindingId.value))
+const codeSourceSaving = shallowRef(false)
+const analysisStarting = shallowRef(false)
 const scanSheetOpen = shallowRef(false)
 const scanTarget = shallowRef<ImageView | null>(null)
 const scanTargets = shallowRef<ImageView[]>([])
@@ -85,6 +102,19 @@ const listQuery = useListQuery({
     column === 'name' || column === 'arch' ? 'asc' : 'desc',
 })
 const { sortBy, sortDir, page, pageSize } = listQuery
+
+watch(analysisFindingId, (findingId, previousId) => {
+  if (findingId) analysisHistoryOpen.value = true
+  else if (previousId) analysisHistoryOpen.value = false
+})
+
+watch(analysisHistoryOpen, (isOpen, wasOpen) => {
+  if (!isOpen && wasOpen && analysisFindingId.value) {
+    const query = { ...route.query }
+    delete query.analysisFindingId
+    void router.replace({ query })
+  }
+})
 
 const imagesState = storeToRefs(images)
 useListData(
@@ -168,6 +198,33 @@ async function syncRepo(): Promise<void> {
     toast.error(cause instanceof Error ? cause.message : t('repositories.sync'))
   } finally {
     syncing.value = false
+  }
+}
+
+async function saveCodeSource(input: CodeSourceUpdateInput): Promise<void> {
+  if (!repo.value) return
+  codeSourceSaving.value = true
+  try {
+    await repositories.updateCodeSource(repo.value.id, input)
+    toast.success(t('repositories.codeSourceSaved'))
+  } catch (cause) {
+    toast.error(cause instanceof Error ? cause.message : t('repositories.saveCodeSource'))
+  } finally {
+    codeSourceSaving.value = false
+  }
+}
+
+async function startCodeAnalysis(): Promise<void> {
+  if (!repo.value?.codeSourceConfigured || analysisStarting.value) return
+  analysisStarting.value = true
+  try {
+    await repositories.runCodeAnalysis(repo.value.id)
+    analysisHistoryOpen.value = true
+    toast.success(t('repositories.codeAnalysisStarted'))
+  } catch (cause) {
+    toast.error(cause instanceof Error ? cause.message : t('repositories.analyzeCode'))
+  } finally {
+    analysisStarting.value = false
   }
 }
 
@@ -285,6 +342,26 @@ async function confirmDelete(): Promise<void> {
           />
           {{ t('repositories.sync') }}
         </Button>
+        <Button
+          type="button"
+          variant="outline"
+          :disabled="!repo.codeSourceConfigured || analysisStarting"
+          :aria-label="t('repositories.analyzeCode')"
+          @click="startCodeAnalysis"
+        >
+          <Spinner v-if="analysisStarting" data-icon="inline-start" />
+          <Code2 v-else data-icon="inline-start" aria-hidden="true" />
+          {{ analysisStarting ? t('repositories.analyzingCode') : t('repositories.analyzeCode') }}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          :aria-label="t('repositories.codeAnalysisHistoryTitle')"
+          @click="analysisHistoryOpen = true"
+        >
+          <History data-icon="inline-start" aria-hidden="true" />
+          {{ t('repositories.codeAnalysisHistoryTitle') }}
+        </Button>
         <Button type="button" @click="catalogOpen = true">
           <Radar data-icon="inline-start" aria-hidden="true" />
           {{ t('repositories.discover') }}
@@ -334,6 +411,13 @@ async function confirmDelete(): Promise<void> {
         </CardContent>
       </Card>
     </div>
+
+    <CodeSourceSettingsCard
+      v-if="repo"
+      :source="repo"
+      :saving="codeSourceSaving"
+      @save="saveCodeSource"
+    />
 
     <section class="flex flex-col gap-3">
       <h2 id="repo-images-heading" class="text-base font-semibold text-foreground">
@@ -525,6 +609,12 @@ async function confirmDelete(): Promise<void> {
     </section>
 
     <RepositoryCatalogSheet v-model:open="catalogOpen" :repository="repo" />
+    <CodeAnalysisHistorySheet
+      v-if="repo"
+      v-model:open="analysisHistoryOpen"
+      :repository-id="repo.id"
+      :finding-id="analysisFindingId"
+    />
     <TriggerScanSheet
       v-model:open="scanSheetOpen"
       :image="scanTarget"

@@ -59,6 +59,8 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
   const users = [...(fixtures.users ?? [])]
   const images = [...(fixtures.images ?? [])]
   const repositories = [...(fixtures.repositories ?? [])]
+  const codeAnalysisJobs: Array<Record<string, unknown>> = []
+  let codeAnalysisHistoryReads = 0
   const schedules = [...(fixtures.schedules ?? [])]
   const findings = [...(fixtures.findings ?? [])]
   const scanOverview = [...(fixtures.scanOverview ?? [])]
@@ -252,6 +254,58 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
       }
       repositories.push(created)
       return route.fulfill(json(created))
+    }
+    if (path.endsWith('/code-source') && method === 'PUT') {
+      const id = Number(path.split('/')[2])
+      const body = request.postDataJSON() as Record<string, unknown>
+      const target = repositories.find((item) => Number(item.id) === id)
+      if (target) Object.assign(target, body, { codeSourceConfigured: Boolean(body.codeSourceUrl) })
+      return route.fulfill(json(target ?? {}))
+    }
+    if (path.endsWith('/code-analysis') && method === 'POST') {
+      const queued = {
+        id: 44,
+        status: 'QUEUED',
+        branch: 'main',
+        commit: null,
+        startedAt: null,
+        finishedAt: null,
+        errorMessage: null,
+        findingCounts: {},
+      }
+      codeAnalysisJobs.unshift(queued)
+      return route.fulfill(json(queued, 202))
+    }
+    if (/^\/repositories\/\d+\/code-analysis\/\d+$/.test(path) && method === 'GET') {
+      return route.fulfill(json({
+        job: codeAnalysisJobs[0],
+        findings: [{
+          id: 77,
+          ruleId: 'javascript.lang.security.audit.eval-detected',
+          severity: 'HIGH',
+          filePath: 'src/server.ts',
+          startLine: 12,
+          endLine: 12,
+          message: 'Avoid evaluating user input.',
+          codeSnippet: 'eval(input)',
+        }],
+      }))
+    }
+    if (/^\/repositories\/\d+\/code-analysis$/.test(path) && method === 'GET') {
+      codeAnalysisHistoryReads += 1
+      if (codeAnalysisHistoryReads > 1 && codeAnalysisJobs[0]) {
+        Object.assign(codeAnalysisJobs[0], {
+          status: 'COMPLETED',
+          findingCounts: { HIGH: 1 },
+        })
+      }
+      return route.fulfill(json({
+        items: codeAnalysisJobs,
+        totalItems: codeAnalysisJobs.length,
+        totalPages: 1,
+        page: 1,
+        size: 100,
+      }))
     }
     if (path.startsWith('/repositories/') && method === 'PUT') {
       const id = Number(path.split('/')[2])
@@ -451,6 +505,68 @@ test('repository creation, edit, validation, and removal work', async ({ page })
   await page.getByRole('button', { name: 'Remove' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click()
   await expect(page.getByText('No repositories configured yet.')).toBeVisible()
+})
+
+test('repository code analysis can be configured, queued, and opened from history', async ({ page }) => {
+  await stubApi(page, {
+    repositories: [{
+      id: 1,
+      name: 'prod-ghcr',
+      url: 'https://ghcr.io',
+      repositoryType: 'GHCR',
+      credentialFingerprint: null,
+      codeSourceUrl: null,
+      codeSourceBranch: 'main',
+      codeSourceConfigured: false,
+      createdAt: '2026-11-18T10:00:00Z',
+    }],
+    images: [{
+      id: 3,
+      reference: 'ghcr.io/acme/api:1.0',
+      digest: null,
+      sourceType: 'REGISTRY',
+      architecture: 'amd64',
+      sizeBytes: null,
+      status: 'ACTIVE',
+      createdAt: '2026-11-18T10:00:00Z',
+    }],
+  })
+
+  await page.goto('/repositories/1')
+  await expect(page.getByRole('heading', { name: 'prod-ghcr' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'ghcr.io/acme/api:1.0' })).toBeVisible()
+
+  await page.getByLabel('Git source URL').fill('https://github.com/acme/source.git')
+  await page.getByLabel('Branch').fill('main')
+  await page.getByLabel('Git credential', { exact: true }).fill('write-only-token')
+  await page.getByRole('button', { name: 'Save code source settings' }).click()
+  await expect(page.getByRole('button', { name: 'Analyze code' })).toBeEnabled()
+
+  const queuedResponse = page.waitForResponse(
+    (response) =>
+      response.url().includes('/api/repositories/1/code-analysis')
+      && response.request().method() === 'POST',
+  )
+  await page.getByRole('button', { name: 'Analyze code' }).click()
+  const response = await queuedResponse
+  expect(response.status()).toBe(202)
+  expect((await response.json()).status).toBe('QUEUED')
+
+  const history = page.getByRole('dialog')
+  await expect(history.getByText('Code analysis history')).toBeVisible()
+  await expect(history.getByText('Queued')).toBeVisible()
+  await expect(history.getByText('Completed')).toBeVisible({ timeout: 8000 })
+  await history.getByRole('button', { name: 'View findings for analysis 44' }).click()
+  const findingLink = history.getByRole('link', {
+    name: 'javascript.lang.security.audit.eval-detected',
+  })
+  await expect(findingLink).toHaveAttribute(
+    'href',
+    '/repositories/1?analysisFindingId=77',
+  )
+  await findingLink.click()
+  await expect(page).toHaveURL('/repositories/1?analysisFindingId=77')
+  await expect(history.getByText('eval(input)')).toBeVisible()
 })
 
 test('triage opens finding details and changes status', async ({ page }) => {

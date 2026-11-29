@@ -13,6 +13,7 @@ import AccountView from '@/views/AccountView.vue'
 import ApiDocsView from '@/views/ApiDocsView.vue'
 import ImagesView from '@/views/ImagesView.vue'
 import LoginView from '@/views/LoginView.vue'
+import RepositoryDetailView from '@/views/RepositoryDetailView.vue'
 import RepositoriesView from '@/views/RepositoriesView.vue'
 import ScheduledScansView from '@/views/ScheduledScansView.vue'
 import UsersView from '@/views/UsersView.vue'
@@ -778,6 +779,141 @@ describe('Views and AppShell', () => {
     expect(schedWrapper.text()).toContain('All images')
   })
 
+  it('configures a repository code source and opens code-analysis findings as route links', async () => {
+    const i18n = createTestI18n('en')
+    const repository = {
+      id: 1,
+      name: 'prod-ghcr',
+      url: 'https://ghcr.io',
+      repositoryType: 'GHCR',
+      credentialFingerprint: null,
+      codeSourceUrl: null,
+      codeSourceBranch: 'main',
+      codeSourceConfigured: false,
+      createdAt: '2026-11-18T10:00:00Z',
+    }
+    const queuedJob = {
+      id: 44,
+      status: 'QUEUED',
+      branch: 'main',
+      commit: null,
+      startedAt: null,
+      finishedAt: null,
+      errorMessage: null,
+      findingCounts: {},
+    }
+    const completedJob = {
+      ...queuedJob,
+      status: 'COMPLETED',
+      findingCounts: { HIGH: 1 },
+    }
+    mockedApiFetch.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === '/repositories' || path.startsWith('/repositories?')) return [repository]
+      if (path.startsWith('/images?')) {
+        return [{
+          id: 3,
+          reference: 'ghcr.io/acme/api:1.0',
+          digest: null,
+          sourceType: 'REGISTRY',
+          architecture: 'amd64',
+          sizeBytes: null,
+          status: 'ACTIVE',
+          createdAt: '2026-11-18T10:00:00Z',
+        }]
+      }
+      if (path.startsWith('/scans/overview?')) return []
+      if (path === '/repositories/1/code-source') {
+        Object.assign(repository, JSON.parse(String(init?.body)) as object, {
+          codeSourceConfigured: true,
+        })
+        return repository
+      }
+      if (path === '/repositories/1/code-analysis' && init?.method === 'POST') return queuedJob
+      if (path.startsWith('/repositories/1/code-analysis?')) {
+        return {
+          items: [completedJob],
+          totalItems: 1,
+          totalPages: 1,
+          page: 1,
+          size: 100,
+        }
+      }
+      if (path === '/repositories/1/code-analysis/44') {
+        return {
+          job: completedJob,
+          findings: [{
+            id: 77,
+            ruleId: 'javascript.lang.security.audit.eval-detected',
+            severity: 'HIGH',
+            filePath: 'src/server.ts',
+            startLine: 12,
+            endLine: 12,
+            message: 'Avoid evaluating user input.',
+            codeSnippet: 'eval(input)',
+          }],
+        }
+      }
+      return []
+    })
+
+    const router = makeRouter()
+    await router.push('/repositories/1')
+    await router.isReady()
+    const wrapper = mount(RepositoryDetailView, {
+      global: { plugins: [i18n, router] },
+    })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Associated images')
+
+    await wrapper.get('input[aria-label="Git source URL"]').setValue('https://github.com/acme/source.git')
+    await wrapper.get('input[aria-label="Branch"]').setValue('main')
+    await wrapper.get('input[aria-label="Git credential"]').setValue('write-only-token')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    const codeSourceRequest = mockedApiFetch.mock.calls.find(
+      ([path]) => path === '/repositories/1/code-source',
+    )
+    expect(codeSourceRequest?.[1]).toMatchObject({
+      method: 'PUT',
+      body: JSON.stringify({
+        codeSourceUrl: 'https://github.com/acme/source.git',
+        codeSourceBranch: 'main',
+        codeCredential: 'write-only-token',
+      }),
+    })
+    expect(
+      (wrapper.get('input[aria-label="Git credential"]').element as HTMLInputElement).value,
+    ).toBe('')
+
+    await wrapper.get('button[aria-label="Analyze code"]').trigger('click')
+    await flushPromises()
+    expect(mockedApiFetch).toHaveBeenCalledWith('/repositories/1/code-analysis', {
+      method: 'POST',
+    })
+    expect(document.body.textContent).toContain('Code analysis history')
+
+    const viewFindingsButton = document.body.querySelector(
+      'button[aria-label="View findings for analysis 44"]',
+    ) as HTMLButtonElement | null
+    expect(viewFindingsButton).toBeTruthy()
+    viewFindingsButton!.click()
+    await flushPromises()
+    const findingLink = document.body.querySelector(
+      'a[href="/repositories/1?analysisFindingId=77"]',
+    ) as HTMLAnchorElement | null
+    expect(findingLink).toBeTruthy()
+    expect(findingLink!.textContent).toContain('javascript.lang.security.audit.eval-detected')
+    findingLink!.click()
+    await flushPromises()
+
+    expect(router.currentRoute.value.query.analysisFindingId).toBe('77')
+    expect(document.body.textContent).toContain('eval(input)')
+    expect(wrapper.text()).toContain('Associated images')
+    wrapper.unmount()
+  })
+
   it('defaults ScheduleFormSheet to All images and filters images inside ScheduleImagePickerDialog', async () => {
     const i18n = createTestI18n('en')
     const { useImagesStore } = await import('@/stores/images')
@@ -881,6 +1017,9 @@ describe('Views and AppShell', () => {
           url: 'https://ghcr.io',
           repositoryType: 'GHCR',
           credentialFingerprint: 'abc',
+          codeSourceUrl: null,
+          codeSourceBranch: 'main',
+          codeSourceConfigured: false,
           createdAt: '2026-11-18T10:00:00Z',
         },
       },

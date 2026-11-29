@@ -159,7 +159,7 @@ export interface FindingView {
   createdAt: string
 }
 
-export interface RepositoryView {
+export interface RepositoryView extends CodeSourceView {
   id: number
   name: string
   url: string
@@ -168,12 +168,56 @@ export interface RepositoryView {
   createdAt: string
 }
 
+export interface CodeSourceView {
+  codeSourceUrl: string | null
+  codeSourceBranch: string
+  codeSourceConfigured: boolean
+}
+
+export interface CodeSourceUpdateInput {
+  codeSourceUrl: string | null
+  codeSourceBranch: string
+  codeCredential?: string
+  clearCodeCredential?: boolean
+}
+
+export interface CodeAnalysisJobView {
+  id: number
+  status: JobStatus
+  branch: string
+  commit: string | null
+  startedAt: string | null
+  finishedAt: string | null
+  errorMessage: string | null
+  findingCounts: Partial<Record<Severity, number>>
+}
+
+export interface CodeAnalysisFindingView {
+  id: number
+  ruleId: string
+  severity: Severity
+  filePath: string
+  startLine: number
+  endLine: number
+  message: string
+  codeSnippet: string | null
+}
+
+export interface CodeAnalysisDetailView {
+  job: CodeAnalysisJobView
+  findings: CodeAnalysisFindingView[]
+}
+
 export interface RepositoryInput {
   name: string
   url: string
   repositoryType: RepositoryType
   credential: string
   clearCredential?: boolean
+  codeSourceUrl?: string | null
+  codeSourceBranch?: string
+  codeCredential?: string
+  clearCodeCredential?: boolean
 }
 
 export interface RepositoryCatalogView {

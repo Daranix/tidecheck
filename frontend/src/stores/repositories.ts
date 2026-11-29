@@ -3,6 +3,9 @@ import { computed, ref, shallowRef } from 'vue'
 import { apiFetch } from '@/api/client'
 import {
   normalizePageView,
+  type CodeAnalysisDetailView,
+  type CodeAnalysisJobView,
+  type CodeSourceUpdateInput,
   type PageView,
   type RepositoryCatalogView,
   type RepositoryInput,
@@ -72,6 +75,42 @@ export const useRepositoriesStore = defineStore('repositories', () => {
     await list.refresh()
   }
 
+  async function updateCodeSource(
+    id: number,
+    input: CodeSourceUpdateInput,
+  ): Promise<RepositoryView> {
+    const result = await apiFetch<RepositoryView>(`/repositories/${id}/code-source`, {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    })
+    await list.refresh()
+    return result
+  }
+
+  async function runCodeAnalysis(id: number): Promise<CodeAnalysisJobView> {
+    return apiFetch<CodeAnalysisJobView>(`/repositories/${id}/code-analysis`, {
+      method: 'POST',
+    })
+  }
+
+  async function loadCodeAnalysisHistory(
+    id: number,
+    page = 1,
+    size = 100,
+  ): Promise<PageView<CodeAnalysisJobView>> {
+    const params = new URLSearchParams({ page: String(page), size: String(size) })
+    return apiFetch<PageView<CodeAnalysisJobView>>(
+      `/repositories/${id}/code-analysis?${params.toString()}`,
+    )
+  }
+
+  async function loadCodeAnalysisDetail(
+    id: number,
+    jobId: number,
+  ): Promise<CodeAnalysisDetailView> {
+    return apiFetch<CodeAnalysisDetailView>(`/repositories/${id}/code-analysis/${jobId}`)
+  }
+
   async function remove(id: number): Promise<void> {
     await apiFetch<void>(`/repositories/${id}`, { method: 'DELETE' })
     delete validationResults.value[id]
@@ -133,6 +172,10 @@ export const useRepositoriesStore = defineStore('repositories', () => {
     clear,
     create,
     update,
+    updateCodeSource,
+    runCodeAnalysis,
+    loadCodeAnalysisHistory,
+    loadCodeAnalysisDetail,
     remove,
     validate,
     discoverCatalog,
