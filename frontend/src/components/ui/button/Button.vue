@@ -43,6 +43,7 @@ const tooltip = computed(() => {
         :as="as"
         :as-child="asChild"
         :class="cn(buttonVariants({ variant, size }), props.class)"
+        :title="undefined"
       >
         <slot />
       </Primitive>
@@ -58,6 +59,7 @@ const tooltip = computed(() => {
     :as="as"
     :as-child="asChild"
     :class="cn(buttonVariants({ variant, size }), props.class)"
+    :title="undefined"
   >
     <slot />
   </Primitive>

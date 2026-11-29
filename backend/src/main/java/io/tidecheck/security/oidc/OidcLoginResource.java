@@ -18,6 +18,7 @@ import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.core.Response;
 import java.net.URI;
+import lombok.RequiredArgsConstructor;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 
@@ -31,6 +32,7 @@ import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
  * cookie.
  */
 @Path("/api/auth/oidc")
+@RequiredArgsConstructor(onConstructor_ = @Inject)
 public class OidcLoginResource {
 
     private static final int OIDC_DISABLED_GUARD_ORDER = -10_000;
@@ -44,20 +46,6 @@ public class OidcLoginResource {
     @Inject
     @IdToken
     Instance<JsonWebToken> idTokenInstance;
-
-    @Inject
-    public OidcLoginResource(
-            OidcSettings oidcSettings,
-            OidcAccountService oidcAccountService,
-            AuthService authService,
-            SecurityIdentity securityIdentity,
-            Instance<UserInfo> userInfoInstance) {
-        this.oidcSettings = oidcSettings;
-        this.oidcAccountService = oidcAccountService;
-        this.authService = authService;
-        this.securityIdentity = securityIdentity;
-        this.userInfoInstance = userInfoInstance;
-    }
 
     void registerDisabledGuard(@Observes StartupEvent event, Router router) {
         router.route("/api/auth/oidc/*").order(OIDC_DISABLED_GUARD_ORDER).handler(rc -> {

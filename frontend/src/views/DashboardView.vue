@@ -357,9 +357,13 @@ function toggleJobSort(column: JobSort): void {
                 <TableRow v-for="job in sortedRecentJobs" :key="job.id">
                   <TableCell
                     class="max-w-56 truncate font-mono text-xs font-medium text-foreground"
-                    :title="job.imageReference ?? `#${job.imageId}`"
                   >
-                    {{ job.imageReference ?? `#${job.imageId}` }}
+                    <RouterLink
+                      :to="{ name: 'image-detail', params: { id: job.imageId } }"
+                      class="cursor-pointer hover:text-primary hover:underline"
+                    >
+                      {{ job.imageReference ?? `#${job.imageId}` }}
+                    </RouterLink>
                   </TableCell>
                   <TableCell>
                     <div class="flex flex-wrap gap-1">

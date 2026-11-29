@@ -192,6 +192,7 @@ const listQuery = useListQuery({
 const { sortBy: findingSortBy, sortDir: findingSortDir, page: findingsPage, pageSize: findingsPageSize, search: findingsSearch } = listQuery
 
 const findingsState = storeToRefs(findings)
+applyRouteFilters()
 useListData(
   listQuery,
   {
@@ -253,8 +254,6 @@ function syncTabQuery(): void {
   else delete query.tab
   void router.replace({ query })
 }
-
-applyRouteFilters()
 
 watch(
   () => [route.query.severity, route.query.status, route.query.imageId] as const,

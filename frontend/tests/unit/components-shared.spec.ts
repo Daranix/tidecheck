@@ -82,6 +82,7 @@ describe('Shared UI components and helpers', () => {
       global: { plugins: [i18n] },
     })
     expect(iconButton.get('button').attributes('data-state')).toBe('closed')
+    expect(iconButton.get('button').attributes('title')).toBeUndefined()
 
     const donut = mount(DonutChart, {
       props: {

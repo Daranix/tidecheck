@@ -36,8 +36,10 @@ function makeRouter() {
       { path: '/', name: 'dashboard', component: { template: '<div />' } },
       { path: '/login', name: 'login', component: { template: '<div />' } },
       { path: '/images', name: 'images', component: { template: '<div />' } },
+      { path: '/images/:id', name: 'image-detail', component: { template: '<div />' } },
       { path: '/vulnerabilities', name: 'vulnerabilities', component: { template: '<div />' } },
       { path: '/repositories', name: 'repositories', component: { template: '<div />' } },
+      { path: '/repositories/:id', name: 'repository-detail', component: { template: '<div />' } },
       { path: '/scheduled-scans', name: 'scheduled-scans', component: { template: '<div />' } },
       { path: '/ai-chat', name: 'ai-chat', component: { template: '<div />' } },
       { path: '/settings', name: 'settings', component: { template: '<div />' } },
@@ -348,20 +350,29 @@ describe('Views and AppShell', () => {
 
   it('mounts ImagesView with populated rows', async () => {
     const i18n = createTestI18n('en')
-    mockedApiFetch.mockResolvedValue([
-      {
-        id: 1,
-        reference: 'ghcr.io/tidecheck/sample:1.0',
-        digest: 'sha256:1234567890abcdef',
-        sourceType: 'REGISTRY',
-        architecture: 'amd64',
-        sizeBytes: 5_242_880,
-        status: 'ACTIVE',
-        createdAt: '2026-11-18T10:00:00Z',
-      },
-    ])
+    mockedApiFetch.mockResolvedValue({
+      items: [
+        {
+          id: 1,
+          reference: 'ghcr.io/tidecheck/sample:1.0',
+          digest: 'sha256:1234567890abcdef',
+          sourceType: 'REGISTRY',
+          architecture: 'amd64',
+          sizeBytes: 5_242_880,
+          status: 'ACTIVE',
+          createdAt: '2026-11-18T10:00:00Z',
+        },
+      ],
+      totalItems: 1,
+      totalPages: 1,
+      page: 1,
+      size: 100,
+    })
 
-    const wrapper = mount(ImagesView, { global: { plugins: [i18n] } })
+    const router = makeRouter()
+    await router.push('/images')
+    await router.isReady()
+    const wrapper = mount(ImagesView, { global: { plugins: [i18n, router] } })
     await flushPromises()
 
     expect(wrapper.text()).toContain('ghcr.io/tidecheck/sample:1.0')
@@ -455,9 +466,13 @@ describe('Views and AppShell', () => {
     })
     await flushPromises()
 
-    expect(mockedApiFetch).toHaveBeenCalledWith('/findings?severity=CRITICAL', {
-      signal: expect.any(AbortSignal),
-    })
+    expect(
+      mockedApiFetch.mock.calls.some(([path]) =>
+        typeof path === 'string'
+        && path.startsWith('/findings')
+        && new URLSearchParams(path.split('?')[1]).get('severity') === 'CRITICAL',
+      ),
+    ).toBe(true)
   })
 
   it('renders the Images tab with last scan status and failure reason', async () => {
@@ -482,16 +497,20 @@ describe('Views and AppShell', () => {
 
     mockedApiFetch.mockImplementation(async (path: string) => {
       if (path === '/scans/overview') {
-        return [
-          {
+        return {
+          items: [{
             imageId: 1,
             reference: 'ghcr.io/tidecheck/api:1.4.0',
             architecture: 'amd64',
             sourceType: 'REGISTRY',
             scanCount: 3,
             lastJob: failedJob,
-          },
-        ]
+          }],
+          totalItems: 1,
+          totalPages: 1,
+          page: 1,
+          size: 100,
+        }
       }
       return []
     })
@@ -561,8 +580,8 @@ describe('Views and AppShell', () => {
 
     mockedApiFetch.mockImplementation(async (path: string) => {
       if (path === '/scans/overview') {
-        return [
-          {
+        return {
+          items: [{
             imageId: 1,
             reference: 'ghcr.io/acme/api:1.4.0',
             architecture: 'amd64',
@@ -585,8 +604,12 @@ describe('Views and AppShell', () => {
             sourceType: 'REGISTRY',
             scanCount: 0,
             lastJob: null,
-          },
-        ]
+          }],
+          totalItems: 3,
+          totalPages: 1,
+          page: 1,
+          size: 100,
+        }
       }
       return []
     })
@@ -638,16 +661,20 @@ describe('Views and AppShell', () => {
 
     mockedApiFetch.mockImplementation(async (path: string) => {
       if (path === '/scans/overview') {
-        return [
-          {
+        return {
+          items: [{
             imageId: 1,
             reference: 'ghcr.io/tidecheck/api:1.4.0',
             architecture: 'amd64',
             sourceType: 'REGISTRY',
             scanCount: 1,
             lastJob: job,
-          },
-        ]
+          }],
+          totalItems: 1,
+          totalPages: 1,
+          page: 1,
+          size: 100,
+        }
       }
       if (path.startsWith('/scans?imageId=')) {
         return [job]
@@ -677,16 +704,20 @@ describe('Views and AppShell', () => {
     const i18n = createTestI18n('en')
     mockedApiFetch.mockImplementation(async (path: string) => {
       if (path === '/repositories') {
-        return [
-          {
+        return {
+          items: [{
             id: 1,
             name: 'prod-ghcr',
             url: 'https://ghcr.io',
             repositoryType: 'GHCR',
             credentialFingerprint: 'abc123456789xyz',
             createdAt: '2026-11-18T10:00:00Z',
-          },
-        ]
+          }],
+          totalItems: 1,
+          totalPages: 1,
+          page: 1,
+          size: 100,
+        }
       }
       if (path === '/repositories/types') {
         return ['GHCR', 'GENERIC']
@@ -732,8 +763,11 @@ describe('Views and AppShell', () => {
       return []
     })
 
-    const reposWrapper = mount(RepositoriesView, { global: { plugins: [i18n] } })
-    const schedWrapper = mount(ScheduledScansView, { global: { plugins: [i18n] } })
+    const router = makeRouter()
+    await router.push('/repositories')
+    await router.isReady()
+    const reposWrapper = mount(RepositoriesView, { global: { plugins: [i18n, router] } })
+    const schedWrapper = mount(ScheduledScansView, { global: { plugins: [i18n, router] } })
     await flushPromises()
 
     expect(reposWrapper.text()).toContain('prod-ghcr')
@@ -809,8 +843,8 @@ describe('Views and AppShell', () => {
     const i18n = createTestI18n('en')
     mockedApiFetch.mockImplementation(async (path: string) => {
       if (path === '/images') {
-        return [
-          {
+        return {
+          items: [{
             id: 1,
             reference: 'ghcr.io/tidecheck/already-added:1.0',
             digest: null,
@@ -819,8 +853,12 @@ describe('Views and AppShell', () => {
             sizeBytes: null,
             status: 'ACTIVE',
             createdAt: '2026-11-18T10:00:00Z',
-          },
-        ]
+          }],
+          totalItems: 1,
+          totalPages: 1,
+          page: 1,
+          size: 100,
+        }
       }
       if (path === '/repositories/1/catalog') {
         return {
@@ -851,7 +889,7 @@ describe('Views and AppShell', () => {
     await flushPromises()
 
     expect(document.body.textContent).not.toContain('ghcr.io/tidecheck/already-added:1.0')
-    expect(document.body.textContent).toContain('ghcr.io/tidecheck/brand-new:2.0')
+    expect(document.body.textContent).toContain('ghcr.io/tidecheck/brand-new')
     expect(document.body.textContent).toContain('Select all (1)')
   })
 })

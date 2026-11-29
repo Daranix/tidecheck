@@ -1,6 +1,7 @@
 package io.tidecheck.api;
 
 import jakarta.ws.rs.core.Application;
+import org.eclipse.microprofile.openapi.annotations.Components;
 import org.eclipse.microprofile.openapi.annotations.OpenAPIDefinition;
 import org.eclipse.microprofile.openapi.annotations.enums.SecuritySchemeIn;
 import org.eclipse.microprofile.openapi.annotations.enums.SecuritySchemeType;
@@ -23,6 +24,12 @@ import org.eclipse.microprofile.openapi.annotations.tags.Tag;
             @SecurityRequirement(name = "bearerAuth"),
             @SecurityRequirement(name = "apiKeyAuth")
         },
+        components = @Components(
+                schemas = {
+                    @org.eclipse.microprofile.openapi.annotations.media.Schema(
+                            name = "ErrorResponse",
+                            implementation = ErrorResponse.class)
+                }),
         tags = {
             @Tag(name = "Authentication", description = "Session login, logout, profile, and OIDC status"),
             @Tag(name = "API Keys", description = "Admin-only API keys for external MCP and REST automation"),

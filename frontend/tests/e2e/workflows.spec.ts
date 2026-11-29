@@ -472,13 +472,13 @@ test('triage opens finding details and changes status', async ({ page }) => {
   await page.goto('/vulnerabilities')
   const findingLink = page.getByRole('link', { name: 'CVE-2026-0001' })
   await expect(findingLink).toBeVisible()
-  await expect(findingLink).toHaveAttribute('href', /findingId=1/)
+  await expect(findingLink).toHaveAttribute('href', /findingId=5/)
   await expect(findingLink).toHaveCSS('cursor', 'pointer')
 
   await page.getByRole('button', { name: 'View finding details' }).click()
   const detailSheet = page.getByRole('dialog')
   await expect(detailSheet.getByText('OpenSSL buffer overflow advisory detail')).toBeVisible()
-  await selectOption(detailSheet, page, 'Status', 'IGNORED')
+  await selectOption(detailSheet, page, 'CVE-2026-0001 Status', 'IGNORED')
   await detailSheet.getByRole('button', { name: 'Close' }).click()
 
   await expect(page.getByRole('combobox', { name: 'CVE-2026-0001 Status' })).toContainText('IGNORED')

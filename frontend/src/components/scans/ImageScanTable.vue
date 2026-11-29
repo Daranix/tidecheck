@@ -2,6 +2,7 @@
 import { Container, History, Play } from '@lucide/vue'
 import { useMediaQuery } from '@vueuse/core'
 import { computed, shallowRef } from 'vue'
+import { RouterLink } from 'vue-router'
 import type { ImageScanOverviewView, JobView } from '@/api/types'
 import DataTableContainer from '@/components/shared/DataTableContainer.vue'
 import JobStatusBadge from '@/components/shared/JobStatusBadge.vue'
@@ -189,13 +190,12 @@ function isFailed(item: ImageScanOverviewView): boolean {
             <TableRow v-for="item in sortedVisibleItems" :key="item.imageId">
               <TableCell class="max-w-[24rem] whitespace-normal">
                 <div class="flex flex-col gap-1">
-                  <button
-                    type="button"
-                    class="w-fit max-w-full truncate text-left font-mono text-xs font-medium text-foreground underline-offset-4 hover:text-primary hover:underline"
-                    @click="emit('history', item)"
+                  <RouterLink
+                    :to="{ name: 'image-detail', params: { id: item.imageId } }"
+                    class="cursor-pointer w-fit max-w-full truncate text-left font-mono text-xs font-medium text-foreground underline-offset-4 hover:text-primary hover:underline"
                   >
                     {{ item.reference }}
-                  </button>
+                  </RouterLink>
                   <ScanDiagnostics
                     v-if="isFailed(item) && item.lastJob?.errorMessage"
                     :message="item.lastJob.errorMessage"
@@ -267,13 +267,12 @@ function isFailed(item: ImageScanOverviewView): boolean {
       >
         <div class="flex items-start justify-between gap-3 px-3 py-2.5">
           <div class="flex min-w-0 flex-col gap-1">
-            <button
-              type="button"
-              class="max-w-full truncate text-left font-mono text-xs font-medium text-foreground underline-offset-4 hover:text-primary hover:underline"
-              @click="emit('history', item)"
+            <RouterLink
+              :to="{ name: 'image-detail', params: { id: item.imageId } }"
+              class="cursor-pointer max-w-full truncate text-left font-mono text-xs font-medium text-foreground underline-offset-4 hover:text-primary hover:underline"
             >
               {{ item.reference }}
-            </button>
+            </RouterLink>
             <span class="font-mono text-[10px] tracking-wide text-muted-foreground">
               {{ item.architecture }} · {{ sourceLabel(item) }}
               <template v-if="item.scanCount > 0">

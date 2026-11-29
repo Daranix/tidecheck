@@ -1,10 +1,19 @@
 <script setup lang="ts">
 import type { FindingView } from '@/api/types'
+import type { AcceptableValue } from 'reka-ui'
 import SeverityBadge from '@/components/shared/SeverityBadge.vue'
 import TimestampCell from '@/components/shared/TimestampCell.vue'
 import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Separator } from '@/components/ui/separator'
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import {
   Sheet,
   SheetContent,
@@ -14,7 +23,9 @@ import {
 } from '@/components/ui/sheet'
 import FindingExplanationPanel from '@/components/vulnerabilities/FindingExplanationPanel.vue'
 import { useTidecheckI18n } from '@/i18n'
+import { useDomainLabels } from '@/i18n/domain'
 import { useSettingsStore } from '@/stores/settings'
+import { useFindingsStore } from '@/stores/findings'
 
 const open = defineModel<boolean>('open', { default: false })
 
@@ -23,7 +34,17 @@ const { finding } = defineProps<{
 }>()
 
 const settings = useSettingsStore()
+const findings = useFindingsStore()
 const { t } = useTidecheckI18n()
+const { findingStatusLabels } = useDomainLabels()
+
+const STATUS_VALUES = ['OPEN', 'TRIAGED', 'RESOLVED', 'IGNORED'] as const
+
+async function onStatusChange(value: AcceptableValue): Promise<void> {
+  if (!finding || typeof value !== 'string') return
+  if (!STATUS_VALUES.includes(value as (typeof STATUS_VALUES)[number])) return
+  await findings.setStatus(finding.id, value as typeof finding.status)
+}
 </script>
 
 <template>
@@ -44,6 +65,28 @@ const { t } = useTidecheckI18n()
             <Badge variant="outline" class="font-mono">
               {{ t('findings.scanJob') }} #{{ finding.scanJobId }}
             </Badge>
+          </div>
+
+          <div class="flex flex-col gap-2">
+            <label class="text-xs font-medium text-muted-foreground" for="finding-status">
+              {{ t('findings.status') }}
+            </label>
+            <Select :model-value="finding.status" @update:model-value="onStatusChange">
+              <SelectTrigger
+                id="finding-status"
+                class="w-full"
+                :aria-label="`${finding.vulnId} ${t('findings.status')}`"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectItem v-for="status in STATUS_VALUES" :key="status" :value="status">
+                    {{ findingStatusLabels[status] }}
+                  </SelectItem>
+                </SelectGroup>
+              </SelectContent>
+            </Select>
           </div>
 
           <dl class="grid grid-cols-2 gap-4 rounded-lg border border-border bg-muted/40 p-4 text-sm">
