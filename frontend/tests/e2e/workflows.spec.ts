@@ -201,6 +201,16 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
         scansLast24Hours: 1,
         findingsBySeverity: findings.length ? { HIGH: findings.length } : {},
         recentJobs: [],
+        charts: {
+          severity: {
+            total: findings.length,
+            slices: findings.length
+              ? [{ severity: 'HIGH', count: findings.length, percent: 100 }]
+              : [],
+          },
+          scanStatus: { total: 0, successRate: 0, slices: [] },
+          scannerActivity: [],
+        },
       }))
     }
     if (path === '/images' && method === 'GET') return route.fulfill(json(images))
@@ -368,6 +378,11 @@ test('login validates inputs and signs in through InputGroup password control', 
         scansLast24Hours: 0,
         findingsBySeverity: {},
         recentJobs: [],
+        charts: {
+          severity: { total: 0, slices: [] },
+          scanStatus: { total: 0, successRate: 0, slices: [] },
+          scannerActivity: [],
+        },
       }))
     }
     return route.fulfill(json([]))

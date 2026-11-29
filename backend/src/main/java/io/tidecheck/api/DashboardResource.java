@@ -23,7 +23,7 @@ public class DashboardResource {
     }
 
     @GET
-    @Operation(summary = "Get dashboard summary", description = "Returns active image counts, open findings by severity, 24h scan count, and recent jobs.")
+    @Operation(summary = "Get dashboard summary", description = "Returns active image counts, open findings by severity, 24h scan count, recent jobs, and precomputed chart series for the dashboard graphics.")
     public DashboardView summary() {
         return dashboardService.summary();
     }

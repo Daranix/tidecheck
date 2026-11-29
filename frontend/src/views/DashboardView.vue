@@ -43,15 +43,6 @@ import { formatScanDuration } from '@/lib/date'
 import { sortJobs, type JobSort, type SortDirection } from '@/lib/imageSort'
 import { useDashboardStore } from '@/stores/dashboard'
 
-const CANONICAL_SEVERITIES: readonly Severity[] = [
-  'CRITICAL',
-  'HIGH',
-  'MEDIUM',
-  'LOW',
-  'INFO',
-  'UNKNOWN',
-]
-
 const SEVERITY_BAR_CLASS: Record<Severity, string> = {
   CRITICAL: 'bg-severity-critical',
   HIGH: 'bg-severity-high',
@@ -132,21 +123,14 @@ const metrics = computed(() => {
 })
 
 const severityRows = computed(() => {
-  const counts = dashboard.summary?.findingsBySeverity ?? {}
-  const entries = CANONICAL_SEVERITIES
-    .map((severity) => ({ severity, count: counts[severity] ?? 0 }))
-    .filter((entry) => entry.count > 0)
-  const max = Math.max(1, ...entries.map((entry) => entry.count))
-  return entries.map((entry) => ({
-    ...entry,
-    percent: Math.round((entry.count / max) * 100),
-    barClass: SEVERITY_BAR_CLASS[entry.severity],
+  const slices = dashboard.summary?.charts?.severity?.slices ?? []
+  return slices.map((slice) => ({
+    ...slice,
+    barClass: SEVERITY_BAR_CLASS[slice.severity],
   }))
 })
 
-const totalSeverityFindings = computed(() =>
-  severityRows.value.reduce((sum, row) => sum + row.count, 0),
-)
+const totalSeverityFindings = computed(() => dashboard.summary?.charts?.severity?.total ?? 0)
 
 const severityDonutSegments = computed<DonutSegment[]>(() =>
   severityRows.value.map((row) => ({
@@ -159,74 +143,34 @@ const severityDonutSegments = computed<DonutSegment[]>(() =>
 )
 
 const scanStatusSegments = computed<DonutSegment[]>(() => {
-  const jobs = dashboard.summary?.recentJobs ?? []
-  if (!jobs.length) return []
-  const counts = new Map<JobStatus, number>()
-  for (const job of jobs) {
-    counts.set(job.status, (counts.get(job.status) ?? 0) + 1)
-  }
-  return JOB_STATUS_ORDER
-    .map((status) => ({
-      id: status,
-      label: jobStatusLabels.value[status],
-      value: counts.get(status) ?? 0,
-      color: JOB_STATUS_COLOR[status],
-      to: '/vulnerabilities?tab=images',
-    }))
-    .filter((segment) => segment.value > 0)
+  const slices = dashboard.summary?.charts?.scanStatus?.slices ?? []
+  return slices.map((slice) => ({
+    id: slice.status,
+    label: jobStatusLabels.value[slice.status],
+    value: slice.count,
+    color: JOB_STATUS_COLOR[slice.status],
+    to: '/vulnerabilities?tab=images',
+  }))
 })
 
-const scanSuccessRate = computed(() => {
-  const jobs = dashboard.summary?.recentJobs ?? []
-  let completed = 0
-  let finished = 0
-  for (const job of jobs) {
-    if (job.status === 'COMPLETED') {
-      completed++
-      finished++
-    } else if (job.status === 'FAILED') {
-      finished++
-    }
-  }
-  return finished > 0 ? `${Math.round((completed / finished) * 100)}%` : '0%'
-})
+const scanSuccessRate = computed(() => `${dashboard.summary?.charts?.scanStatus?.successRate ?? 0}%`)
 
-const scannerActivityItems = computed<HorizontalBarItem[]>(() => {
-  const jobs = dashboard.summary?.recentJobs ?? []
-  if (!jobs.length) return []
-  const byScanner = new Map<string, Record<JobStatus, number>>()
-  for (const job of jobs) {
-    for (const scanner of job.scanners) {
-      const entry = byScanner.get(scanner) ?? {
-        COMPLETED: 0,
-        FAILED: 0,
-        RUNNING: 0,
-        QUEUED: 0,
-      }
-      entry[job.status]++
-      byScanner.set(scanner, entry)
-    }
-  }
-  return Array.from(byScanner.entries())
-    .map(([scanner, counts]) => {
-      const total = JOB_STATUS_ORDER.reduce((sum, status) => sum + counts[status], 0)
-      return {
-        id: scanner,
-        label: scanner,
-        value: total,
-        to: '/vulnerabilities?tab=images',
-        segments: JOB_STATUS_ORDER
-          .filter((status) => counts[status] > 0)
-          .map((status) => ({
-            id: status,
-            label: jobStatusLabels.value[status],
-            value: counts[status],
-            color: JOB_STATUS_COLOR[status],
-          })),
-      }
-    })
-    .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
-})
+const scannerActivityItems = computed<HorizontalBarItem[]>(() =>
+  (dashboard.summary?.charts?.scannerActivity ?? []).map((item) => ({
+    id: item.scanner,
+    label: item.scanner,
+    value: item.total,
+    to: '/vulnerabilities?tab=images',
+    segments: JOB_STATUS_ORDER
+      .filter((status) => (item.counts[status] ?? 0) > 0)
+      .map((status) => ({
+        id: status,
+        label: jobStatusLabels.value[status],
+        value: item.counts[status] ?? 0,
+        color: JOB_STATUS_COLOR[status],
+      })),
+  })),
+)
 
 const jobSortBy = shallowRef<JobSort>('started')
 const jobSortDir = shallowRef<SortDirection>('desc')

@@ -496,7 +496,12 @@ class ApiIntegrationTest {
                 .body("activeImages", greaterThanOrEqualTo(1))
                 .body("openFindings", greaterThanOrEqualTo(1))
                 .body("findingsBySeverity.HIGH", greaterThanOrEqualTo(1))
-                .body("recentJobs[0].imageReference", notNullValue());
+                .body("recentJobs[0].imageReference", notNullValue())
+                .body("charts.severity.total", greaterThanOrEqualTo(1))
+                .body("charts.severity.slices[0].severity", notNullValue())
+                .body("charts.scanStatus.total", greaterThanOrEqualTo(1))
+                .body("charts.scanStatus.successRate", greaterThanOrEqualTo(0))
+                .body("charts.scannerActivity[0].scanner", notNullValue());
 
         given()
                 .cookie("tidecheck_session", cookie)

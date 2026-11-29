@@ -240,6 +240,40 @@ export interface ImageScanOverviewView {
   lastJob: JobView | null
 }
 
+export interface DashboardSeveritySlice {
+  severity: Severity
+  count: number
+  percent: number
+}
+
+export interface DashboardSeverityBreakdown {
+  total: number
+  slices: DashboardSeveritySlice[]
+}
+
+export interface DashboardStatusSlice {
+  status: JobStatus
+  count: number
+}
+
+export interface DashboardScanStatusBreakdown {
+  total: number
+  successRate: number
+  slices: DashboardStatusSlice[]
+}
+
+export interface DashboardScannerActivity {
+  scanner: string
+  total: number
+  counts: Partial<Record<JobStatus, number>>
+}
+
+export interface DashboardCharts {
+  severity: DashboardSeverityBreakdown
+  scanStatus: DashboardScanStatusBreakdown
+  scannerActivity: DashboardScannerActivity[]
+}
+
 export interface DashboardView {
   activeImages: number
   openFindings: number
@@ -247,6 +281,7 @@ export interface DashboardView {
   scansLast24Hours: number
   findingsBySeverity: Partial<Record<Severity, number>>
   recentJobs: JobView[]
+  charts: DashboardCharts
 }
 
 export interface PageView<T> {

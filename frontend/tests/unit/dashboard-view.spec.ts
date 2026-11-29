@@ -32,6 +32,11 @@ const base: DashboardSummary = {
   scansLast24Hours: 0,
   findingsBySeverity: {},
   recentJobs: [],
+  charts: {
+    severity: { total: 0, slices: [] },
+    scanStatus: { total: 0, successRate: 0, slices: [] },
+    scannerActivity: [],
+  },
 }
 
 const globalStubs = {
@@ -68,6 +73,27 @@ describe('DashboardView', () => {
       scansLast24Hours: 6,
       findingsBySeverity: { CRITICAL: 2, HIGH: 7 },
       recentJobs: [job],
+      charts: {
+        severity: {
+          total: 9,
+          slices: [
+            { severity: 'CRITICAL', count: 2, percent: 29 },
+            { severity: 'HIGH', count: 7, percent: 100 },
+          ],
+        },
+        scanStatus: {
+          total: 1,
+          successRate: 100,
+          slices: [{ status: 'COMPLETED', count: 1 }],
+        },
+        scannerActivity: [
+          {
+            scanner: 'trivy',
+            total: 1,
+            counts: { COMPLETED: 1 },
+          },
+        ],
+      },
     })
 
     const wrapper = mount(DashboardView, {
@@ -79,6 +105,7 @@ describe('DashboardView', () => {
     expect(wrapper.text()).toContain('7')
     expect(wrapper.text()).toContain('registry.example.com/app:1.0')
     expect(wrapper.text()).toContain('Completed')
+    expect(wrapper.text()).toContain('100%')
     expect(wrapper.text()).not.toContain('No scans yet.')
   })
 

@@ -4,11 +4,20 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.tidecheck.domain.Finding;
+import io.tidecheck.domain.ScanJob;
+import io.tidecheck.scan.ScanJobService.JobView;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class DashboardServiceTest {
+
+    private static JobView job(long id, ScanJob.Status status, String... scanners) {
+        Instant now = Instant.parse("2026-11-18T10:00:00Z");
+        return new JobView(id, 1L, "registry.example.com/app:1.0", null, status,
+                List.of(scanners), "user", null, now, now, now);
+    }
 
     @Test
     void aggregatesSeverityCountsSafely() {
@@ -27,5 +36,83 @@ class DashboardServiceTest {
     @Test
     void emptyRowsProduceEmptyMap() {
         assertTrue(DashboardService.aggregateSeverityCounts(List.of()).isEmpty());
+    }
+
+    @Test
+    void severityBreakdownComputesTotalOrderAndRelativePercent() {
+        Map<Finding.Severity, Long> counts = Map.of(
+                Finding.Severity.HIGH, 11L,
+                Finding.Severity.CRITICAL, 3L,
+                Finding.Severity.LOW, 0L);
+
+        DashboardService.SeverityBreakdown breakdown = DashboardService.buildSeverityBreakdown(counts);
+
+        assertEquals(14L, breakdown.total());
+        assertEquals(2, breakdown.slices().size());
+        assertEquals(Finding.Severity.CRITICAL, breakdown.slices().get(0).severity());
+        assertEquals(27, breakdown.slices().get(0).percent());
+        assertEquals(Finding.Severity.HIGH, breakdown.slices().get(1).severity());
+        assertEquals(100, breakdown.slices().get(1).percent());
+    }
+
+    @Test
+    void severityBreakdownOfEmptyCountsIsEmpty() {
+        DashboardService.SeverityBreakdown breakdown = DashboardService.buildSeverityBreakdown(Map.of());
+
+        assertEquals(0L, breakdown.total());
+        assertTrue(breakdown.slices().isEmpty());
+    }
+
+    @Test
+    void scanStatusBreakdownCountsStatusesAndSuccessRate() {
+        List<JobView> jobs = List.of(
+                job(1, ScanJob.Status.COMPLETED, "trivy"),
+                job(2, ScanJob.Status.COMPLETED, "trivy"),
+                job(3, ScanJob.Status.COMPLETED, "trivy"),
+                job(4, ScanJob.Status.FAILED, "trivy"),
+                job(5, ScanJob.Status.RUNNING, "trivy"));
+
+        DashboardService.ScanStatusBreakdown breakdown = DashboardService.buildScanStatusBreakdown(jobs);
+
+        assertEquals(5L, breakdown.total());
+        assertEquals(75, breakdown.successRate());
+        assertEquals(3, breakdown.slices().size());
+        assertEquals(ScanJob.Status.COMPLETED, breakdown.slices().get(0).status());
+        assertEquals(3L, breakdown.slices().get(0).count());
+        assertEquals(ScanJob.Status.FAILED, breakdown.slices().get(1).status());
+        assertEquals(ScanJob.Status.RUNNING, breakdown.slices().get(2).status());
+    }
+
+    @Test
+    void scanStatusBreakdownWithoutFinishedJobsReportsZeroRate() {
+        DashboardService.ScanStatusBreakdown breakdown = DashboardService.buildScanStatusBreakdown(
+                List.of(job(1, ScanJob.Status.QUEUED, "trivy")));
+
+        assertEquals(0, breakdown.successRate());
+        assertEquals(1L, breakdown.total());
+        assertEquals(ScanJob.Status.QUEUED, breakdown.slices().get(0).status());
+    }
+
+    @Test
+    void scannerActivityGroupsByScannerAndSortsByTotal() {
+        List<JobView> jobs = List.of(
+                job(1, ScanJob.Status.COMPLETED, "trivy", "grype"),
+                job(2, ScanJob.Status.FAILED, "grype"),
+                job(3, ScanJob.Status.COMPLETED, "grype"));
+
+        List<DashboardService.ScannerActivity> activity = DashboardService.buildScannerActivity(jobs);
+
+        assertEquals(2, activity.size());
+        assertEquals("grype", activity.get(0).scanner());
+        assertEquals(3L, activity.get(0).total());
+        assertEquals(2L, activity.get(0).counts().get(ScanJob.Status.COMPLETED));
+        assertEquals(1L, activity.get(0).counts().get(ScanJob.Status.FAILED));
+        assertEquals("trivy", activity.get(1).scanner());
+        assertEquals(1L, activity.get(1).total());
+    }
+
+    @Test
+    void scannerActivityOfNoJobsIsEmpty() {
+        assertTrue(DashboardService.buildScannerActivity(List.of()).isEmpty());
     }
 }

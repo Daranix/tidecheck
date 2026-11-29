@@ -20,6 +20,11 @@ const emptyDashboard: DashboardView = {
   scansLast24Hours: 0,
   findingsBySeverity: {},
   recentJobs: [],
+  charts: {
+    severity: { total: 0, slices: [] },
+    scanStatus: { total: 0, successRate: 0, slices: [] },
+    scannerActivity: [],
+  },
 }
 
 describe('Pinia stores', () => {
