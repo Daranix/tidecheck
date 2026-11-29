@@ -11,8 +11,9 @@ import {
   Trash2,
   XCircle,
 } from '@lucide/vue'
-import { computed, onMounted, shallowRef } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, shallowRef } from 'vue'
+import { storeToRefs } from 'pinia'
+import { RouterLink } from 'vue-router'
 import { toast } from 'vue-sonner'
 import type { RepositoryView } from '@/api/types'
 import PageHeader from '@/components/PageHeader.vue'
@@ -44,15 +45,10 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { useListData } from '@/composables/useListData'
+import { useListQuery } from '@/composables/useListQuery'
 import { usePagination } from '@/composables/usePagination'
 import { useTidecheckI18n } from '@/i18n'
-import {
-  parseQueryDir,
-  parseQueryPage,
-  parseQuerySort,
-  type ListQueryParams,
-  type SortDirection,
-} from '@/lib/imageSort'
 import { filterRepositoryImages } from '@/lib/repositoryImages'
 import { useImagesStore } from '@/stores/images'
 import { useRepositoriesStore } from '@/stores/repositories'
@@ -70,8 +66,6 @@ const REPO_SORTS: readonly RepoSort[] = [
 
 const repositories = useRepositoriesStore()
 const images = useImagesStore()
-const route = useRoute()
-const router = useRouter()
 const { t } = useTidecheckI18n()
 
 const formOpen = shallowRef(false)
@@ -88,11 +82,31 @@ function relatedImageCount(repo: RepositoryView): number {
   return filterRepositoryImages(images.items, repo).length
 }
 
-const hasInitialQuery = Boolean(
-  route?.query?.sortBy || route?.query?.sortDir || route?.query?.page,
+const listQuery = useListQuery({
+  sorts: REPO_SORTS,
+  defaultSort: 'name',
+  defaultDir: 'asc',
+  directionFor: (column) =>
+    column === 'images' || column === 'created' || column === 'validation' ? 'desc' : 'asc',
+})
+const { sortBy, sortDir, page, pageSize } = listQuery
+
+const repositoriesState = storeToRefs(repositories)
+const { data, pending, error } = useListData(
+  listQuery,
+  {
+    pageData: repositoriesState.pageData,
+    loading: repositoriesState.loading,
+    status: repositoriesState.status,
+    error: repositoriesState.error,
+    refresh: repositories.refresh,
+    clear: repositories.clear,
+  },
+  {
+    load: (params) => repositories.loadWithQuery(params),
+    initial: () => [repositories.loadTypes(), images.load()],
+  },
 )
-const sortBy = shallowRef<RepoSort>(parseQuerySort(route?.query?.sortBy, REPO_SORTS, 'name'))
-const sortDir = shallowRef<SortDirection>(parseQueryDir(route?.query?.sortDir, 'asc'))
 
 function validationRank(repo: RepositoryView): number {
   const result = repositories.validationResults[repo.id]
@@ -131,66 +145,22 @@ const sortedRepositories = computed(() => {
 })
 
 const {
-  page,
-  pageSize,
   totalItems,
   totalPages,
   paginatedItems,
-} = usePagination(sortedRepositories, 100, computed(() => repositories.totalItems))
-
-page.value = parseQueryPage(route?.query?.page, 1)
-
-function buildBackendParams(): ListQueryParams {
-  return {
-    sortBy: sortBy.value,
-    sortDir: sortDir.value,
-    page: page.value,
-    size: pageSize.value,
-  }
-}
-
-function syncRouteAndFetch(): void {
-  void router?.replace({
-    query: {
-      ...(route?.query ?? {}),
-      sortBy: sortBy.value,
-      sortDir: sortDir.value,
-      page: String(page.value),
-    },
-  })
-  void repositories.loadWithQuery(buildBackendParams())
-}
+} = usePagination(
+  sortedRepositories,
+  100,
+  computed(() => data.value.totalItems),
+  { page, pageSize },
+)
 
 function toggleSort(column: RepoSort): void {
-  if (sortBy.value === column) {
-    sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc'
-  } else {
-    sortBy.value = column
-    sortDir.value = column === 'images' || column === 'created' || column === 'validation' ? 'desc' : 'asc'
-  }
-  page.value = 1
-  syncRouteAndFetch()
+  listQuery.setSort(column)
 }
 
 function onPageChange(nextPage: number): void {
-  page.value = nextPage
-  syncRouteAndFetch()
-}
-
-onMounted(() => {
-  if (hasInitialQuery) {
-    void Promise.all([
-      repositories.loadWithQuery(buildBackendParams()),
-      repositories.loadTypes(),
-      images.load(),
-    ])
-  } else {
-    void Promise.all([repositories.load(), repositories.loadTypes(), images.load()])
-  }
-})
-
-function openDetail(repo: RepositoryView): void {
-  void router.push({ name: 'repository-detail', params: { id: repo.id } })
+  listQuery.setPage(nextPage)
 }
 
 async function syncRepo(id: number): Promise<void> {
@@ -273,18 +243,18 @@ async function confirmDelete(): Promise<void> {
       </template>
     </PageHeader>
 
-    <Alert v-if="repositories.error" variant="destructive">
+    <Alert v-if="error" variant="destructive">
       <AlertCircle aria-hidden="true" />
       <AlertTitle>{{ t('common.errorPrefix') }}</AlertTitle>
-      <AlertDescription>{{ repositories.error }}</AlertDescription>
+      <AlertDescription>{{ error }}</AlertDescription>
     </Alert>
 
-    <Card v-if="repositories.loading && !repositories.items.length">
+    <Card v-if="pending && !data.items.length">
       <TableSkeleton :rows="4" :columns="6" />
     </Card>
 
     <DataTableContainer
-      v-else-if="repositories.items.length"
+      v-else-if="data.items.length"
       :aria-label="t('repositories.title')"
     >
       <Table>
@@ -339,17 +309,14 @@ async function confirmDelete(): Promise<void> {
           <TableRow
             v-for="repo in paginatedItems"
             :key="repo.id"
-            class="cursor-pointer"
-            @click="openDetail(repo)"
           >
             <TableCell class="font-medium text-foreground">
-              <button
-                type="button"
-                class="text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                @click.stop="openDetail(repo)"
+              <RouterLink
+                :to="{ name: 'repository-detail', params: { id: repo.id } }"
+                class="cursor-pointer text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {{ repo.name }}
-              </button>
+              </RouterLink>
             </TableCell>
             <TableCell>
               <Badge variant="secondary">{{ t(`repositories.types.${repo.repositoryType}`) }}</Badge>
@@ -472,7 +439,7 @@ async function confirmDelete(): Promise<void> {
     </DataTableContainer>
 
     <TablePagination
-      v-if="repositories.items.length"
+      v-if="data.items.length"
       :page="page"
       v-model:page-size="pageSize"
       :total-items="totalItems"
@@ -480,7 +447,7 @@ async function confirmDelete(): Promise<void> {
       @update:page="onPageChange"
     />
 
-    <Empty v-else class="border border-dashed border-border bg-card py-12">
+    <Empty v-else-if="!pending" class="border border-dashed border-border bg-card py-12">
       <EmptyHeader>
         <EmptyMedia variant="icon">
           <ServerCog aria-hidden="true" />

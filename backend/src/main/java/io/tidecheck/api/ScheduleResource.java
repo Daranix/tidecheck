@@ -9,6 +9,7 @@ import io.tidecheck.scan.ScheduleService.CreateSchedule;
 import io.tidecheck.scan.ScheduleService.ScheduleView;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
+import jakarta.ws.rs.BeanParam;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
@@ -17,13 +18,15 @@ import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.media.Content;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 @Path("/api")
@@ -39,18 +42,17 @@ public class ScheduleResource {
     @GET
     @Path("/schedules")
     @Operation(summary = "List recurring UTC cron scan schedules")
-    public PageView<ScheduleView> list(
-            @QueryParam("sortBy") String sortBy,
-            @QueryParam("sortDir") String sortDir,
-            @QueryParam("page") Integer page,
-            @QueryParam("size") Integer size) {
-        return scheduleService.listPage(sortBy, sortDir, page, size);
+    public PageView<ScheduleView> list(@BeanParam @Valid PageQueryParams query) {
+        return scheduleService.listPage(
+                query.sortBy(), query.sortDir(), query.page(), query.size());
     }
 
     @POST
     @Path("/schedules")
     @Consumes(MediaType.APPLICATION_JSON)
     @Operation(summary = "Create a recurring UTC cron scan schedule")
+    @APIResponse(responseCode = "201", description = "Schedule created", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ScheduleView.class)))
+    @APIResponse(responseCode = "400", description = "Invalid schedule")
     public Response create(@Valid CreateSchedule request) {
         return Response.status(Response.Status.CREATED)
                 .entity(scheduleService.create(request))
@@ -60,6 +62,9 @@ public class ScheduleResource {
     @PUT
     @Path("/schedules/{id}")
     @Consumes(MediaType.APPLICATION_JSON)
+    @APIResponse(responseCode = "200", description = "Schedule updated", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ScheduleView.class)))
+    @APIResponse(responseCode = "400", description = "Invalid schedule")
+    @APIResponse(responseCode = "404", description = "Schedule not found")
     public Response update(@PathParam("id") Long id, @Valid CreateSchedule request) {
         return scheduleService.update(id, request)
                 .map(view -> Response.ok(view).build())
@@ -68,6 +73,8 @@ public class ScheduleResource {
 
     @DELETE
     @Path("/schedules/{id}")
+    @APIResponse(responseCode = "204", description = "Schedule deleted")
+    @APIResponse(responseCode = "404", description = "Schedule not found")
     public Response delete(@PathParam("id") Long id) {
         return scheduleService.delete(id)
                 ? Response.noContent().build()
@@ -78,14 +85,13 @@ public class ScheduleResource {
     @Path("/schedules/{id}/runs")
     public PageView<JobView> runs(
             @PathParam("id") Long id,
-            @QueryParam("page") Integer page,
-            @QueryParam("size") Integer size) {
+            @BeanParam @Valid PageQueryParams query) {
         List<ScanJob> jobs = jobService.historyBySchedule(id);
         Map<Long, String> imageReferences = jobService.imageReferencesFor(jobs);
         List<JobView> views = jobs.stream()
                 .map(job -> mapper.toJobView(job, imageReferences.get(job.imageId)))
                 .toList();
-        return PageView.slice(views, page, size);
+        return PageView.slice(views, query.page(), query.size());
     }
 
     private static Response.ResponseBuilder notFound(String entity) {

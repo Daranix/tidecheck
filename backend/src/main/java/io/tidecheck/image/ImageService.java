@@ -6,6 +6,7 @@ import io.quarkus.panache.common.Page;
 import io.quarkus.panache.common.Sort;
 import io.tidecheck.api.PageView;
 import io.tidecheck.domain.Image;
+import io.tidecheck.domain.Repository;
 import io.tidecheck.mapper.EntityMapper;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -68,10 +69,32 @@ public class ImageService {
     }
 
     public PageView<ImageView> listPage(String sortBy, String sortDir, Integer page, Integer size) {
+        return listPage(sortBy, sortDir, page, size, null);
+    }
+
+    public PageView<ImageView> listPage(
+            String sortBy,
+            String sortDir,
+            Integer page,
+            Integer size,
+            Long repositoryId) {
         int resolvedPage = PageView.normalizePage(page);
         int resolvedSize = PageView.normalizeSize(size);
-        PanacheQuery<Image> query = Image.find(
-                "status", resolveSort(sortBy, sortDir), Image.Status.ACTIVE);
+        PanacheQuery<Image> query;
+        if (repositoryId != null && repositoryId > 0) {
+            Repository repository = Repository.findById(repositoryId);
+            String prefix = repositoryPrefix(repository);
+            query = prefix == null
+                    ? Image.find("id < 0")
+                    : Image.find(
+                            "lower(reference) like ?1 and status = ?2",
+                            resolveSort(sortBy, sortDir),
+                            prefix.toLowerCase() + "%",
+                            Image.Status.ACTIVE);
+        } else {
+            query = Image.find(
+                    "status", resolveSort(sortBy, sortDir), Image.Status.ACTIVE);
+        }
         long totalItems = query.count();
         int totalPages = Math.max(1, (int) Math.ceil((double) totalItems / resolvedSize));
         int effectivePage = Math.min(resolvedPage, totalPages);
@@ -81,6 +104,19 @@ public class ImageService {
                 .map(mapper::toImageView)
                 .toList();
         return PageView.of(items, totalItems, effectivePage, resolvedSize);
+    }
+
+    private static String repositoryPrefix(Repository repository) {
+        if (repository == null || repository.url == null) return null;
+        String raw = repository.url.trim()
+                .replaceFirst("^https?://", "")
+                .replaceAll("/+$", "");
+        if (repository.repositoryType == Repository.RepositoryType.DOCKER_HUB) {
+            String[] parts = raw.split("/");
+            return parts.length > 1 ? parts[parts.length - 1] + "/" : "";
+        }
+        int slash = raw.indexOf('/');
+        return slash >= 0 ? raw.substring(0, slash) : raw;
     }
 
     public Optional<ImageView> find(Long id) {

@@ -25,6 +25,8 @@ const es = {
     operator: 'Operador',
     signOut: 'Cerrar sesión',
     signOutFailed: 'No se pudo cerrar la sesión',
+    collapseSidebar: 'Contraer menú lateral',
+    expandSidebar: 'Expandir menú lateral',
   },
   theme: {
     system: 'Sistema',
@@ -217,6 +219,13 @@ const es = {
     saved: 'Configuración guardada',
     saveFailed: 'No se pudo guardar la configuración.',
     retry: 'Reintentar',
+    tabs: {
+      general: 'General',
+      ai: 'AI',
+      apiKeys: 'Claves API',
+      appearance: 'Apariencia',
+      about: 'Acerca de',
+    },
     general: {
       title: 'General',
       description: 'Valores predeterminados aplicados a escaneos manuales y nuevas programaciones.',

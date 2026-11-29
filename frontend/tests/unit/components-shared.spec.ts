@@ -3,6 +3,8 @@ import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import DonutChart from '@/components/charts/DonutChart.vue'
+import HorizontalBarChart from '@/components/charts/HorizontalBarChart.vue'
 import ConfirmDeleteDialog from '@/components/shared/ConfirmDeleteDialog.vue'
 import JobStatusBadge from '@/components/shared/JobStatusBadge.vue'
 import LocaleSelector from '@/components/shared/LocaleSelector.vue'
@@ -10,6 +12,7 @@ import ScanDiagnostics from '@/components/shared/ScanDiagnostics.vue'
 import SeverityBadge from '@/components/shared/SeverityBadge.vue'
 import ThemeToggle from '@/components/shared/ThemeToggle.vue'
 import TimestampCell from '@/components/shared/TimestampCell.vue'
+import { Button } from '@/components/ui/button'
 import { focusFirstInvalidField } from '@/lib/zod-schema'
 import NotFoundView from '@/views/NotFoundView.vue'
 import { createTestI18n } from '../support/i18n'
@@ -69,6 +72,34 @@ describe('Shared UI components and helpers', () => {
       global: { plugins: [i18n] },
     })
     expect(empty.text()).toBe('—')
+  })
+
+  it('adds hover titles to labelled buttons and chart data', () => {
+    const i18n = createTestI18n('en')
+    const iconButton = mount(Button, {
+      attrs: { 'aria-label': 'Refresh results' },
+      props: { size: 'icon' },
+      global: { plugins: [i18n] },
+    })
+    expect(iconButton.get('button').attributes('data-state')).toBe('closed')
+
+    const donut = mount(DonutChart, {
+      props: {
+        ariaLabel: 'Findings by severity',
+        segments: [{ id: 'critical', label: 'Critical', value: 2, color: 'red' }],
+      },
+      global: { plugins: [i18n] },
+    })
+    expect(donut.get('circle title').text()).toBe('Critical: 2 (100%)')
+
+    const bars = mount(HorizontalBarChart, {
+      props: {
+        ariaLabel: 'Top components',
+        items: [{ id: 'openssl', label: 'openssl', value: 2, color: 'red' }],
+      },
+      global: { plugins: [i18n] },
+    })
+    expect(bars.findAll('[title]').some((node) => node.attributes('title') === 'openssl: 2')).toBe(true)
   })
 
   it('splits scan diagnostics into causes and supports truncation', () => {

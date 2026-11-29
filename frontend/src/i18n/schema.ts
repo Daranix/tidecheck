@@ -26,6 +26,8 @@ export interface MessageSchema {
     operator: string
     signOut: string
     signOutFailed: string
+    collapseSidebar: string
+    expandSidebar: string
   }
   theme: {
     system: string
@@ -218,6 +220,13 @@ export interface MessageSchema {
     saved: string
     saveFailed: string
     retry: string
+    tabs: {
+      general: string
+      ai: string
+      apiKeys: string
+      appearance: string
+      about: string
+    }
     general: {
       title: string
       description: string

@@ -4,9 +4,10 @@ export function usePagination<T>(
   items: Ref<readonly T[]> | ComputedRef<readonly T[]>,
   defaultPageSize = 100,
   serverTotalItems?: Ref<number> | ComputedRef<number>,
+  options?: { page?: Ref<number>; pageSize?: Ref<number> },
 ) {
-  const page = shallowRef(1)
-  const pageSize = shallowRef(defaultPageSize)
+  const page = options?.page ?? shallowRef(1)
+  const pageSize = options?.pageSize ?? shallowRef(defaultPageSize)
   const totalItems = computed(() =>
     serverTotalItems ? Math.max(items.value.length, serverTotalItems.value) : items.value.length,
   )

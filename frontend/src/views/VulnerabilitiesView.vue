@@ -10,8 +10,9 @@ import {
 } from '@lucide/vue'
 import { useIntervalFn, watchDebounced } from '@vueuse/core'
 import type { AcceptableValue } from 'reka-ui'
+import { storeToRefs } from 'pinia'
 import { computed, onMounted, shallowRef, watch } from 'vue'
-import { useRoute, useRouter, type LocationQuery } from 'vue-router'
+import { RouterLink, useRoute, useRouter, type LocationQuery } from 'vue-router'
 import type {
   FindingView,
   ImageScanOverviewView,
@@ -66,16 +67,12 @@ import {
 } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import FindingDetailSheet from '@/components/vulnerabilities/FindingDetailSheet.vue'
-import { usePagination } from '@/composables/usePagination'
+import { useListData } from '@/composables/useListData'
+import { useListQuery } from '@/composables/useListQuery'
 import { useTidecheckI18n } from '@/i18n'
 import { useDomainLabels } from '@/i18n/domain'
 import {
-  parseQueryDir,
-  parseQueryPage,
-  parseQuerySort,
-  sortFindings,
   type FindingSort,
-  type SortDirection,
 } from '@/lib/imageSort'
 import type { ScanFilter } from '@/lib/scanFilters'
 import { useFindingsStore } from '@/stores/findings'
@@ -184,40 +181,38 @@ const FINDING_SORTS: readonly FindingSort[] = [
   'created',
 ]
 
-const findingSortBy = shallowRef<FindingSort>('severity')
-const findingSortDir = shallowRef<SortDirection>('desc')
+const listQuery = useListQuery({
+  sorts: FINDING_SORTS,
+  defaultSort: 'severity',
+  defaultDir: 'desc',
+  searchable: true,
+  directionFor: (column) =>
+    column === 'severity' || column === 'created' ? 'desc' : 'asc',
+})
+const { sortBy: findingSortBy, sortDir: findingSortDir, page: findingsPage, pageSize: findingsPageSize, search: findingsSearch } = listQuery
 
-const sortedFilteredFindings = computed(() =>
-  sortFindings(findings.filteredItems, findingSortBy.value, findingSortDir.value),
+const findingsState = storeToRefs(findings)
+useListData(
+  listQuery,
+  {
+    pageData: findingsState.pageData,
+    loading: findingsState.loading,
+    status: findingsState.loadStatus,
+    error: findingsState.error,
+    refresh: findings.refresh,
+    clear: findings.clear,
+  },
+  {
+    load: (params) => findings.loadWithQuery(params),
+  },
 )
-
-const serverFindingsTotal = computed(() =>
-  findings.searchQuery.trim() ? sortedFilteredFindings.value.length : findings.totalItems,
-)
-
-const findingsPagination = usePagination(sortedFilteredFindings, 100, serverFindingsTotal)
-
-function syncFindingStoreQuery(): void {
-  findings.sortBy = findingSortBy.value
-  findings.sortDir = findingSortDir.value
-  findings.page = findingsPagination.page.value
-  findings.pageSize = findingsPagination.pageSize.value
-}
 
 function toggleFindingSort(column: FindingSort): void {
-  if (findingSortBy.value === column) {
-    findingSortDir.value = findingSortDir.value === 'asc' ? 'desc' : 'asc'
-  } else {
-    findingSortBy.value = column
-    findingSortDir.value = column === 'severity' || column === 'created' ? 'desc' : 'asc'
-  }
-  findingsPagination.page.value = 1
-  syncFindingStoreQuery()
+  listQuery.setSort(column)
 }
 
 function onFindingsPageChange(nextPage: number): void {
-  findingsPagination.page.value = nextPage
-  syncFindingStoreQuery()
+  listQuery.setPage(nextPage)
 }
 
 const hasActiveFilters = computed(
@@ -227,45 +222,25 @@ const hasActiveFilters = computed(
 function applyRouteFilters(): void {
   const sev = route.query.severity
   const img = route.query.imageId
-  const q = route.query.q
-  const sort = route.query.sortBy
-  const dir = route.query.sortDir
-  const pg = route.query.page
+  const status = route.query.status
 
   findings.severity =
     typeof sev === 'string' && SEVERITIES.includes(sev as Severity) ? (sev as Severity) : ''
-  findings.status = ''
+  findings.status =
+    typeof status === 'string' ? status as typeof findings.status : ''
   findings.imageId = typeof img === 'string' && Number(img) > 0 ? Number(img) : null
-  findings.searchQuery = typeof q === 'string' ? q : ''
-
-  if (typeof sort === 'string') {
-    const resolvedSort = parseQuerySort(sort, FINDING_SORTS, findingSortBy.value)
-    findings.sortBy = resolvedSort
-    findingSortBy.value = resolvedSort
-  }
-  if (typeof dir === 'string') {
-    const resolvedDir = parseQueryDir(dir, findingSortDir.value)
-    findings.sortDir = resolvedDir
-    findingSortDir.value = resolvedDir
-  }
-  if (typeof pg === 'string' && Number(pg) > 0) {
-    const parsedPage = parseQueryPage(pg, 1)
-    findings.page = parsedPage
-    findings.pageSize = findingsPagination.pageSize.value
-    findingsPagination.page.value = parsedPage
-  }
 }
 
 function syncRouteQuery(): void {
-  const query: Record<string, string> = {}
+  const query: LocationQuery = { ...route.query }
   if (activeTab.value === 'images') query.tab = 'images'
+  else delete query.tab
   if (findings.severity) query.severity = findings.severity
+  else delete query.severity
   if (findings.status) query.status = findings.status
+  else delete query.status
   if (findings.imageId) query.imageId = String(findings.imageId)
-  if (findings.searchQuery.trim()) query.q = findings.searchQuery.trim()
-  if (findings.sortBy) query.sortBy = findings.sortBy
-  if (findings.sortDir) query.sortDir = findings.sortDir
-  if (findings.page !== null && findings.page > 0) query.page = String(findings.page)
+  else delete query.imageId
   void router.replace({ query })
 }
 
@@ -281,6 +256,22 @@ function syncTabQuery(): void {
 
 applyRouteFilters()
 
+watch(
+  () => [route.query.severity, route.query.status, route.query.imageId] as const,
+  () => {
+    applyRouteFilters()
+  },
+)
+
+const findingsSearchInput = shallowRef(findingsSearch.value)
+
+watch(
+  findingsSearch,
+  (value) => {
+    if (value !== findingsSearchInput.value) findingsSearchInput.value = value
+  },
+)
+
 onMounted(() => {
   void images.load()
   if (activeTab.value === 'images') {
@@ -289,15 +280,7 @@ onMounted(() => {
 })
 
 watch(
-  () => [
-    findings.severity,
-    findings.status,
-    findings.imageId,
-    findings.sortBy,
-    findings.sortDir,
-    findings.page,
-    findings.pageSize,
-  ] as const,
+  () => [findings.severity, findings.status, findings.imageId] as const,
   () => {
     syncRouteQuery()
     void findings.load()
@@ -306,10 +289,8 @@ watch(
 )
 
 watchDebounced(
-  () => findings.searchQuery,
-  () => {
-    syncRouteQuery()
-  },
+  findingsSearchInput,
+  (value) => listQuery.setSearch(value),
   { debounce: 250 },
 )
 
@@ -365,13 +346,40 @@ function onImageFilter(value: AcceptableValue): void {
 }
 
 function resetFilters(): void {
-  findings.clearFilters()
+  findings.severity = ''
+  findings.status = ''
+  findings.imageId = null
+  listQuery.setSearch('')
+  listQuery.setPage(1)
 }
 
 function openDetails(finding: FindingView): void {
   selectedFindingId.value = finding.id
   detailOpen.value = true
+  if (String(route.query.findingId ?? '') !== String(finding.id)) {
+    void router.replace({
+      query: { ...route.query, findingId: String(finding.id) },
+    })
+  }
 }
+
+watch(
+  [() => route.query.findingId, () => findings.items],
+  ([findingId]) => {
+    if (typeof findingId !== 'string') return
+    const id = Number(findingId)
+    const finding = findings.items.find((item) => item.id === id)
+    if (finding) openDetails(finding)
+  },
+)
+
+watch(detailOpen, (open) => {
+  if (!open && route.query.findingId) {
+    const query: LocationQuery = { ...route.query }
+    delete query.findingId
+    void router.replace({ query })
+  }
+})
 
 function explainFinding(finding: FindingView): void {
   openDetails(finding)
@@ -442,7 +450,7 @@ function onScanQueued(): void {
                 </InputGroupAddon>
                 <InputGroupInput
                   id="findings-search"
-                  v-model="findings.searchQuery"
+                  v-model="findingsSearchInput"
                   type="search"
                   :placeholder="t('findings.searchPlaceholder')"
                   autocapitalize="none"
@@ -589,22 +597,20 @@ function onScanQueued(): void {
             </TableHeader>
             <TableBody>
               <TableRow
-                v-for="finding in findingsPagination.paginatedItems.value"
+                v-for="finding in findings.filteredItems"
                 :key="finding.id"
-                class="cursor-pointer"
-                @click="openDetails(finding)"
               >
                 <TableCell>
                   <SeverityBadge :severity="finding.severity" />
                 </TableCell>
                 <TableCell>
-                  <button
-                    type="button"
-                    class="font-mono text-xs font-medium text-foreground underline-offset-4 hover:text-primary hover:underline"
-                    @click.stop="openDetails(finding)"
+                  <RouterLink
+                    :to="{ name: 'vulnerabilities', query: { ...route.query, findingId: String(finding.id) } }"
+                    class="cursor-pointer font-mono text-xs font-medium text-foreground underline-offset-4 hover:text-primary hover:underline"
+                    @click="openDetails(finding)"
                   >
                     {{ finding.vulnId }}
-                  </button>
+                  </RouterLink>
                 </TableCell>
                 <TableCell class="font-mono text-xs text-muted-foreground">
                   {{ finding.component }}{{ finding.version ? `@${finding.version}` : '' }}
@@ -647,14 +653,18 @@ function onScanQueued(): void {
 
         <TablePagination
           v-if="findings.filteredItems.length"
-          :page="findingsPagination.page.value"
-          v-model:page-size="findingsPagination.pageSize.value"
-          :total-items="findingsPagination.totalItems.value"
-          :total-pages="findingsPagination.totalPages.value"
+          :page="findingsPage"
+          :page-size="findingsPageSize"
+          :total-items="findings.totalItems"
+          :total-pages="findings.totalPages"
           @update:page="onFindingsPageChange"
+          @update:page-size="(size) => listQuery.setPageSize(size)"
         />
 
-        <Empty v-else class="border border-dashed border-border bg-card py-12">
+        <Empty
+          v-else-if="!findings.loading"
+          class="border border-dashed border-border bg-card py-12"
+        >
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <ShieldAlert aria-hidden="true" />

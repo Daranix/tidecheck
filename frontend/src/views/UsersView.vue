@@ -11,7 +11,8 @@ import {
   Users as UsersIcon,
 } from '@lucide/vue'
 import { watchDebounced } from '@vueuse/core'
-import { onMounted, shallowRef } from 'vue'
+import { storeToRefs } from 'pinia'
+import { shallowRef, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import { ApiError } from '@/api/client'
 import type { UserView } from '@/api/types'
@@ -23,6 +24,8 @@ import DataTableContainer from '@/components/shared/DataTableContainer.vue'
 import TablePagination from '@/components/shared/TablePagination.vue'
 import TableSkeleton from '@/components/shared/TableSkeleton.vue'
 import TimestampCell from '@/components/shared/TimestampCell.vue'
+import { useListData } from '@/composables/useListData'
+import { useListQuery } from '@/composables/useListQuery'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -56,7 +59,41 @@ const auth = useAuthStore()
 const users = useUsersStore()
 const { t } = useTidecheckI18n()
 
-const searchQuery = shallowRef('')
+const listQuery = useListQuery({ searchable: true })
+const { page: listPage, pageSize: listPageSize } = listQuery
+const searchInput = shallowRef(listQuery.search.value)
+
+watch(
+  () => listQuery.search.value,
+  (value) => {
+    if (value !== searchInput.value) searchInput.value = value
+  },
+)
+
+watchDebounced(
+  searchInput,
+  (value) => {
+    listQuery.setSearch(value)
+  },
+  { debounce: 250 },
+)
+
+const usersState = storeToRefs(users)
+const { data, pending, error } = useListData(
+  listQuery,
+  {
+    pageData: usersState.pageData,
+    loading: usersState.loading,
+    status: usersState.status,
+    error: usersState.error,
+    refresh: users.refresh,
+    clear: users.clear,
+  },
+  {
+    load: (params) => users.loadWithQuery(params),
+  },
+)
+
 const formOpen = shallowRef(false)
 const editingUser = shallowRef<UserView | null>(null)
 const resetOpen = shallowRef(false)
@@ -65,18 +102,6 @@ const deleteOpen = shallowRef(false)
 const deleteTarget = shallowRef<UserView | null>(null)
 const deleting = shallowRef(false)
 const togglingId = shallowRef<number | null>(null)
-
-onMounted(() => {
-  void users.load({ q: searchQuery.value, page: 1 })
-})
-
-watchDebounced(
-  searchQuery,
-  (nextQuery) => {
-    void users.load({ q: nextQuery, page: 1 })
-  },
-  { debounce: 250 },
-)
 
 function isSelf(user: UserView): boolean {
   return Boolean(auth.username && user.username === auth.username)
@@ -103,11 +128,11 @@ function askDelete(user: UserView): void {
 }
 
 function onPageChange(nextPage: number): void {
-  void users.load({ page: nextPage })
+  listQuery.setPage(nextPage)
 }
 
 function onPageSizeChange(nextSize: number): void {
-  void users.load({ page: 1, size: nextSize })
+  listQuery.setPageSize(nextSize)
 }
 
 async function toggleStatus(user: UserView): Promise<void> {
@@ -177,7 +202,7 @@ async function confirmDelete(): Promise<void> {
             </InputGroupAddon>
             <InputGroupInput
               id="users-search"
-              v-model="searchQuery"
+              v-model="searchInput"
               type="search"
               :placeholder="t('users.searchPlaceholder')"
               autocapitalize="none"
@@ -189,17 +214,17 @@ async function confirmDelete(): Promise<void> {
       </div>
     </search>
 
-    <Alert v-if="users.error" variant="destructive">
+    <Alert v-if="error" variant="destructive">
       <AlertCircle aria-hidden="true" />
       <AlertTitle>{{ t('common.errorPrefix') }}</AlertTitle>
-      <AlertDescription>{{ users.error }}</AlertDescription>
+      <AlertDescription>{{ error }}</AlertDescription>
     </Alert>
 
-    <Card v-if="users.loading && !users.items.length">
+    <Card v-if="pending && !data.items.length">
       <TableSkeleton :rows="5" :columns="6" />
     </Card>
 
-    <DataTableContainer v-else-if="users.items.length" :aria-label="t('users.title')">
+    <DataTableContainer v-else-if="data.items.length" :aria-label="t('users.title')">
       <Table>
         <TableHeader>
           <TableRow>
@@ -213,7 +238,7 @@ async function confirmDelete(): Promise<void> {
           </TableRow>
         </TableHeader>
         <TableBody>
-          <TableRow v-for="user in users.items" :key="user.id">
+          <TableRow v-for="user in data.items" :key="user.id">
             <TableCell class="font-mono text-xs font-medium text-foreground">
               <div class="flex flex-wrap items-center gap-2">
                 <span>{{ user.username }}</span>
@@ -309,16 +334,16 @@ async function confirmDelete(): Promise<void> {
     </DataTableContainer>
 
     <TablePagination
-      v-if="users.items.length"
-      :page="users.page"
-      :page-size="users.size"
-      :total-items="users.totalItems"
-      :total-pages="users.totalPages"
+      v-if="data.items.length"
+      :page="listPage"
+      :page-size="listPageSize"
+      :total-items="data.totalItems"
+      :total-pages="data.totalPages"
       @update:page="onPageChange"
       @update:page-size="onPageSizeChange"
     />
 
-    <Empty v-else class="border border-dashed border-border bg-card py-12">
+    <Empty v-else-if="!pending" class="border border-dashed border-border bg-card py-12">
       <EmptyHeader>
         <EmptyMedia variant="icon">
           <UsersIcon aria-hidden="true" />

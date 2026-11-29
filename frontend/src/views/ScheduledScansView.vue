@@ -8,8 +8,8 @@ import {
   Plus,
   Trash2,
 } from '@lucide/vue'
-import { computed, onMounted, shallowRef } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { storeToRefs } from 'pinia'
+import { computed, shallowRef } from 'vue'
 import { toast } from 'vue-sonner'
 import type { ScheduleView } from '@/api/types'
 import PageHeader from '@/components/PageHeader.vue'
@@ -41,15 +41,10 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { useListData } from '@/composables/useListData'
+import { useListQuery } from '@/composables/useListQuery'
 import { usePagination } from '@/composables/usePagination'
 import { useTidecheckI18n } from '@/i18n'
-import {
-  parseQueryDir,
-  parseQueryPage,
-  parseQuerySort,
-  type ListQueryParams,
-  type SortDirection,
-} from '@/lib/imageSort'
 import { useImagesStore } from '@/stores/images'
 import { useSchedulesStore } from '@/stores/schedules'
 
@@ -66,8 +61,6 @@ const SCHEDULE_SORTS: readonly ScheduleSort[] = [
 
 const schedules = useSchedulesStore()
 const images = useImagesStore()
-const route = useRoute()
-const router = useRouter()
 const { t } = useTidecheckI18n()
 
 const formOpen = shallowRef(false)
@@ -86,11 +79,31 @@ const imageReferences = computed(() => {
   return map
 })
 
-const hasInitialQuery = Boolean(
-  route?.query?.sortBy || route?.query?.sortDir || route?.query?.page,
+const listQuery = useListQuery({
+  sorts: SCHEDULE_SORTS,
+  defaultSort: 'name',
+  defaultDir: 'asc',
+  directionFor: (column) =>
+    column === 'nextRun' || column === 'lastRun' || column === 'enabled' ? 'desc' : 'asc',
+})
+const { sortBy, sortDir, page, pageSize } = listQuery
+
+const schedulesState = storeToRefs(schedules)
+const { data, pending, error } = useListData(
+  listQuery,
+  {
+    pageData: schedulesState.pageData,
+    loading: schedulesState.loading,
+    status: schedulesState.status,
+    error: schedulesState.error,
+    refresh: schedules.refresh,
+    clear: schedules.clear,
+  },
+  {
+    load: (params) => schedules.loadWithQuery(params),
+    initial: () => [images.load()],
+  },
 )
-const sortBy = shallowRef<ScheduleSort>(parseQuerySort(route?.query?.sortBy, SCHEDULE_SORTS, 'name'))
-const sortDir = shallowRef<SortDirection>(parseQueryDir(route?.query?.sortDir, 'asc'))
 
 function compareSchedules(a: ScheduleView, b: ScheduleView, col: ScheduleSort): number {
   switch (col) {
@@ -128,59 +141,23 @@ const sortedSchedules = computed(() => {
 })
 
 const {
-  page,
-  pageSize,
   totalItems,
   totalPages,
   paginatedItems,
-} = usePagination(sortedSchedules, 100, computed(() => schedules.totalItems))
-
-page.value = parseQueryPage(route?.query?.page, 1)
-
-function buildBackendParams(): ListQueryParams {
-  return {
-    sortBy: sortBy.value,
-    sortDir: sortDir.value,
-    page: page.value,
-    size: pageSize.value,
-  }
-}
-
-function syncRouteAndFetch(): void {
-  void router?.replace({
-    query: {
-      ...(route?.query ?? {}),
-      sortBy: sortBy.value,
-      sortDir: sortDir.value,
-      page: String(page.value),
-    },
-  })
-  void schedules.loadWithQuery(buildBackendParams())
-}
+} = usePagination(
+  sortedSchedules,
+  100,
+  computed(() => data.value.totalItems),
+  { page, pageSize },
+)
 
 function toggleSort(column: ScheduleSort): void {
-  if (sortBy.value === column) {
-    sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc'
-  } else {
-    sortBy.value = column
-    sortDir.value = column === 'nextRun' || column === 'lastRun' || column === 'enabled' ? 'desc' : 'asc'
-  }
-  page.value = 1
-  syncRouteAndFetch()
+  listQuery.setSort(column)
 }
 
 function onPageChange(nextPage: number): void {
-  page.value = nextPage
-  syncRouteAndFetch()
+  listQuery.setPage(nextPage)
 }
-
-onMounted(() => {
-  if (hasInitialQuery) {
-    void Promise.all([schedules.loadWithQuery(buildBackendParams()), images.load()])
-  } else {
-    void Promise.all([schedules.load(), images.load()])
-  }
-})
 
 function openCreate(): void {
   editingSchedule.value = null
@@ -259,18 +236,18 @@ async function confirmDelete(): Promise<void> {
       </template>
     </PageHeader>
 
-    <Alert v-if="schedules.error" variant="destructive">
+    <Alert v-if="error" variant="destructive">
       <AlertCircle aria-hidden="true" />
       <AlertTitle>{{ t('common.errorPrefix') }}</AlertTitle>
-      <AlertDescription>{{ schedules.error }}</AlertDescription>
+      <AlertDescription>{{ error }}</AlertDescription>
     </Alert>
 
-    <Card v-if="schedules.loading && !schedules.items.length">
+    <Card v-if="pending && !data.items.length">
       <TableSkeleton :rows="4" :columns="7" />
     </Card>
 
     <DataTableContainer
-      v-else-if="schedules.items.length"
+      v-else-if="data.items.length"
       :aria-label="t('schedules.title')"
     >
       <Table>
@@ -410,7 +387,7 @@ async function confirmDelete(): Promise<void> {
     </DataTableContainer>
 
     <TablePagination
-      v-if="schedules.items.length"
+      v-if="data.items.length"
       :page="page"
       v-model:page-size="pageSize"
       :total-items="totalItems"
@@ -418,7 +395,7 @@ async function confirmDelete(): Promise<void> {
       @update:page="onPageChange"
     />
 
-    <Empty v-else class="border border-dashed border-border bg-card py-12">
+    <Empty v-else-if="!pending" class="border border-dashed border-border bg-card py-12">
       <EmptyHeader>
         <EmptyMedia variant="icon">
           <CalendarClock aria-hidden="true" />

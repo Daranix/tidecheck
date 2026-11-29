@@ -9,6 +9,7 @@ import io.tidecheck.triage.TriageService.FindingView;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.ws.rs.BeanParam;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.PATCH;
@@ -23,6 +24,8 @@ import jakarta.ws.rs.core.StreamingOutput;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.media.Content;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 @Path("/api/findings")
@@ -45,18 +48,25 @@ public class FindingResource {
             @QueryParam("imageId") Long imageId,
             @QueryParam("scanJobId") Long scanJobId,
             @QueryParam("q") String q,
-            @QueryParam("sortBy") String sortBy,
-            @QueryParam("sortDir") String sortDir,
-            @QueryParam("page") Integer page,
-            @QueryParam("size") Integer size) {
+            @BeanParam @Valid PageQueryParams query) {
         return triageService.searchPage(
-                parseSeverity(severity), parseStatus(status), imageId, scanJobId, q, sortBy, sortDir, page, size);
+                parseSeverity(severity),
+                parseStatus(status),
+                imageId,
+                scanJobId,
+                q,
+                query.sortBy(),
+                query.sortDir(),
+                query.page(),
+                query.size());
     }
 
     @PATCH
     @Path("/{id}/status")
     @Consumes(MediaType.APPLICATION_JSON)
     @Operation(summary = "Update finding triage status")
+    @APIResponse(responseCode = "204", description = "Triage status updated")
+    @APIResponse(responseCode = "404", description = "Finding not found")
     public Response setStatus(@PathParam("id") Long id, @Valid StatusRequest request) {
         if (request == null || request.status() == null || request.status().isBlank()) {
             throw new IllegalArgumentException("status is required");
@@ -75,6 +85,10 @@ public class FindingResource {
     @Blocking
     @Produces("text/plain; charset=utf-8")
     @Operation(summary = "Stream AI remediation explanation for a finding")
+    @APIResponse(responseCode = "200", description = "Plain-text remediation stream", content = @Content(mediaType = "text/plain"))
+    @APIResponse(responseCode = "404", description = "Finding not found")
+    @APIResponse(responseCode = "409", description = "AI provider is not configured")
+    @APIResponse(responseCode = "502", description = "AI provider request failed")
     public Response explain(@PathParam("id") Long id) {
         try {
             StreamingOutput output = explanationService.prepareExplanation(id);

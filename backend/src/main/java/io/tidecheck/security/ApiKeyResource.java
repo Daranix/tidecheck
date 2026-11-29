@@ -19,7 +19,9 @@ import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 /** Admin-only API key management for external MCP and REST automation. */
@@ -34,7 +36,7 @@ public class ApiKeyResource {
 
     @GET
     @Operation(summary = "List API keys", description = "Admin-only. Lists all API key metadata without exposing secret tokens.")
-    @APIResponse(responseCode = "200", description = "List of API key records")
+    @APIResponse(responseCode = "200", description = "List of API key records", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ApiKeyView[].class)))
     @APIResponse(responseCode = "403", description = "Admin role required")
     public List<ApiKeyView> list() {
         return apiKeyService.listAll();
@@ -43,7 +45,7 @@ public class ApiKeyResource {
     @POST
     @Consumes(MediaType.APPLICATION_JSON)
     @Operation(summary = "Create API key", description = "Admin-only. Creates a new API key and returns the plaintext tc_... secret once.")
-    @APIResponse(responseCode = "201", description = "API key created")
+    @APIResponse(responseCode = "201", description = "API key created", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = io.tidecheck.security.ApiKeyService.CreatedApiKeyView.class)))
     @APIResponse(responseCode = "400", description = "Validation failed")
     @APIResponse(responseCode = "403", description = "Admin role required")
     public Response create(

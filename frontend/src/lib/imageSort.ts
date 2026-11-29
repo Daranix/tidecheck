@@ -32,6 +32,7 @@ export interface ListQueryParams {
   sortDir?: SortDirection
   page?: number
   size?: number
+  repositoryId?: number
 }
 
 export function buildListQueryString(params?: ListQueryParams): string {
@@ -41,6 +42,9 @@ export function buildListQueryString(params?: ListQueryParams): string {
   if (params.sortDir) search.set('sortDir', params.sortDir)
   if (params.page !== undefined && params.page > 0) search.set('page', String(params.page))
   if (params.size !== undefined && params.size > 0) search.set('size', String(params.size))
+  if (params.repositoryId !== undefined && params.repositoryId > 0) {
+    search.set('repositoryId', String(params.repositoryId))
+  }
   const qs = search.toString()
   return qs ? `?${qs}` : ''
 }
@@ -62,6 +66,11 @@ export function parseQueryDir(raw: unknown, fallback: SortDirection): SortDirect
 export function parseQueryPage(raw: unknown, fallback = 1): number {
   const num = typeof raw === 'string' ? Number(raw) : Number.NaN
   return Number.isInteger(num) && num >= 1 ? num : fallback
+}
+
+export function parseQuerySize(raw: unknown, fallback = 100): number {
+  const num = typeof raw === 'string' ? Number(raw) : Number.NaN
+  return Number.isInteger(num) && num > 0 ? num : fallback
 }
 
 const SEVERITY_RANK: Record<Severity, number> = {

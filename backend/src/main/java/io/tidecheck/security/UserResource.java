@@ -1,5 +1,6 @@
 package io.tidecheck.security;
 
+import io.tidecheck.api.PageQueryParams;
 import io.tidecheck.api.PageView;
 import io.tidecheck.security.UserService.RegisterUser;
 import io.tidecheck.security.UserService.UpdateUser;
@@ -7,6 +8,7 @@ import io.tidecheck.security.UserService.UserView;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import jakarta.ws.rs.BeanParam;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
@@ -23,6 +25,9 @@ import jakarta.ws.rs.core.SecurityContext;
 import java.util.Arrays;
 import lombok.RequiredArgsConstructor;
 import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.media.Content;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 /**
@@ -45,13 +50,15 @@ public class UserResource {
     @Operation(summary = "List operator accounts (Admin only)")
     public PageView<UserView> list(
             @QueryParam("q") String query,
-            @QueryParam("page") Integer page,
-            @QueryParam("size") Integer size) {
-        return users.list(query, page, size);
+            @BeanParam @Valid PageQueryParams pageQuery) {
+        return users.list(query, pageQuery.page(), pageQuery.size());
     }
 
     @POST
     @Consumes(MediaType.APPLICATION_JSON)
+    @APIResponse(responseCode = "201", description = "User created", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = UserView.class)))
+    @APIResponse(responseCode = "400", description = "Validation or policy rejection")
+    @APIResponse(responseCode = "409", description = "User already exists")
     public Response create(@Valid RegisterUser request) {
         try {
             return Response.status(Response.Status.CREATED).entity(users.create(request)).build();
@@ -67,6 +74,10 @@ public class UserResource {
     @PATCH
     @Path("/{id}")
     @Consumes(MediaType.APPLICATION_JSON)
+    @APIResponse(responseCode = "200", description = "User updated", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = UserView.class)))
+    @APIResponse(responseCode = "400", description = "Invalid user update")
+    @APIResponse(responseCode = "404", description = "User not found")
+    @APIResponse(responseCode = "409", description = "Username or email conflict")
     public Response update(
             @PathParam("id") Long id,
             @Valid UpdateUser request,
@@ -80,6 +91,9 @@ public class UserResource {
 
     @DELETE
     @Path("/{id}")
+    @APIResponse(responseCode = "204", description = "User deleted")
+    @APIResponse(responseCode = "404", description = "User not found")
+    @APIResponse(responseCode = "409", description = "User cannot be deleted")
     public Response delete(@PathParam("id") Long id, @Context SecurityContext securityContext) {
         try {
             users.delete(id, actor(securityContext));
@@ -92,6 +106,9 @@ public class UserResource {
     @POST
     @Path("/{id}/password")
     @Consumes(MediaType.APPLICATION_JSON)
+    @APIResponse(responseCode = "204", description = "Password reset")
+    @APIResponse(responseCode = "400", description = "Invalid password")
+    @APIResponse(responseCode = "404", description = "User not found")
     public Response resetPassword(
             @PathParam("id") Long id,
             @Valid ResetPasswordRequest request,

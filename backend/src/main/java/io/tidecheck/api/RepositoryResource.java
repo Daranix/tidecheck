@@ -10,6 +10,7 @@ import io.tidecheck.repository.RepositoryService.CreateRepository;
 import io.tidecheck.repository.RepositoryService.RepositoryView;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
+import jakarta.ws.rs.BeanParam;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
@@ -27,6 +28,9 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.media.Content;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 @Path("/api/repositories")
@@ -45,12 +49,9 @@ public class RepositoryResource {
 
     @GET
     @Operation(summary = "List container registry connections")
-    public PageView<RepositoryView> list(
-            @QueryParam("sortBy") String sortBy,
-            @QueryParam("sortDir") String sortDir,
-            @QueryParam("page") Integer page,
-            @QueryParam("size") Integer size) {
-        return repositoryService.listPage(sortBy, sortDir, page, size);
+    public PageView<RepositoryView> list(@BeanParam @Valid PageQueryParams query) {
+        return repositoryService.listPage(
+                query.sortBy(), query.sortDir(), query.page(), query.size());
     }
 
     @GET
@@ -62,6 +63,8 @@ public class RepositoryResource {
     @POST
     @Consumes(MediaType.APPLICATION_JSON)
     @Operation(summary = "Create container registry connection")
+    @APIResponse(responseCode = "201", description = "Repository created", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = RepositoryView.class)))
+    @APIResponse(responseCode = "400", description = "Invalid repository configuration")
     public Response create(@Valid CreateRepository request) {
         return Response.status(Response.Status.CREATED)
                 .entity(repositoryService.create(request))
@@ -71,6 +74,8 @@ public class RepositoryResource {
     @PUT
     @Path("/{id}")
     @Consumes(MediaType.APPLICATION_JSON)
+    @APIResponse(responseCode = "200", description = "Repository updated", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = RepositoryView.class)))
+    @APIResponse(responseCode = "404", description = "Repository not found")
     public Response update(@PathParam("id") Long id, @Valid CreateRepository request) {
         return repositoryService.update(id, request)
                 .map(view -> Response.ok(view).build())
@@ -79,6 +84,8 @@ public class RepositoryResource {
 
     @DELETE
     @Path("/{id}")
+    @APIResponse(responseCode = "204", description = "Repository deleted")
+    @APIResponse(responseCode = "404", description = "Repository not found")
     public Response delete(@PathParam("id") Long id) {
         return repositoryService.delete(id)
                 ? Response.noContent().build()
@@ -87,6 +94,8 @@ public class RepositoryResource {
 
     @POST
     @Path("/{id}/validate")
+    @APIResponse(responseCode = "200", description = "Repository validated", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = RepositoryView.class)))
+    @APIResponse(responseCode = "404", description = "Repository not found")
     public Response validate(@PathParam("id") Long id) {
         return repositoryService.validate(id)
                 .map(view -> Response.ok(view).build())
@@ -95,6 +104,8 @@ public class RepositoryResource {
 
     @GET
     @Path("/{id}/catalog")
+    @APIResponse(responseCode = "200", description = "Discovered untracked images", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = RegistryCatalogService.CatalogResult.class)))
+    @APIResponse(responseCode = "404", description = "Repository not found")
     public Response catalog(@PathParam("id") Long id) {
         Repository repository = Repository.findById(id);
         if (repository == null) {
@@ -111,6 +122,9 @@ public class RepositoryResource {
 
     @GET
     @Path("/{id}/catalog/tags")
+    @APIResponse(responseCode = "200", description = "Available image tags", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = Map.class)))
+    @APIResponse(responseCode = "400", description = "Missing image query parameter")
+    @APIResponse(responseCode = "404", description = "Repository not found")
     public Response catalogTags(@PathParam("id") Long id, @QueryParam("image") String image) {
         Repository repository = Repository.findById(id);
         if (repository == null) {
@@ -127,6 +141,8 @@ public class RepositoryResource {
 
     @POST
     @Path("/{id}/sync")
+    @APIResponse(responseCode = "200", description = "Repository catalog synchronized", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = SyncResult.class)))
+    @APIResponse(responseCode = "404", description = "Repository not found")
     public Response sync(@PathParam("id") Long id) {
         Repository repository = Repository.findById(id);
         if (repository == null) {

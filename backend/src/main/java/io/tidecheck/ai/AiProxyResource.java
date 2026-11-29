@@ -27,6 +27,8 @@ import java.time.Instant;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.media.Content;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 /**
@@ -49,6 +51,10 @@ public class AiProxyResource {
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.SERVER_SENT_EVENTS)
     @Operation(summary = "Proxy chat completions SSE stream to configured AI provider")
+    @APIResponse(responseCode = "200", description = "AI chat completion SSE stream", content = @Content(mediaType = MediaType.SERVER_SENT_EVENTS))
+    @APIResponse(responseCode = "400", description = "Invalid chat request")
+    @APIResponse(responseCode = "409", description = "AI provider is not configured")
+    @APIResponse(responseCode = "502", description = "AI provider request failed")
     public Response proxyCompletions(InputStream bodyStream) {
         AiProviderSettingsView ai = settingsService.ai();
         if (ai.mode() != AiProviderMode.OPENAI_COMPATIBLE

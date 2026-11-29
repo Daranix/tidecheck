@@ -28,6 +28,8 @@ import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.media.Content;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.security.SecurityRequirement;
 import org.eclipse.microprofile.openapi.annotations.security.SecurityRequirements;
@@ -65,7 +67,10 @@ public class McpResource {
     @Operation(
             summary = "Handle MCP JSON-RPC 2.0 request",
             description = "Supports initialize, ping, tools/list, and tools/call. Streams SSE notifications/progress events for long-running scans when Accept includes text/event-stream.")
-    @APIResponse(responseCode = "200", description = "JSON-RPC response or SSE stream")
+    @APIResponse(responseCode = "200", description = "JSON-RPC response or SSE stream", content = {
+        @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = JsonNode.class)),
+        @Content(mediaType = MediaType.SERVER_SENT_EVENTS)
+    })
     @APIResponse(responseCode = "202", description = "Notification accepted")
     @APIResponse(responseCode = "400", description = "Invalid JSON-RPC payload")
     @APIResponse(responseCode = "401", description = "Missing or invalid session or API key")
@@ -137,7 +142,10 @@ public class McpResource {
     @Operation(
             summary = "Probe or open MCP Streamable HTTP endpoint",
             description = "Returns server capabilities metadata as JSON or an initial SSE endpoint event when text/event-stream is requested.")
-    @APIResponse(responseCode = "200", description = "MCP server metadata or SSE stream")
+    @APIResponse(responseCode = "200", description = "MCP server metadata or SSE stream", content = {
+        @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = Map.class)),
+        @Content(mediaType = MediaType.SERVER_SENT_EVENTS)
+    })
     public Response handleGet(@Context HttpHeaders headers) {
         if (acceptsEventStream(headers)) {
             StreamingOutput output = out -> {

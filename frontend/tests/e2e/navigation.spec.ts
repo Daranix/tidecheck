@@ -38,6 +38,58 @@ test('shows all five sidebar areas on desktop', async ({ page }) => {
   await expect(nav.getByRole('link', { name: 'Scheduled Scans' })).toBeVisible()
 })
 
+test('repository names are real links with native link behavior', async ({ page }) => {
+  await page.route('**/api/repositories**', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        items: [{
+          id: 7,
+          name: 'Acme Registry',
+          url: 'https://registry.acme.test',
+          repositoryType: 'DOCKER_HUB',
+          credentialFingerprint: null,
+          createdAt: '2026-11-29T12:00:00Z',
+        }],
+        totalItems: 1,
+        totalPages: 1,
+        page: 1,
+        size: 100,
+      }),
+    })
+  })
+
+  await page.goto('/repositories')
+  const repositoryLink = page.getByRole('link', { name: 'Acme Registry' })
+  await expect(repositoryLink).toHaveAttribute('href', '/repositories/7')
+  await expect(repositoryLink).toHaveCSS('cursor', 'pointer')
+})
+
+test('collapses the desktop sidebar and remembers the preference', async ({ page }) => {
+  await page.goto('/')
+
+  const nav = page.getByRole('navigation', { name: 'Main navigation' })
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click()
+  const dashboardLink = nav.getByRole('link', { name: 'Dashboard' })
+  await expect(dashboardLink).toHaveAttribute('aria-label', 'Dashboard')
+  await expect(dashboardLink).toHaveCSS('cursor', 'pointer')
+  await dashboardLink.hover()
+  const tooltip = page.getByRole('tooltip')
+  await expect(tooltip).toContainText('Dashboard')
+  const [linkBox, tooltipBox] = await Promise.all([
+    dashboardLink.boundingBox(),
+    tooltip.boundingBox(),
+  ])
+  expect(linkBox).not.toBeNull()
+  expect(tooltipBox).not.toBeNull()
+  expect(tooltipBox!.x).toBeGreaterThanOrEqual(linkBox!.x + linkBox!.width)
+  await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible()
+
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible()
+})
+
 test('opens mobile navigation drawer without horizontal overflow', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')

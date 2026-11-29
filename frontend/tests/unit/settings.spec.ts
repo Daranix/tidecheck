@@ -2,6 +2,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import { apiFetch } from '@/api/client'
 import type { AppSettingsView } from '@/api/types'
 import TriggerScanSheet from '@/components/images/TriggerScanSheet.vue'
@@ -20,6 +21,20 @@ vi.mock('@/api/client', async (importOriginal) => {
 })
 
 const mockedApiFetch = vi.mocked(apiFetch)
+
+async function makeSettingsRouter(path = '/settings') {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{
+      path: '/settings/:tab(general|ai|api-keys|appearance|about)?',
+      name: 'settings',
+      component: { template: '<div />' },
+    }],
+  })
+  await router.push(path)
+  await router.isReady()
+  return router
+}
 
 const configuredSettings: AppSettingsView = {
   general: { defaultScanners: ['trivy'] },
@@ -135,6 +150,7 @@ describe('useSettingsStore & SettingsView', () => {
 
   it('renders editable settings for ADMIN and runs test connection inline', async () => {
     const i18n = createTestI18n('en')
+    const router = await makeSettingsRouter()
     const auth = useAuthStore()
     auth.username = 'admin'
     auth.role = 'ADMIN'
@@ -159,7 +175,7 @@ describe('useSettingsStore & SettingsView', () => {
     })
 
     const wrapper = mount(SettingsView, {
-      global: { plugins: [i18n] },
+      global: { plugins: [i18n, router] },
     })
     await flushPromises()
 
@@ -168,8 +184,13 @@ describe('useSettingsStore & SettingsView', () => {
     expect(wrapper.text()).toContain('Admin API Keys & MCP Access')
     expect(wrapper.text()).toContain('Appearance')
     expect(wrapper.text()).toContain('About')
+    expect(wrapper.findAll('[role="tab"]')).toHaveLength(3)
     expect(wrapper.text()).toContain('Key configured')
     expect(wrapper.text()).not.toContain('Only administrators can modify General and AI Provider settings.')
+
+    const apiKeysTab = wrapper.findAll('[role="tab"]').find((tab) => tab.text() === 'API keys')
+    expect(apiKeysTab).toBeTruthy()
+    await apiKeysTab!.trigger('click')
 
     await wrapper.get('#api-key-name').setValue('Cursor MCP')
     const createKeyBtn = wrapper
@@ -182,6 +203,19 @@ describe('useSettingsStore & SettingsView', () => {
 
     expect(wrapper.text()).toContain('tc_a1b2c3d4_secretvalue123456')
     expect(wrapper.text()).toContain('/api/mcp')
+
+    const aiTab = wrapper.findAll('[role="tab"]').find((tab) => tab.text() === 'AI')
+    expect(aiTab).toBeTruthy()
+    await aiTab!.trigger('click')
+
+    const endpointInput = wrapper.get<HTMLInputElement>('#settings-ai-endpoint')
+    await endpointInput.setValue('https://draft.example.com/v1')
+    const generalTab = wrapper.findAll('[role="tab"]').find((tab) => tab.text() === 'General')
+    expect(generalTab).toBeTruthy()
+    await generalTab!.trigger('click')
+    await aiTab!.trigger('click')
+    expect(wrapper.get<HTMLInputElement>('#settings-ai-endpoint').element.value)
+      .toBe('https://draft.example.com/v1')
 
     const testBtn = wrapper
       .findAll('button')
@@ -197,6 +231,7 @@ describe('useSettingsStore & SettingsView', () => {
 
   it('renders read-only disabled controls with admin hint for MEMBER', async () => {
     const i18n = createTestI18n('en')
+    const router = await makeSettingsRouter()
     const auth = useAuthStore()
     auth.username = 'ada'
     auth.role = 'MEMBER'
@@ -205,7 +240,7 @@ describe('useSettingsStore & SettingsView', () => {
     mockedApiFetch.mockResolvedValue(configuredSettings)
 
     const wrapper = mount(SettingsView, {
-      global: { plugins: [i18n] },
+      global: { plugins: [i18n, router] },
     })
     await flushPromises()
 
@@ -227,6 +262,41 @@ describe('useSettingsStore & SettingsView', () => {
     const endpointInput = wrapper.find<HTMLInputElement>('#settings-ai-endpoint')
     expect(endpointInput.exists()).toBe(true)
     expect(endpointInput.element.disabled).toBe(true)
+  })
+
+  it('drives the active Settings tab from the route and restores it with history navigation', async () => {
+    const i18n = createTestI18n('en')
+    const router = await makeSettingsRouter('/settings/api-keys?source=unit')
+    mockedApiFetch.mockResolvedValue(configuredSettings)
+
+    const wrapper = mount(SettingsView, {
+      global: { plugins: [i18n, router] },
+    })
+    await flushPromises()
+
+    const activeTab = () => wrapper.get('[role="tab"][aria-selected="true"]').text()
+    expect(activeTab()).toBe('API keys')
+
+    await router.push('/settings/ai?source=unit')
+    await flushPromises()
+
+    expect(router.currentRoute.value.fullPath).toBe('/settings/ai?source=unit')
+    expect(activeTab()).toBe('AI')
+
+    router.back()
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/settings/api-keys?source=unit')
+    expect(activeTab()).toBe('API keys')
+
+    router.forward()
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/settings/ai?source=unit')
+    expect(activeTab()).toBe('AI')
+
+    await router.replace('/settings/about?source=unit')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/settings/general?source=unit')
+    expect(activeTab()).toBe('General')
   })
 
   it('initializes TriggerScanSheet and ScheduleFormSheet scanners from settings.defaultScanners', async () => {

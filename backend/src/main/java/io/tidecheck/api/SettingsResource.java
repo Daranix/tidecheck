@@ -25,6 +25,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import lombok.RequiredArgsConstructor;
 import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.media.Content;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 @Path("/api/settings")
@@ -73,6 +76,9 @@ public class SettingsResource {
     @Path("/ai/test")
     @AdminOnly
     @Blocking
+    @APIResponse(responseCode = "200", description = "AI provider probe result", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ProbeResult.class)))
+    @APIResponse(responseCode = "400", description = "Invalid probe request")
+    @APIResponse(responseCode = "403", description = "Admin role required")
     public Response testAi(InputStream bodyStream) {
         TestAiRequest request;
         try {

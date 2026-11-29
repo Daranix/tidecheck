@@ -23,6 +23,20 @@ const router = useRouter()
 const { t } = useTidecheckI18n()
 
 const mobileMenuOpen = shallowRef(false)
+const SIDEBAR_COLLAPSED_STORAGE_KEY = 'tidecheck.sidebar.collapsed'
+const sidebarCollapsed = shallowRef(readStoredSidebarCollapsed())
+
+function readStoredSidebarCollapsed(): boolean {
+  if (typeof localStorage === 'undefined') return false
+  return localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === 'true'
+}
+
+function toggleSidebar(): void {
+  sidebarCollapsed.value = !sidebarCollapsed.value
+  if (typeof localStorage !== 'undefined') {
+    localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, String(sidebarCollapsed.value))
+  }
+}
 
 onMounted(() => {
   void settings.ensureLoaded()
@@ -73,11 +87,17 @@ async function handleSignOut(): Promise<void> {
       </SheetContent>
     </Sheet>
 
-    <aside class="hidden w-64 shrink-0 border-r border-sidebar-border lg:block">
-      <div class="sticky top-0 h-dvh">
+    <aside
+      class="hidden shrink-0 border-r border-sidebar-border transition-[width] duration-200 motion-reduce:transition-none lg:block"
+      :class="sidebarCollapsed ? 'w-16' : 'w-64'"
+    >
+      <div class="sticky top-0 h-dvh overflow-hidden">
         <SidebarContent
           :username="auth.username"
+          :collapsed="sidebarCollapsed"
+          collapsible
           @sign-out="handleSignOut"
+          @toggle-collapse="toggleSidebar"
         />
       </div>
     </aside>

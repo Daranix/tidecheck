@@ -9,6 +9,7 @@ import {
   type UserView,
 } from '@/api/types'
 import { useAsyncData } from '@/composables/useAsyncData'
+import type { ListQueryParams } from '@/lib/imageSort'
 
 export interface LoadUsersParams {
   q?: string
@@ -51,6 +52,13 @@ export const useUsersStore = defineStore('users', () => {
     if (params?.q !== undefined) query.value = params.q
     if (params?.page !== undefined) page.value = params.page
     if (params?.size !== undefined) size.value = params.size
+    await list.execute(query.value, page.value, size.value)
+  }
+
+  async function loadWithQuery(params: ListQueryParams & { q?: string }): Promise<void> {
+    query.value = params.q ?? ''
+    page.value = params.page ?? 1
+    size.value = params.size ?? size.value
     await list.execute(query.value, page.value, size.value)
   }
 
@@ -104,6 +112,7 @@ export const useUsersStore = defineStore('users', () => {
     status: list.status,
     error: list.error,
     load,
+    loadWithQuery,
     refresh: load,
     clear,
     create,

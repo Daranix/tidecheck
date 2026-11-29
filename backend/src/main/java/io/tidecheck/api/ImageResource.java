@@ -5,6 +5,7 @@ import io.tidecheck.image.ImageService.ImageView;
 import io.tidecheck.image.ImageService.RegisterImage;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
+import jakarta.ws.rs.BeanParam;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
@@ -23,6 +24,9 @@ import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.media.Content;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 @Path("/api/images")
@@ -39,16 +43,17 @@ public class ImageResource {
     @GET
     @Operation(summary = "List tracked container images", description = "Returns paginated active tracked container images.")
     public PageView<ImageView> list(
-            @QueryParam("sortBy") String sortBy,
-            @QueryParam("sortDir") String sortDir,
-            @QueryParam("page") Integer page,
-            @QueryParam("size") Integer size) {
-        return imageService.listPage(sortBy, sortDir, page, size);
+            @BeanParam @Valid PageQueryParams query,
+            @QueryParam("repositoryId") Long repositoryId) {
+        return imageService.listPage(
+                query.sortBy(), query.sortDir(), query.page(), query.size(), repositoryId);
     }
 
     @POST
     @Consumes(MediaType.APPLICATION_JSON)
     @Operation(summary = "Register a container image", description = "Registers a registry container image reference for scanning and scheduling.")
+    @APIResponse(responseCode = "201", description = "Image registered", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ImageView.class)))
+    @APIResponse(responseCode = "400", description = "Invalid image reference")
     public Response register(@Valid RegisterImage request) {
         return Response.status(Response.Status.CREATED)
                 .entity(imageService.register(request))
@@ -58,6 +63,8 @@ public class ImageResource {
     @POST
     @Path("/pull")
     @Consumes(MediaType.APPLICATION_JSON)
+    @APIResponse(responseCode = "201", description = "Image registered", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ImageView.class)))
+    @APIResponse(responseCode = "400", description = "Invalid image reference")
     public Response pull(@Valid RegisterImage request) {
         return register(request);
     }
@@ -65,6 +72,8 @@ public class ImageResource {
     @POST
     @Path("/import")
     @Consumes(MediaType.APPLICATION_OCTET_STREAM)
+    @APIResponse(responseCode = "201", description = "Archive imported", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ImageView.class)))
+    @APIResponse(responseCode = "400", description = "Invalid archive or image metadata")
     public Response importArchive(
             InputStream payload,
             @QueryParam("reference") String reference,
@@ -86,6 +95,8 @@ public class ImageResource {
     @GET
     @Path("/{id}")
     @Operation(summary = "Get tracked image details")
+    @APIResponse(responseCode = "200", description = "Image details", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ImageView.class)))
+    @APIResponse(responseCode = "404", description = "Image not found")
     public Response get(@PathParam("id") Long id) {
         return imageService.find(id)
                 .map(view -> Response.ok(view).build())
@@ -95,6 +106,8 @@ public class ImageResource {
     @DELETE
     @Path("/{id}")
     @Operation(summary = "Delete a tracked image")
+    @APIResponse(responseCode = "204", description = "Image deleted")
+    @APIResponse(responseCode = "404", description = "Image not found")
     public Response delete(@PathParam("id") Long id) {
         return imageService.delete(id)
                 ? Response.noContent().build()

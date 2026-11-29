@@ -9,7 +9,7 @@ import {
   type Severity,
 } from '@/api/types'
 import { isAbortError, useAsyncData } from '@/composables/useAsyncData'
-import type { FindingSort, SortDirection } from '@/lib/imageSort'
+import type { FindingSort, ListQueryParams, SortDirection } from '@/lib/imageSort'
 
 export type FindingExplanationStatus = 'idle' | 'streaming' | 'done' | 'error'
 
@@ -37,6 +37,7 @@ export const useFindingsStore = defineStore('findings', () => {
     if (severity.value) params.set('severity', severity.value)
     if (status.value) params.set('status', status.value)
     if (imageId.value !== null && imageId.value > 0) params.set('imageId', String(imageId.value))
+    if (searchQuery.value.trim()) params.set('q', searchQuery.value.trim())
     if (sortBy.value) params.set('sortBy', sortBy.value)
     if (sortDir.value) params.set('sortDir', sortDir.value)
     if (page.value !== null && page.value > 0) params.set('page', String(page.value))
@@ -60,17 +61,17 @@ export const useFindingsStore = defineStore('findings', () => {
   const currentSize = computed(() => list.data.value.size)
 
   const filteredItems = computed(() => {
-    const term = searchQuery.value.trim().toLowerCase()
-    if (!term) return items.value
-    return items.value.filter(
-      (item) =>
-        item.vulnId.toLowerCase().includes(term)
-        || item.component.toLowerCase().includes(term)
-        || (item.version ?? '').toLowerCase().includes(term)
-        || (item.detail ?? '').toLowerCase().includes(term)
-        || item.scanner.toLowerCase().includes(term),
-    )
+    return items.value
   })
+
+  async function loadWithQuery(params: ListQueryParams & { q?: string }): Promise<void> {
+    searchQuery.value = params.q ?? ''
+    sortBy.value = typeof params.sortBy === 'string' ? params.sortBy as FindingSort : ''
+    sortDir.value = params.sortDir ?? ''
+    page.value = params.page ?? 1
+    pageSize.value = params.size ?? pageSize.value
+    await list.refresh()
+  }
 
   async function setStatus(id: number, next: FindingStatus): Promise<void> {
     await apiFetch<void>(`/findings/${id}/status`, {
@@ -239,6 +240,7 @@ export const useFindingsStore = defineStore('findings', () => {
     loadStatus: list.status,
     error: list.error,
     load: list.refresh,
+    loadWithQuery,
     refresh: list.refresh,
     clear: list.clear,
     setStatus,

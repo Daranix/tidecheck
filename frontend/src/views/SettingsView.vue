@@ -1,48 +1,89 @@
 <script setup lang="ts">
 import { AlertCircle, Info, RefreshCw } from '@lucide/vue'
-import { computed, onMounted } from 'vue'
-import type { AiProviderMode } from '@/api/types'
+import { computed, onMounted, watch } from 'vue'
+import type { AcceptableValue } from 'reka-ui'
+import { useRoute, useRouter } from 'vue-router'
 import PageHeader from '@/components/PageHeader.vue'
+import AboutSettingsCard from '@/components/settings/AboutSettingsCard.vue'
 import AiProviderSettingsCard from '@/components/settings/AiProviderSettingsCard.vue'
 import ApiKeysSettingsCard from '@/components/settings/ApiKeysSettingsCard.vue'
 import AppearanceSettingsCard from '@/components/settings/AppearanceSettingsCard.vue'
 import GeneralSettingsCard from '@/components/settings/GeneralSettingsCard.vue'
-import TimestampCell from '@/components/shared/TimestampCell.vue'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
-  CardTitle,
 } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useTidecheckI18n } from '@/i18n'
 import { useSettingsStore } from '@/stores/settings'
 
-const MODE_LABEL_KEYS: Record<AiProviderMode, 'none' | 'openaiCompatible'> = {
-  none: 'none',
-  'openai-compatible': 'openaiCompatible',
-}
-
 const settings = useSettingsStore()
 const { t } = useTidecheckI18n()
+const route = useRoute()
+const router = useRouter()
+
+type SettingsTab = 'general' | 'ai' | 'apiKeys'
+
+const SETTINGS_TABS: readonly SettingsTab[] = [
+  'general',
+  'ai',
+  'apiKeys',
+]
+
+const SETTINGS_TAB_PATHS: Record<SettingsTab, string> = {
+  general: 'general',
+  ai: 'ai',
+  apiKeys: 'api-keys',
+}
+
+const SETTINGS_TABS_BY_PATH: Record<string, SettingsTab> = {
+  general: 'general',
+  ai: 'ai',
+  'api-keys': 'apiKeys',
+  appearance: 'general',
+  about: 'general',
+}
+
+function isSettingsTab(value: string): value is SettingsTab {
+  return SETTINGS_TABS.some((tab) => tab === value)
+}
+
+const activeTab = computed<SettingsTab>(() => {
+  const tabPath = route.params.tab
+  return typeof tabPath === 'string' ? SETTINGS_TABS_BY_PATH[tabPath] ?? 'general' : 'general'
+})
+
+watch(
+  () => route.params.tab,
+  (tab) => {
+    if (tab === 'appearance' || tab === 'about') {
+      void router.replace({
+        name: 'settings',
+        params: { tab: 'general' },
+        query: route.query,
+      })
+    }
+  },
+  { immediate: true },
+)
+
+function onTabChange(value: AcceptableValue): void {
+  if (typeof value !== 'string' || !isSettingsTab(value)) return
+  if (value === activeTab.value) return
+
+  void router.push({
+    name: 'settings',
+    params: { tab: SETTINGS_TAB_PATHS[value] },
+    query: route.query,
+  })
+}
 
 onMounted(() => {
   void settings.ensureLoaded()
-})
-
-const providerModeLabel = computed(() =>
-  t(`settings.ai.modes.${MODE_LABEL_KEYS[settings.data.ai.mode]}`),
-)
-
-const activeModelLabel = computed(() => {
-  if (settings.data.ai.mode === 'openai-compatible') {
-    return settings.data.ai.modelId || t('common.noValue')
-  }
-  return t('common.noValue')
 })
 </script>
 
@@ -80,59 +121,37 @@ const activeModelLabel = computed(() => {
       </Card>
     </div>
 
-    <div v-else class="grid gap-6">
-      <GeneralSettingsCard />
-      <AiProviderSettingsCard />
-      <ApiKeysSettingsCard />
-      <AppearanceSettingsCard />
+    <Tabs
+      v-else
+      :model-value="activeTab"
+      :unmount-on-hide="false"
+      class="gap-4"
+      @update:model-value="onTabChange"
+    >
+      <div class="-mx-1 overflow-x-auto px-1 pb-1">
+        <TabsList class="w-max min-w-full" :aria-label="t('settings.title')">
+          <TabsTrigger value="general">{{ t('settings.tabs.general') }}</TabsTrigger>
+          <TabsTrigger value="ai">{{ t('settings.tabs.ai') }}</TabsTrigger>
+          <TabsTrigger value="apiKeys">{{ t('settings.tabs.apiKeys') }}</TabsTrigger>
+        </TabsList>
+      </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle class="flex items-center gap-2">
-            <Info class="size-4 text-muted-foreground" aria-hidden="true" />
-            {{ t('settings.about.title') }}
-          </CardTitle>
-          <CardDescription>{{ t('settings.about.description') }}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div class="flex flex-col gap-1">
-              <dt class="text-xs font-medium text-muted-foreground">
-                {{ t('settings.about.application') }}
-              </dt>
-              <dd class="text-sm font-medium text-foreground">{{ t('app.name') }}</dd>
-            </div>
-            <div class="flex flex-col gap-1">
-              <dt class="text-xs font-medium text-muted-foreground">
-                {{ t('settings.about.providerMode') }}
-              </dt>
-              <dd>
-                <Badge variant="outline">{{ providerModeLabel }}</Badge>
-              </dd>
-            </div>
-            <div class="flex flex-col gap-1">
-              <dt class="text-xs font-medium text-muted-foreground">
-                {{ t('settings.about.activeModel') }}
-              </dt>
-              <dd class="font-mono text-xs text-foreground">{{ activeModelLabel }}</dd>
-            </div>
-            <div class="flex flex-col gap-1">
-              <dt class="text-xs font-medium text-muted-foreground">
-                {{ t('settings.about.lastUpdated') }}
-              </dt>
-              <dd class="text-xs text-muted-foreground">
-                <template v-if="settings.data.updatedAt">
-                  <TimestampCell :value="settings.data.updatedAt" mode="datetime" />
-                  <span v-if="settings.data.updatedBy">
-                    · {{ settings.data.updatedBy }}
-                  </span>
-                </template>
-                <span v-else>{{ t('settings.about.neverUpdated') }}</span>
-              </dd>
-            </div>
-          </dl>
-        </CardContent>
-      </Card>
-    </div>
+      <TabsContent value="general" class="mt-0">
+        <div class="grid gap-6">
+          <GeneralSettingsCard />
+          <AppearanceSettingsCard />
+          <AboutSettingsCard />
+        </div>
+      </TabsContent>
+
+      <TabsContent value="ai" class="mt-0">
+        <AiProviderSettingsCard />
+      </TabsContent>
+
+      <TabsContent value="apiKeys" class="mt-0">
+        <ApiKeysSettingsCard />
+      </TabsContent>
+
+    </Tabs>
   </div>
 </template>

@@ -90,6 +90,7 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
     }
     if (path === '/auth/logout') return route.fulfill(json({}, 204))
     if (path === '/settings' && method === 'GET') return route.fulfill(json(currentSettings))
+    if (path === '/api-keys' && method === 'GET') return route.fulfill(json([]))
     if (path === '/settings/general' && method === 'PUT') {
       const body = request.postDataJSON() as { defaultScanners: string[] }
       currentSettings.general = { defaultScanners: body.defaultScanners }
@@ -469,7 +470,10 @@ test('triage opens finding details and changes status', async ({ page }) => {
   })
 
   await page.goto('/vulnerabilities')
-  await expect(page.getByRole('button', { name: 'CVE-2026-0001' })).toBeVisible()
+  const findingLink = page.getByRole('link', { name: 'CVE-2026-0001' })
+  await expect(findingLink).toBeVisible()
+  await expect(findingLink).toHaveAttribute('href', /findingId=1/)
+  await expect(findingLink).toHaveCSS('cursor', 'pointer')
 
   await page.getByRole('button', { name: 'View finding details' }).click()
   const detailSheet = page.getByRole('dialog')
@@ -727,6 +731,64 @@ test('admin user creation and member read-only gating across Users and Settings'
   await expect(page.getByText('Only administrators can modify General and AI Provider settings.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Save general settings' })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Save AI settings' })).toBeDisabled()
+})
+
+test('organizes Settings into tabs and preserves an unsaved AI draft', async ({ page }) => {
+  await stubApi(page)
+  await page.goto('/settings')
+
+  const tabs = page.getByRole('tablist', { name: 'Settings' })
+  const activePanels = page.locator('[role="tabpanel"][data-state="active"]:visible')
+  const visibleInactivePanels = page.locator('[role="tabpanel"][data-state="inactive"]:visible')
+  const expectOnlyActiveSettingsPanelVisible = async () => {
+    await expect(activePanels).toHaveCount(1)
+    await expect(visibleInactivePanels).toHaveCount(0)
+  }
+
+  await expect(tabs.getByRole('tab')).toHaveCount(3)
+  await expectOnlyActiveSettingsPanelVisible()
+  await tabs.getByRole('tab', { name: 'AI' }).click()
+  await expect(page).toHaveURL(/\/settings\/ai$/)
+  await expectOnlyActiveSettingsPanelVisible()
+  await expect(activePanels).toContainText('AI Provider')
+  await selectOption(page, page, 'Provider mode', 'OpenAI-compatible endpoint')
+  await page.getByLabel('Endpoint URL').fill('https://draft.example.com/v1')
+
+  await tabs.getByRole('tab', { name: 'API keys' }).click()
+  await expect(page).toHaveURL(/\/settings\/api-keys$/)
+  await expectOnlyActiveSettingsPanelVisible()
+  await expect(activePanels).toContainText('Admin API Keys & MCP Access')
+  await tabs.getByRole('tab', { name: 'AI' }).click()
+  await expect(page).toHaveURL(/\/settings\/ai$/)
+  await expectOnlyActiveSettingsPanelVisible()
+  await expect(activePanels).toContainText('AI Provider')
+  await expect(page.getByLabel('Endpoint URL')).toHaveValue('https://draft.example.com/v1')
+
+  await tabs.getByRole('tab', { name: 'General' }).click()
+  await expect(page).toHaveURL(/\/settings\/general$/)
+  await expectOnlyActiveSettingsPanelVisible()
+  await expect(activePanels).toContainText('Appearance')
+  await expect(activePanels).toContainText('Read-only runtime status for this TIDECHECK workspace.')
+
+  await page.goBack()
+  await expect(page).toHaveURL(/\/settings\/ai$/)
+  await expectOnlyActiveSettingsPanelVisible()
+  await expect(tabs.getByRole('tab', { name: 'AI' })).toHaveAttribute('aria-selected', 'true')
+
+  await page.goto('/settings/api-keys')
+  await expect(tabs.getByRole('tab', { name: 'API keys' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  await expectOnlyActiveSettingsPanelVisible()
+
+  await page.goto('/settings/appearance')
+  await expect(page).toHaveURL(/\/settings\/general$/)
+  await expect(tabs.getByRole('tab', { name: 'General' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  await expectOnlyActiveSettingsPanelVisible()
 })
 
 test('self-service password and profile changes keep session and login renders SSO when enabled', async ({ page }) => {

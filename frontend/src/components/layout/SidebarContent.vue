@@ -6,6 +6,8 @@ import {
   Container,
   LayoutDashboard,
   LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
   ServerCog,
   Settings2,
   ShieldAlert,
@@ -19,6 +21,7 @@ import ThemeToggle from '@/components/shared/ThemeToggle.vue'
 import TidecheckLogo from '@/components/shared/TidecheckLogo.vue'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTidecheckI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth'
@@ -40,13 +43,20 @@ interface NavItem {
   icon: Component
 }
 
-const { username = null } = defineProps<{
+const {
+  username = null,
+  collapsed = false,
+  collapsible = false,
+} = defineProps<{
   username?: string | null
+  collapsed?: boolean
+  collapsible?: boolean
 }>()
 
 const emit = defineEmits<{
   navigate: []
   signOut: []
+  toggleCollapse: []
 }>()
 
 const auth = useAuthStore()
@@ -89,74 +99,121 @@ function isItemActive(to: string): boolean {
 </script>
 
 <template>
-  <div class="flex h-full flex-col gap-4 bg-sidebar px-3 py-5 text-sidebar-foreground">
-    <div class="flex items-center gap-2.5 px-3">
-      <TidecheckLogo size="md" />
-      <span class="font-mono text-sm font-bold tracking-[0.14em] uppercase text-sidebar-foreground">
-        {{ t('app.name') }}
-      </span>
+  <div
+    class="flex h-full flex-col gap-4 bg-sidebar py-5 text-sidebar-foreground"
+    :class="collapsed ? 'items-center px-2' : 'px-3'"
+  >
+    <div
+      class="flex w-full items-center"
+      :class="collapsed ? 'justify-center' : 'justify-between px-3'"
+    >
+      <div class="flex min-w-0 items-center gap-2.5">
+        <TidecheckLogo size="md" />
+        <span
+          v-if="!collapsed"
+          class="truncate font-mono text-sm font-bold tracking-[0.14em] uppercase text-sidebar-foreground"
+        >
+          {{ t('app.name') }}
+        </span>
+      </div>
+      <Button
+        v-if="collapsible && !collapsed"
+        type="button"
+        variant="ghost"
+        size="icon"
+        :aria-label="t('shell.collapseSidebar')"
+        @click="emit('toggleCollapse')"
+      >
+        <PanelLeftClose aria-hidden="true" />
+      </Button>
     </div>
 
-    <nav class="flex flex-1 flex-col gap-1" :aria-label="t('shell.navigation')">
-      <RouterLink
-        v-for="item in navigation"
-        :key="item.key"
-        :to="item.to"
-        :aria-current="isItemActive(item.to) ? 'page' : undefined"
-        :class="cn(
-          'flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
-          isItemActive(item.to)
-            ? 'bg-sidebar-accent text-sidebar-accent-foreground font-semibold'
-            : 'text-sidebar-foreground/75 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground',
-        )"
-        @click="emit('navigate')"
-      >
-        <component :is="item.icon" class="size-4 shrink-0" aria-hidden="true" />
-        <span class="truncate">{{ t(`nav.${item.key}`) }}</span>
-      </RouterLink>
+    <Button
+      v-if="collapsible && collapsed"
+      type="button"
+      variant="ghost"
+      size="icon"
+      :aria-label="t('shell.expandSidebar')"
+      @click="emit('toggleCollapse')"
+    >
+      <PanelLeftOpen aria-hidden="true" />
+    </Button>
+
+    <nav class="flex w-full flex-1 flex-col gap-1" :aria-label="t('shell.navigation')">
+      <Tooltip v-for="item in navigation" :key="item.key" :disabled="!collapsed">
+        <TooltipTrigger as-child>
+          <RouterLink
+            :to="item.to"
+            :aria-current="isItemActive(item.to) ? 'page' : undefined"
+            :aria-label="collapsed ? t(`nav.${item.key}`) : undefined"
+            :class="cn(
+              'flex items-center rounded-md py-2 text-sm font-medium transition-colors',
+              collapsed ? 'justify-center px-2' : 'gap-3 px-3',
+              isItemActive(item.to)
+                ? 'bg-sidebar-accent text-sidebar-accent-foreground font-semibold'
+                : 'text-sidebar-foreground/75 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground',
+            )"
+            @click="emit('navigate')"
+          >
+            <component :is="item.icon" class="size-4 shrink-0" aria-hidden="true" />
+            <span v-if="!collapsed" class="truncate">{{ t(`nav.${item.key}`) }}</span>
+          </RouterLink>
+        </TooltipTrigger>
+        <TooltipContent v-if="collapsed" side="right">{{ t(`nav.${item.key}`) }}</TooltipContent>
+      </Tooltip>
 
       <Separator class="my-2" />
 
-      <RouterLink
-        v-for="item in secondaryNavigation"
-        :key="item.key"
-        :to="item.to"
-        :aria-current="isItemActive(item.to) ? 'page' : undefined"
-        :class="cn(
-          'flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
-          isItemActive(item.to)
-            ? 'bg-sidebar-accent text-sidebar-accent-foreground font-semibold'
-            : 'text-sidebar-foreground/75 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground',
-        )"
-        @click="emit('navigate')"
-      >
-        <component :is="item.icon" class="size-4 shrink-0" aria-hidden="true" />
-        <span class="truncate">{{ t(`nav.${item.key}`) }}</span>
-      </RouterLink>
+      <Tooltip v-for="item in secondaryNavigation" :key="item.key" :disabled="!collapsed">
+        <TooltipTrigger as-child>
+          <RouterLink
+            :to="item.to"
+            :aria-current="isItemActive(item.to) ? 'page' : undefined"
+            :aria-label="collapsed ? t(`nav.${item.key}`) : undefined"
+            :class="cn(
+              'flex items-center rounded-md py-2 text-sm font-medium transition-colors',
+              collapsed ? 'justify-center px-2' : 'gap-3 px-3',
+              isItemActive(item.to)
+                ? 'bg-sidebar-accent text-sidebar-accent-foreground font-semibold'
+                : 'text-sidebar-foreground/75 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground',
+            )"
+            @click="emit('navigate')"
+          >
+            <component :is="item.icon" class="size-4 shrink-0" aria-hidden="true" />
+            <span v-if="!collapsed" class="truncate">{{ t(`nav.${item.key}`) }}</span>
+          </RouterLink>
+        </TooltipTrigger>
+        <TooltipContent v-if="collapsed" side="right">{{ t(`nav.${item.key}`) }}</TooltipContent>
+      </Tooltip>
     </nav>
 
-    <div class="mt-auto flex flex-col gap-3 px-1">
+    <div class="mt-auto flex w-full flex-col gap-3" :class="collapsed ? 'items-center' : 'px-1'">
       <Separator />
 
-      <div class="flex items-center justify-between px-2">
+      <div v-if="!collapsed" class="flex items-center justify-between px-2">
         <span class="text-xs text-muted-foreground">{{ t('shell.operator') }}</span>
         <span class="truncate font-mono text-xs font-medium text-sidebar-foreground">
           {{ displayUsername ?? '—' }}
         </span>
       </div>
 
-      <ThemeToggle />
-      <LocaleSelector />
+      <template v-if="!collapsed">
+        <ThemeToggle />
+        <LocaleSelector />
+      </template>
 
       <Button
         type="button"
         variant="ghost"
-        size="sm"
-        class="justify-start text-sidebar-foreground/80 hover:text-sidebar-accent-foreground"
+        :size="collapsed ? 'icon' : 'sm'"
+        :aria-label="collapsed ? t('shell.signOut') : undefined"
+        :class="collapsed
+          ? 'justify-center text-sidebar-foreground/80 hover:text-sidebar-accent-foreground'
+          : 'justify-start text-sidebar-foreground/80 hover:text-sidebar-accent-foreground'"
         @click="emit('signOut')"
       >
-        <LogOut data-icon="inline-start" aria-hidden="true" />
-        {{ t('shell.signOut') }}
+        <LogOut :data-icon="collapsed ? undefined : 'inline-start'" aria-hidden="true" />
+        <span v-if="!collapsed">{{ t('shell.signOut') }}</span>
       </Button>
     </div>
   </div>

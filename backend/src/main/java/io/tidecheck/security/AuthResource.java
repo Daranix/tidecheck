@@ -20,10 +20,12 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.SecurityContext;
 import java.util.Arrays;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.media.Content;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 @Path("/api/auth")
@@ -51,20 +53,35 @@ public class AuthResource {
             @Email(message = "Email is not valid") @Size(max = 320, message = "Email must be at most 320 characters") String email) {
     }
 
+    public record AuthConfigView(boolean ssoEnabled, String providerName) {
+    }
+
+    public record SessionView(
+            String username,
+            String displayName,
+            User.Role role,
+            String authSource,
+            boolean hasPassword,
+            String email) {
+    }
+
+    public record LoginView(String username, User.Role role) {
+    }
+
     /** Public: the sign-in screen asks whether single sign-on is available. */
     @GET
     @Path("/config")
     @Operation(summary = "Get authentication configuration", description = "Public endpoint returning whether OIDC single sign-on is enabled and the provider name.")
-    public Response config() {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("ssoEnabled", oidcSettings.enabled());
-        body.put("providerName", oidcSettings.providerName());
-        return Response.ok(body).build();
+    @APIResponse(responseCode = "200", description = "Authentication configuration", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = AuthConfigView.class)))
+    public AuthConfigView config() {
+        return new AuthConfigView(oidcSettings.enabled(), oidcSettings.providerName());
     }
 
     @GET
     @Path("/me")
     @Operation(summary = "Get current operator session", description = "Returns the authenticated operator profile, role, and authentication source.")
+    @APIResponse(responseCode = "200", description = "Authenticated operator session", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = SessionView.class)))
+    @APIResponse(responseCode = "401", description = "No authenticated session")
     public Response me(@Context SecurityContext securityContext) {
         String username = principalName(securityContext);
         return users.findByUsername(username)
@@ -76,6 +93,9 @@ public class AuthResource {
     @PATCH
     @Path("/profile")
     @Consumes(MediaType.APPLICATION_JSON)
+    @APIResponse(responseCode = "200", description = "Updated operator session", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = SessionView.class)))
+    @APIResponse(responseCode = "400", description = "Invalid profile values")
+    @APIResponse(responseCode = "401", description = "No authenticated session")
     public Response updateProfile(
             @Valid UpdateProfileRequest request,
             @Context SecurityContext securityContext) {
@@ -94,27 +114,32 @@ public class AuthResource {
     @PUT
     @Path("/profile")
     @Consumes(MediaType.APPLICATION_JSON)
+    @APIResponse(responseCode = "200", description = "Updated operator session", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = SessionView.class)))
+    @APIResponse(responseCode = "400", description = "Invalid profile values")
+    @APIResponse(responseCode = "401", description = "No authenticated session")
     public Response replaceProfile(
             @Valid UpdateProfileRequest request,
             @Context SecurityContext securityContext) {
         return updateProfile(request, securityContext);
     }
 
-    private static Map<String, Object> sessionPayload(User user, String authSource) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("username", user.username);
-        body.put("displayName", user.displayName);
-        body.put("role", user.role);
-        body.put("authSource", authSource);
-        body.put("hasPassword", user.hasPassword());
-        body.put("email", user.email);
-        return body;
+    private static SessionView sessionPayload(User user, String authSource) {
+        return new SessionView(
+                user.username,
+                user.displayName,
+                user.role,
+                authSource,
+                user.hasPassword(),
+                user.email);
     }
 
     @POST
     @Path("/login")
     @Consumes(MediaType.APPLICATION_JSON)
     @Operation(summary = "Sign in with local credentials", description = "Issues an HttpOnly tidecheck_session cookie for valid local credentials.")
+    @APIResponse(responseCode = "200", description = "Local login succeeded", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = LoginView.class)))
+    @APIResponse(responseCode = "400", description = "Invalid login payload")
+    @APIResponse(responseCode = "401", description = "Invalid credentials")
     public Response login(@Valid LoginRequest request) {
         User user = null;
         try {
@@ -133,7 +158,7 @@ public class AuthResource {
         }
         users.recordLogin(user.username);
         String token = authService.issueSession(user.username, AuthService.Source.LOCAL, user.sessionEpoch);
-        return Response.ok(Map.of("username", user.username, "role", user.role))
+        return Response.ok(new LoginView(user.username, user.role))
                 .cookie(authService.sessionCookie(token))
                 .build();
     }
@@ -145,6 +170,9 @@ public class AuthResource {
     @POST
     @Path("/password")
     @Consumes(MediaType.APPLICATION_JSON)
+    @APIResponse(responseCode = "200", description = "Password changed and session reissued", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = LoginView.class)))
+    @APIResponse(responseCode = "400", description = "Invalid password change")
+    @APIResponse(responseCode = "401", description = "Current password invalid")
     public Response changePassword(
             @Valid ChangePasswordRequest request,
             @Context SecurityContext securityContext) {
@@ -152,7 +180,7 @@ public class AuthResource {
         try {
             User user = users.changeOwnPassword(username, request.currentPassword(), request.newPassword());
             String token = authService.issueSession(user.username, AuthService.Source.LOCAL, user.sessionEpoch);
-            return Response.ok(Map.of("username", user.username, "role", user.role))
+            return Response.ok(new LoginView(user.username, user.role))
                     .cookie(authService.sessionCookie(token))
                     .build();
         } catch (UserService.Rejected rejection) {
@@ -165,6 +193,7 @@ public class AuthResource {
 
     @POST
     @Path("/logout")
+    @APIResponse(responseCode = "204", description = "Session cleared")
     public Response logout() {
         return Response.noContent().cookie(authService.clearedSessionCookie()).build();
     }

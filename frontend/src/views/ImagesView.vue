@@ -12,8 +12,9 @@ import {
 import { useClipboard, useIntervalFn } from '@vueuse/core'
 import type { AcceptableValue } from 'reka-ui'
 import { Field as VeeField, useForm } from 'vee-validate'
-import { computed, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { storeToRefs } from 'pinia'
+import { RouterLink } from 'vue-router'
 import { toast } from 'vue-sonner'
 import type { ImageScanOverviewView, ImageView } from '@/api/types'
 import ImportArchiveSheet from '@/components/images/ImportArchiveSheet.vue'
@@ -59,17 +60,11 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useListData } from '@/composables/useListData'
+import { useListQuery } from '@/composables/useListQuery'
 import { usePagination } from '@/composables/usePagination'
 import { useTidecheckI18n } from '@/i18n'
-import {
-  parseQueryDir,
-  parseQueryPage,
-  parseQuerySort,
-  sortImages,
-  type ImageSort,
-  type ListQueryParams,
-  type SortDirection,
-} from '@/lib/imageSort'
+import { sortImages, type ImageSort } from '@/lib/imageSort'
 import { matchesScanFilter, type ScanFilter } from '@/lib/scanFilters'
 import { focusFirstInvalidField, toZodTypedSchema } from '@/lib/zod-schema'
 import { SUPPORTED_ARCHITECTURES, type ImageArchitecture } from '@/schemas/constants'
@@ -90,8 +85,6 @@ const IMAGE_SORTS: readonly ImageSort[] = [
 
 const images = useImagesStore()
 const scans = useScansStore()
-const route = useRoute()
-const router = useRouter()
 const { t } = useTidecheckI18n()
 
 const formRef = useTemplateRef<HTMLFormElement>('formElement')
@@ -100,11 +93,16 @@ const scanSheetOpen = shallowRef(false)
 const scanTarget = shallowRef<ImageView | null>(null)
 const scanTargets = shallowRef<ImageView[]>([])
 const scanFilter = shallowRef<ScanFilter>('all')
-const hasInitialQuery = Boolean(
-  route?.query?.sortBy || route?.query?.sortDir || route?.query?.page,
-)
-const sortBy = shallowRef<ImageSort>(parseQuerySort(route?.query?.sortBy, IMAGE_SORTS, 'risk'))
-const sortDir = shallowRef<SortDirection>(parseQueryDir(route?.query?.sortDir, 'desc'))
+const listQuery = useListQuery({
+  sorts: IMAGE_SORTS,
+  defaultSort: 'risk',
+  defaultDir: 'desc',
+  directionFor: (column) =>
+    column === 'name' || column === 'source' || column === 'arch' || column === 'digest'
+      ? 'asc'
+      : 'desc',
+})
+const { sortBy, sortDir, page, pageSize } = listQuery
 const selectedIds = ref<Set<number>>(new Set())
 const deleteDialogOpen = shallowRef(false)
 const deleteTarget = shallowRef<ImageView | null>(null)
@@ -124,6 +122,23 @@ const { handleSubmit, isSubmitting, resetForm, setFieldValue, values } = useForm
   },
   validateOnMount: false,
 })
+
+const imagesState = storeToRefs(images)
+const { data, pending, error } = useListData(
+  listQuery,
+  {
+    pageData: imagesState.pageData,
+    loading: imagesState.loading,
+    status: imagesState.status,
+    error: imagesState.error,
+    refresh: images.refresh,
+    clear: images.clear,
+  },
+  {
+    load: (params) =>
+      Promise.all([images.loadWithQuery(params), scans.loadOverviewWithQuery(params)]),
+  },
+)
 
 const overviewByImageId = computed(() => {
   const map = new Map<number, ImageScanOverviewView>()
@@ -151,23 +166,13 @@ const filteredImages = computed(() => {
   return sortImages(list, overviewByImageId.value, sortBy.value, sortDir.value)
 })
 
-function buildBackendParams(): ListQueryParams {
-  return {
-    sortBy: sortBy.value,
-    sortDir: sortDir.value,
-    page: page.value,
-    size: pageSize.value,
-  }
-}
-
-onMounted(() => {
-  if (hasInitialQuery) {
-    const params = buildBackendParams()
-    void Promise.all([images.loadWithQuery(params), scans.loadOverviewWithQuery(params)])
-  } else {
-    void Promise.all([images.load(), scans.load()])
-  }
-})
+const showSkeleton = computed(() => pending.value && !data.value.items.length)
+const showFilterEmpty = computed(
+  () => !showSkeleton.value && !filteredImages.value.length && data.value.items.length > 0,
+)
+const showEmpty = computed(
+  () => !showSkeleton.value && !filteredImages.value.length && data.value.items.length === 0,
+)
 
 const { pause: pausePoll, resume: resumePoll } = useIntervalFn(
   () => {
@@ -240,49 +245,21 @@ const serverImageTotal = computed(() =>
 )
 
 const {
-  page,
-  pageSize,
   totalItems,
   totalPages,
   paginatedItems,
-} = usePagination(filteredImages, 100, serverImageTotal)
-
-page.value = parseQueryPage(route?.query?.page, 1)
+} = usePagination(filteredImages, 100, serverImageTotal, { page, pageSize })
 
 watch(scanFilter, () => {
   page.value = 1
 })
 
-function syncRouteAndFetch(): void {
-  void router?.replace({
-    query: {
-      ...(route?.query ?? {}),
-      sortBy: sortBy.value,
-      sortDir: sortDir.value,
-      page: String(page.value),
-    },
-  })
-  const params = buildBackendParams()
-  void Promise.all([images.loadWithQuery(params), scans.loadOverviewWithQuery(params)])
-}
-
 function toggleSort(column: ImageSort): void {
-  if (sortBy.value === column) {
-    sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc'
-  } else {
-    sortBy.value = column
-    sortDir.value =
-      column === 'name' || column === 'source' || column === 'arch' || column === 'digest'
-        ? 'asc'
-        : 'desc'
-  }
-  page.value = 1
-  syncRouteAndFetch()
+  listQuery.setSort(column)
 }
 
 function onPageChange(nextPage: number): void {
-  page.value = nextPage
-  syncRouteAndFetch()
+  listQuery.setPage(nextPage)
 }
 
 const allVisibleSelected = computed(
@@ -306,10 +283,6 @@ function toggleSelect(id: number, checked: boolean | 'indeterminate'): void {
   if (checked === true) next.add(id)
   else next.delete(id)
   selectedIds.value = next
-}
-
-function openDetail(image: ImageView): void {
-  void router.push({ name: 'image-detail', params: { id: image.id } })
 }
 
 function openScanSheet(image: ImageView): void {
@@ -448,10 +421,10 @@ async function confirmDelete(): Promise<void> {
       </CardContent>
     </Card>
 
-    <Alert v-if="images.error" variant="destructive">
+    <Alert v-if="error" variant="destructive">
       <AlertCircle aria-hidden="true" />
       <AlertTitle>{{ t('common.errorPrefix') }}</AlertTitle>
-      <AlertDescription>{{ images.error }}</AlertDescription>
+      <AlertDescription>{{ error }}</AlertDescription>
     </Alert>
 
     <section class="flex flex-col gap-3">
@@ -490,7 +463,7 @@ async function confirmDelete(): Promise<void> {
         </div>
       </div>
 
-      <Card v-if="images.loading && !images.items.length">
+      <Card v-if="showSkeleton">
         <TableSkeleton :rows="5" :columns="9" />
       </Card>
 
@@ -559,8 +532,6 @@ async function confirmDelete(): Promise<void> {
             <TableRow
               v-for="image in paginatedItems"
               :key="image.id"
-              class="cursor-pointer"
-              @click="openDetail(image)"
             >
               <TableCell @click.stop>
                 <Checkbox
@@ -569,13 +540,12 @@ async function confirmDelete(): Promise<void> {
                 />
               </TableCell>
               <TableCell class="font-mono text-xs font-medium text-foreground">
-                <button
-                  type="button"
-                  class="text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  @click.stop="openDetail(image)"
+                <RouterLink
+                  :to="{ name: 'image-detail', params: { id: image.id } }"
+                  class="cursor-pointer text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {{ image.reference }}
-                </button>
+                </RouterLink>
               </TableCell>
               <TableCell>
                 <JobStatusBadge
@@ -687,7 +657,7 @@ async function confirmDelete(): Promise<void> {
         @update:page="onPageChange"
       />
 
-      <Empty v-else-if="images.items.length" class="border border-dashed border-border bg-card py-12">
+      <Empty v-if="showFilterEmpty" class="border border-dashed border-border bg-card py-12">
         <EmptyHeader>
           <EmptyMedia variant="icon">
             <Container aria-hidden="true" />
@@ -696,7 +666,7 @@ async function confirmDelete(): Promise<void> {
         </EmptyHeader>
       </Empty>
 
-      <Empty v-else class="border border-dashed border-border bg-card py-12">
+      <Empty v-if="showEmpty" class="border border-dashed border-border bg-card py-12">
         <EmptyHeader>
           <EmptyMedia variant="icon">
             <Container aria-hidden="true" />

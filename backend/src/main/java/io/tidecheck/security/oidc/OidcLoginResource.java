@@ -19,6 +19,7 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.core.Response;
 import java.net.URI;
 import org.eclipse.microprofile.jwt.JsonWebToken;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 
 /**
  * OpenID Connect sign-in adapter.
@@ -74,6 +75,9 @@ public class OidcLoginResource {
     @GET
     @Path("/login")
     @Authenticated
+    @APIResponse(responseCode = "302", description = "Redirect after successful or denied OIDC resolution")
+    @APIResponse(responseCode = "401", description = "OIDC is disabled or authentication is missing")
+    @APIResponse(responseCode = "403", description = "OIDC access denied")
     public Response login() {
         if (!oidcSettings.enabled()) {
             return AuthResponses.unauthorized();

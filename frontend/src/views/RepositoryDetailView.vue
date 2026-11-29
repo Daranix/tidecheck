@@ -9,8 +9,9 @@ import {
   ShieldCheck,
   Trash2,
 } from '@lucide/vue'
-import { computed, onMounted, ref, shallowRef } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { computed, ref, shallowRef, watch } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
+import { storeToRefs } from 'pinia'
 import { toast } from 'vue-sonner'
 import type { ImageScanOverviewView, ImageView, RepositoryView } from '@/api/types'
 import TriggerScanSheet from '@/components/images/TriggerScanSheet.vue'
@@ -44,18 +45,10 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { usePagination } from '@/composables/usePagination'
+import { useListData } from '@/composables/useListData'
+import { useListQuery } from '@/composables/useListQuery'
 import { useTidecheckI18n } from '@/i18n'
-import {
-  parseQueryDir,
-  parseQueryPage,
-  parseQuerySort,
-  sortImages,
-  type ImageSort,
-  type ListQueryParams,
-  type SortDirection,
-} from '@/lib/imageSort'
-import { filterRepositoryImages } from '@/lib/repositoryImages'
+import type { ImageSort } from '@/lib/imageSort'
 import { useImagesStore } from '@/stores/images'
 import { useRepositoriesStore } from '@/stores/repositories'
 import { useScansStore } from '@/stores/scans'
@@ -63,7 +56,6 @@ import { useScansStore } from '@/stores/scans'
 const REPO_IMAGE_SORTS: readonly ImageSort[] = ['risk', 'name', 'lastScan', 'arch', 'created']
 
 const route = useRoute()
-const router = useRouter()
 const repositories = useRepositoriesStore()
 const images = useImagesStore()
 const scans = useScansStore()
@@ -85,11 +77,42 @@ const deleteDialogOpen = shallowRef(false)
 const deleteTarget = shallowRef<ImageView | null>(null)
 const bulkDeleteMode = shallowRef(false)
 const deleting = shallowRef(false)
-const hasInitialQuery = Boolean(
-  route?.query?.sortBy || route?.query?.sortDir || route?.query?.page,
+const listQuery = useListQuery({
+  sorts: REPO_IMAGE_SORTS,
+  defaultSort: 'risk',
+  defaultDir: 'desc',
+  directionFor: (column) =>
+    column === 'name' || column === 'arch' ? 'asc' : 'desc',
+})
+const { sortBy, sortDir, page, pageSize } = listQuery
+
+const imagesState = storeToRefs(images)
+useListData(
+  listQuery,
+  {
+    pageData: imagesState.pageData,
+    loading: imagesState.loading,
+    status: imagesState.status,
+    error: imagesState.error,
+    refresh: images.refresh,
+    clear: images.clear,
+  },
+  {
+    load: (params) =>
+      Promise.all([
+        images.loadWithQuery({ ...params, repositoryId: repoId.value }),
+        scans.loadOverviewWithQuery(params),
+      ]),
+    initial: () => [repositories.load()],
+  },
 )
-const sortBy = shallowRef<ImageSort>(parseQuerySort(route?.query?.sortBy, REPO_IMAGE_SORTS, 'risk'))
-const sortDir = shallowRef<SortDirection>(parseQueryDir(route?.query?.sortDir, 'desc'))
+
+watch(repoId, (id) => {
+  void Promise.all([
+    images.loadWithQuery({ ...listQuery.params.value, repositoryId: id }),
+    scans.loadOverviewWithQuery(listQuery.params.value),
+  ])
+})
 
 const overviewByImageId = computed(() => {
   const map = new Map<number, ImageScanOverviewView>()
@@ -99,63 +122,15 @@ const overviewByImageId = computed(() => {
   return map
 })
 
-const relatedImages = computed(() =>
-  repo.value
-    ? sortImages(
-        filterRepositoryImages(images.items, repo.value),
-        overviewByImageId.value,
-        sortBy.value,
-        sortDir.value,
-      )
-    : [],
-)
-
-const {
-  page,
-  pageSize,
-  totalItems,
-  totalPages,
-  paginatedItems,
-} = usePagination(relatedImages, 100)
-
-page.value = parseQueryPage(route?.query?.page, 1)
-
-function buildBackendParams(): ListQueryParams {
-  return {
-    sortBy: sortBy.value,
-    sortDir: sortDir.value,
-    page: page.value,
-    size: pageSize.value,
-  }
-}
-
-function syncRouteAndFetch(): void {
-  void router?.replace({
-    query: {
-      ...(route?.query ?? {}),
-      sortBy: sortBy.value,
-      sortDir: sortDir.value,
-      page: String(page.value),
-    },
-  })
-  const params = buildBackendParams()
-  void Promise.all([images.loadWithQuery(params), scans.loadOverviewWithQuery(params)])
-}
+const relatedImages = computed(() => images.items)
+const paginatedItems = relatedImages
 
 function toggleSort(column: ImageSort): void {
-  if (sortBy.value === column) {
-    sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc'
-  } else {
-    sortBy.value = column
-    sortDir.value = column === 'name' || column === 'arch' ? 'asc' : 'desc'
-  }
-  page.value = 1
-  syncRouteAndFetch()
+  listQuery.setSort(column)
 }
 
 function onPageChange(nextPage: number): void {
-  page.value = nextPage
-  syncRouteAndFetch()
+  listQuery.setPage(nextPage)
 }
 
 const allVisibleSelected = computed(
@@ -163,19 +138,6 @@ const allVisibleSelected = computed(
     paginatedItems.value.length > 0
     && paginatedItems.value.every((img) => selectedIds.value.has(img.id)),
 )
-
-onMounted(() => {
-  if (hasInitialQuery) {
-    const params = buildBackendParams()
-    void Promise.all([
-      repositories.load(),
-      images.loadWithQuery(params),
-      scans.loadOverviewWithQuery(params),
-    ])
-  } else {
-    void Promise.all([repositories.load(), images.load(), scans.load()])
-  }
-})
 
 async function validateRepo(): Promise<void> {
   if (!repo.value) return
@@ -224,10 +186,6 @@ function toggleSelect(id: number, checked: boolean | 'indeterminate'): void {
   if (checked === true) next.add(id)
   else next.delete(id)
   selectedIds.value = next
-}
-
-function openImageDetail(image: ImageView): void {
-  void router.push({ name: 'image-detail', params: { id: image.id } })
 }
 
 function openScanSheet(image: ImageView): void {
@@ -455,8 +413,6 @@ async function confirmDelete(): Promise<void> {
             <TableRow
               v-for="image in paginatedItems"
               :key="image.id"
-              class="cursor-pointer"
-              @click="openImageDetail(image)"
             >
               <TableCell @click.stop>
                 <Checkbox
@@ -465,13 +421,12 @@ async function confirmDelete(): Promise<void> {
                 />
               </TableCell>
               <TableCell class="font-mono text-xs font-medium text-foreground">
-                <button
-                  type="button"
-                  class="text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  @click.stop="openImageDetail(image)"
+                <RouterLink
+                  :to="{ name: 'image-detail', params: { id: image.id } }"
+                  class="cursor-pointer text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {{ image.reference }}
-                </button>
+                </RouterLink>
               </TableCell>
               <TableCell>
                 <JobStatusBadge
@@ -551,10 +506,11 @@ async function confirmDelete(): Promise<void> {
       <TablePagination
         v-if="relatedImages.length"
         :page="page"
-        v-model:page-size="pageSize"
-        :total-items="totalItems"
-        :total-pages="totalPages"
+        :page-size="pageSize"
+        :total-items="images.totalItems"
+        :total-pages="images.totalPages"
         @update:page="onPageChange"
+        @update:page-size="(size) => listQuery.setPageSize(size)"
       />
 
       <Empty v-else class="border border-dashed border-border bg-card py-12">

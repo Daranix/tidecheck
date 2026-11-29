@@ -96,7 +96,9 @@ const displayCenterValue = computed(() =>
           :stroke-dasharray="`${arc.length} ${arc.gap}`"
           :stroke-dashoffset="arc.dashoffset"
           transform="rotate(-90 60 60)"
-        />
+        >
+          <title>{{ `${arc.label}: ${n(arc.value, 'integer')} (${arc.percent}%)` }}</title>
+        </circle>
       </svg>
 
       <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">

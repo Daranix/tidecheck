@@ -70,7 +70,10 @@ function segmentWidthPercent(segmentValue: number, itemTotal: number): string {
             {{ n(item.value, 'integer') }}
           </span>
         </div>
-        <div class="h-2 w-full overflow-hidden bg-muted">
+        <div
+          class="h-2 w-full overflow-hidden bg-muted"
+          :title="`${item.label}: ${n(item.value, 'integer')}`"
+        >
           <div
             v-if="item.segments?.length"
             class="flex h-full"
@@ -117,7 +120,10 @@ function segmentWidthPercent(segmentValue: number, itemTotal: number): string {
             {{ n(item.value, 'integer') }}
           </span>
         </div>
-        <div class="h-2 w-full overflow-hidden bg-muted">
+        <div
+          class="h-2 w-full overflow-hidden bg-muted"
+          :title="`${item.label}: ${n(item.value, 'integer')}`"
+        >
           <div
             v-if="item.segments?.length"
             class="flex h-full"

@@ -8,9 +8,14 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpServer;
 import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.junit.QuarkusTestProfile;
+import io.quarkus.test.junit.TestProfile;
 import io.tidecheck.domain.Finding;
 import io.tidecheck.domain.Image;
 import io.tidecheck.domain.ScanJob;
@@ -28,10 +33,23 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-/** Requires Dev Services (Docker): run with {@code mvn verify -Pintegration}. */
+/** Runs with SQLite: use {@code mvn verify -Pintegration}. */
 @QuarkusTest
 @Tag("integration")
+@TestProfile(ApiIntegrationTest.SqliteTestProfile.class)
 class ApiIntegrationTest {
+
+    public static final class SqliteTestProfile implements QuarkusTestProfile {
+        @Override
+        public String getConfigProfile() {
+            return "sqlite";
+        }
+
+        @Override
+        public Map<String, String> getConfigOverrides() {
+            return Map.of("quarkus.datasource.jdbc.url", "jdbc:sqlite::memory:");
+        }
+    }
 
     @Inject
     ScanJobService jobService;
@@ -55,6 +73,72 @@ class ApiIntegrationTest {
                 .when().get("/api/does-not-exist")
                 .then()
                 .statusCode(404);
+    }
+
+    @Test
+    void openApiDocumentsRealSuccessAndErrorContracts() {
+        Map<String, Object> openApi = given()
+                .when().get("/q/openapi?format=json")
+                .then()
+                .statusCode(200)
+                .extract().as(Map.class);
+
+        Map<String, Object> paths = (Map<String, Object>) openApi.get("paths");
+        Map<String, Object> imagePost = operationResponses(paths, "/api/images", "post");
+        assertTrue(imagePost.containsKey("201"));
+        assertFalse(imagePost.containsKey("200"));
+        assertTrue(((Map<String, Object>) imagePost.get("201")).containsKey("content"));
+
+        assertTrue(operationResponses(paths, "/api/images/{id}", "delete").containsKey("204"));
+        assertTrue(operationResponses(paths, "/api/schedules", "post").containsKey("201"));
+        assertTrue(operationResponses(paths, "/api/users", "post").containsKey("201"));
+
+        Map<String, Object> scanHistoryResponse = (Map<String, Object>)
+                operationResponses(paths, "/api/scans", "get").get("200");
+        Map<String, Object> scanHistoryContent = (Map<String, Object>) scanHistoryResponse.get("content");
+        Map<String, Object> scanHistoryJson = (Map<String, Object>) scanHistoryContent.get("application/json");
+        Map<String, Object> scanHistorySchema = (Map<String, Object>) scanHistoryJson.get("schema");
+        assertEquals("#/components/schemas/ScanHistoryView", scanHistorySchema.get("$ref"));
+
+        for (Map.Entry<String, Object> pathEntry : paths.entrySet()) {
+            Map<String, Object> pathItem = (Map<String, Object>) pathEntry.getValue();
+            for (Map.Entry<String, Object> operationEntry : pathItem.entrySet()) {
+                if (!List.of("get", "post", "put", "patch", "delete").contains(operationEntry.getKey())) {
+                    continue;
+                }
+                Map<String, Object> operation = (Map<String, Object>) operationEntry.getValue();
+                Map<String, Object> responses = (Map<String, Object>) operation.get("responses");
+                for (String code : List.of("200", "201", "202")) {
+                    if (!responses.containsKey(code)) {
+                        continue;
+                    }
+                    Map<String, Object> response = (Map<String, Object>) responses.get(code);
+                    Map<String, Object> content = (Map<String, Object>) response.get("content");
+                    if (content == null) {
+                        continue;
+                    }
+                    Map<String, Object> jsonMedia = (Map<String, Object>) content.get("application/json");
+                    if (jsonMedia == null) {
+                        continue;
+                    }
+                    Map<String, Object> schema = (Map<String, Object>) jsonMedia.get("schema");
+                    assertTrue(
+                            schema != null && (!schema.isEmpty()),
+                            pathEntry.getKey() + " " + operationEntry.getKey().toUpperCase()
+                                    + " " + code + " has an empty application/json schema");
+                }
+            }
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> operationResponses(
+            Map<String, Object> paths,
+            String path,
+            String method) {
+        Map<String, Object> pathItem = (Map<String, Object>) paths.get(path);
+        Map<String, Object> operation = (Map<String, Object>) pathItem.get(method);
+        return (Map<String, Object>) operation.get("responses");
     }
 
     @Test

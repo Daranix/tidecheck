@@ -25,6 +25,8 @@ const en = {
     operator: 'Operator',
     signOut: 'Sign out',
     signOutFailed: 'Unable to sign out',
+    collapseSidebar: 'Collapse sidebar',
+    expandSidebar: 'Expand sidebar',
   },
   theme: {
     system: 'System',
@@ -217,6 +219,13 @@ const en = {
     saved: 'Settings saved',
     saveFailed: 'Unable to save settings.',
     retry: 'Retry',
+    tabs: {
+      general: 'General',
+      ai: 'AI',
+      apiKeys: 'API keys',
+      appearance: 'Appearance',
+      about: 'About',
+    },
     general: {
       title: 'General',
       description: 'Workspace defaults applied to manual scans and newly created schedules.',
