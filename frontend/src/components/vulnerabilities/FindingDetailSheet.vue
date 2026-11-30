@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import type { FindingView } from '@/api/types'
+import type { CodeFindingView, FindingView } from '@/api/types'
 import type { AcceptableValue } from 'reka-ui'
+import { apiFetch } from '@/api/client'
 import SeverityBadge from '@/components/shared/SeverityBadge.vue'
 import TimestampCell from '@/components/shared/TimestampCell.vue'
 import { Badge } from '@/components/ui/badge'
@@ -29,8 +30,12 @@ import { useFindingsStore } from '@/stores/findings'
 
 const open = defineModel<boolean>('open', { default: false })
 
+const emit = defineEmits<{
+  codeStatusChange: []
+}>()
+
 const { finding } = defineProps<{
-  finding: FindingView | null
+  finding: FindingView | CodeFindingView | null
 }>()
 
 const settings = useSettingsStore()
@@ -43,7 +48,16 @@ const STATUS_VALUES = ['OPEN', 'TRIAGED', 'RESOLVED', 'IGNORED'] as const
 async function onStatusChange(value: AcceptableValue): Promise<void> {
   if (!finding || typeof value !== 'string') return
   if (!STATUS_VALUES.includes(value as (typeof STATUS_VALUES)[number])) return
-  await findings.setStatus(finding.id, value as typeof finding.status)
+  const status = value as typeof finding.status
+  if (finding.source === 'CODE') {
+    await apiFetch<void>(`/code-findings/${finding.id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    })
+    emit('codeStatusChange')
+    return
+  }
+  await findings.setStatus(finding.id, status)
 }
 </script>
 
@@ -52,7 +66,7 @@ async function onStatusChange(value: AcceptableValue): Promise<void> {
     <SheetContent class="sm:max-w-lg">
       <SheetHeader>
         <SheetTitle class="flex items-center gap-2 font-mono">
-          {{ finding?.vulnId ?? t('findings.triageTitle') }}
+          {{ finding?.source === 'CODE' ? finding.ruleId : finding?.vulnId ?? t('findings.triageTitle') }}
         </SheetTitle>
         <SheetDescription>{{ t('findings.triageDescription') }}</SheetDescription>
       </SheetHeader>
@@ -61,10 +75,18 @@ async function onStatusChange(value: AcceptableValue): Promise<void> {
         <div class="flex flex-col gap-5">
           <div class="flex flex-wrap items-center gap-2">
             <SeverityBadge :severity="finding.severity" />
-            <Badge variant="secondary" class="font-mono">{{ finding.scanner }}</Badge>
-            <Badge variant="outline" class="font-mono">
-              {{ t('findings.scanJob') }} #{{ finding.scanJobId }}
-            </Badge>
+            <template v-if="finding.source === 'CODE'">
+              <Badge variant="secondary">{{ t('findings.codeSource') }}</Badge>
+              <Badge variant="outline" class="font-mono">
+                {{ t('repositories.codeAnalysisTitle') }} #{{ finding.analysisJobId }}
+              </Badge>
+            </template>
+            <template v-else>
+              <Badge variant="secondary" class="font-mono">{{ finding.scanner }}</Badge>
+              <Badge variant="outline" class="font-mono">
+                {{ t('findings.scanJob') }} #{{ finding.scanJobId }}
+              </Badge>
+            </template>
           </div>
 
           <div class="flex flex-col gap-2">
@@ -75,7 +97,7 @@ async function onStatusChange(value: AcceptableValue): Promise<void> {
               <SelectTrigger
                 id="finding-status"
                 class="w-full"
-                :aria-label="`${finding.vulnId} ${t('findings.status')}`"
+                :aria-label="`${finding.source === 'CODE' ? finding.ruleId : finding.vulnId} ${t('findings.status')}`"
               >
                 <SelectValue />
               </SelectTrigger>
@@ -89,7 +111,33 @@ async function onStatusChange(value: AcceptableValue): Promise<void> {
             </Select>
           </div>
 
-          <dl class="grid grid-cols-2 gap-4 rounded-lg border border-border bg-muted/40 p-4 text-sm">
+          <dl
+            v-if="finding.source === 'CODE'"
+            class="grid grid-cols-2 gap-4 rounded-lg border border-border bg-muted/40 p-4 text-sm"
+          >
+            <div class="flex flex-col gap-1">
+              <dt class="text-xs font-medium text-muted-foreground">{{ t('findings.repository') }}</dt>
+              <dd class="text-xs text-foreground">{{ finding.repositoryName }}</dd>
+            </div>
+            <div class="flex flex-col gap-1">
+              <dt class="text-xs font-medium text-muted-foreground">{{ t('findings.ruleId') }}</dt>
+              <dd class="font-mono text-xs text-foreground">{{ finding.ruleId }}</dd>
+            </div>
+            <div class="flex flex-col gap-1">
+              <dt class="text-xs font-medium text-muted-foreground">{{ t('findings.fileLocation') }}</dt>
+              <dd class="font-mono text-xs text-foreground">
+                {{ finding.filePath }}:{{ finding.startLine }}<template v-if="finding.endLine !== finding.startLine">–{{ finding.endLine }}</template>
+              </dd>
+            </div>
+            <div class="flex flex-col gap-1">
+              <dt class="text-xs font-medium text-muted-foreground">{{ t('findings.created') }}</dt>
+              <dd class="text-xs">
+                <TimestampCell :value="finding.createdAt" mode="datetime" />
+              </dd>
+            </div>
+          </dl>
+
+          <dl v-else class="grid grid-cols-2 gap-4 rounded-lg border border-border bg-muted/40 p-4 text-sm">
             <div class="flex flex-col gap-1">
               <dt class="text-xs font-medium text-muted-foreground">{{ t('findings.component') }}</dt>
               <dd class="font-mono text-xs text-foreground">
@@ -105,7 +153,7 @@ async function onStatusChange(value: AcceptableValue): Promise<void> {
           </dl>
 
           <FindingExplanationPanel
-            v-if="settings.findingExplanationAvailable"
+            v-if="finding.source !== 'CODE' && settings.findingExplanationAvailable"
             :finding="finding"
             :can-explain="settings.findingExplanationAvailable"
           />
@@ -115,11 +163,17 @@ async function onStatusChange(value: AcceptableValue): Promise<void> {
           <div class="flex flex-col gap-2">
             <div class="flex items-center justify-between gap-2">
               <h3 class="text-sm font-semibold text-foreground">{{ t('findings.detail') }}</h3>
-              <span class="text-xs text-muted-foreground">{{ t('findings.scannerOutputLabel') }}</span>
+              <span class="text-xs text-muted-foreground">
+                {{ finding.source === 'CODE' ? t('findings.codeSource') : t('findings.scannerOutputLabel') }}
+              </span>
             </div>
             <p class="rounded-lg border border-border bg-muted/30 p-3 text-sm leading-relaxed whitespace-pre-wrap text-foreground">
-              {{ finding.detail || t('findings.noDetail') }}
+              {{ finding.source === 'CODE' ? finding.message : finding.detail || t('findings.noDetail') }}
             </p>
+            <pre
+              v-if="finding.source === 'CODE' && finding.codeSnippet"
+              class="overflow-x-auto rounded-lg border border-border bg-muted/30 p-3 font-mono text-xs text-foreground"
+            >{{ finding.codeSnippet }}</pre>
           </div>
         </div>
       </ScrollArea>

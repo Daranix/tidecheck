@@ -49,6 +49,7 @@ public interface EntityMapper {
     ScheduleView toScheduleView(Schedule schedule);
 
     @Mapping(target = "credentialFingerprint", expression = "java(fingerprint(repository, cipher))")
+    @Mapping(target = "codeSourceConfigured", expression = "java(repository.codeSourceUrl != null && !repository.codeSourceUrl.isBlank())")
     RepositoryService.RepositoryView toRepositoryView(
             Repository repository, @Context CredentialCipher cipher);
 

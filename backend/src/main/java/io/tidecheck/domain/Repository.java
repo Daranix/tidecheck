@@ -23,6 +23,15 @@ public class Repository extends IdentityEntity {
 
     public byte[] credentialsEncrypted;
 
+    @Column(name = "code_source_url")
+    public String codeSourceUrl;
+
+    @Column(name = "code_source_branch", nullable = false)
+    public String codeSourceBranch = "main";
+
+    @Column(name = "code_source_credentials_encrypted")
+    public byte[] codeSourceCredentialsEncrypted;
+
     @Column(nullable = false, updatable = false)
     public Instant createdAt = Instant.now();
 

@@ -34,6 +34,9 @@ public class RepositoryService {
             String url,
             Repository.RepositoryType repositoryType,
             String credentialFingerprint,
+            String codeSourceUrl,
+            String codeSourceBranch,
+            boolean codeSourceConfigured,
             java.time.Instant createdAt) {
     }
 
@@ -42,7 +45,18 @@ public class RepositoryService {
             @NotBlank(message = "Repository URL is required") @Size(max = 512) String url,
             Repository.RepositoryType repositoryType,
             @Size(max = 2048) String credential,
-            Boolean clearCredential) {
+            Boolean clearCredential,
+            @Size(max = 2048) String codeSourceUrl,
+            @Size(max = 255) String codeSourceBranch,
+            @Size(max = 2048) String codeCredential,
+            Boolean clearCodeCredential) {
+    }
+
+    public record CodeSourceUpdate(
+            @Size(max = 2048) String codeSourceUrl,
+            @Size(max = 255) String codeSourceBranch,
+            @Size(max = 2048) String codeCredential,
+            Boolean clearCodeCredential) {
     }
 
     public record ValidationView(boolean valid, String message, String credentialFingerprint) {
@@ -114,6 +128,9 @@ public class RepositoryService {
             repository.credentialsEncrypted = cipher.encrypt(
                     request.credential().getBytes(StandardCharsets.UTF_8));
         }
+        applyCodeSource(repository, request.codeSourceUrl(),
+                request.codeSourceBranch(), request.codeCredential(),
+                request.clearCodeCredential());
         repository.persist();
         return mapper.toRepositoryView(repository, cipher);
     }
@@ -141,6 +158,28 @@ public class RepositoryService {
             repository.credentialsEncrypted = cipher.encrypt(
                     request.credential().getBytes(StandardCharsets.UTF_8));
         }
+        applyCodeSource(repository, request.codeSourceUrl(),
+                request.codeSourceBranch(), request.codeCredential(),
+                request.clearCodeCredential());
+        repository.updatedAt = java.time.Instant.now();
+        return Optional.of(mapper.toRepositoryView(repository, cipher));
+    }
+
+    @Transactional
+    public Optional<RepositoryView> updateCodeSource(Long id, CodeSourceUpdate request) {
+        if (request == null) {
+            throw new IllegalArgumentException("Code source payload is required");
+        }
+        if (request.codeSourceUrl() == null || request.codeSourceUrl().isBlank()) {
+            throw new IllegalArgumentException("Code source Git URL is required");
+        }
+        Repository repository = Repository.findById(id);
+        if (repository == null) {
+            return Optional.empty();
+        }
+        applyCodeSource(repository, request.codeSourceUrl(),
+                request.codeSourceBranch(), request.codeCredential(),
+                request.clearCodeCredential());
         repository.updatedAt = java.time.Instant.now();
         return Optional.of(mapper.toRepositoryView(repository, cipher));
     }
@@ -177,6 +216,67 @@ public class RepositoryService {
             return new byte[0];
         }
         return cipher.decrypt(repository.credentialsEncrypted);
+    }
+
+    private void applyCodeSource(
+            Repository repository,
+            String codeSourceUrl,
+            String codeSourceBranch,
+            String codeCredential,
+            Boolean clearCodeCredential) {
+        if (codeSourceUrl != null) {
+            String trimmed = codeSourceUrl.trim();
+            if (trimmed.isBlank()) {
+                repository.codeSourceUrl = null;
+            } else {
+                repository.codeSourceUrl = validateCodeSourceUrl(trimmed);
+            }
+        }
+        if (codeSourceBranch != null) {
+            String trimmedBranch = codeSourceBranch.trim();
+            repository.codeSourceBranch = trimmedBranch.isBlank()
+                    ? "main"
+                    : trimmedBranch;
+        } else if (repository.codeSourceBranch == null || repository.codeSourceBranch.isBlank()) {
+            repository.codeSourceBranch = "main";
+        }
+        if (Boolean.TRUE.equals(clearCodeCredential)) {
+            repository.codeSourceCredentialsEncrypted = null;
+        } else if (codeCredential != null && !codeCredential.isBlank()) {
+            repository.codeSourceCredentialsEncrypted = cipher.encrypt(
+                    codeCredential.getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    private static String validateCodeSourceUrl(String rawUrl) {
+        if (rawUrl == null || rawUrl.isBlank()) {
+            throw new IllegalArgumentException("Code source Git URL is required");
+        }
+        String trimmed = rawUrl.trim();
+        if (trimmed.matches("^[^\\s@]+@[^\\s:]+:.+$")) {
+            return trimmed;
+        }
+        try {
+            URI parsed = URI.create(trimmed);
+            String scheme = parsed.getScheme();
+            if ("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme)) {
+                if (parsed.getUserInfo() != null
+                        || parsed.getHost() == null
+                        || parsed.getHost().isBlank()) {
+                    throw new IllegalArgumentException("Code source must be a valid HTTP(S) or SSH Git URL");
+                }
+                return trimmed;
+            }
+            if ("ssh".equalsIgnoreCase(scheme)
+                    && parsed.getHost() != null && !parsed.getHost().isBlank()
+                    && parsed.getPath() != null && !parsed.getPath().isBlank()) {
+                return trimmed;
+            }
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalArgumentException(
+                    "Code source must be a valid HTTP(S) or SSH Git URL", exception);
+        }
+        throw new IllegalArgumentException("Code source must be a valid HTTP(S) or SSH Git URL");
     }
 
     private static String validateUrl(String rawUrl) {

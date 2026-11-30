@@ -438,6 +438,12 @@ const es = {
   findings: {
     title: 'Vulnerabilidades',
     description: 'Hallazgos normalizados de Trivy, Grype, Syft y Dockle.',
+    sourceFilter: 'Origen del hallazgo',
+    containerSource: 'Contenedor',
+    codeSource: 'Código',
+    repository: 'Repositorio',
+    fileLocation: 'Ubicación del archivo',
+    ruleId: 'ID de regla',
     searchPlaceholder: 'Buscar CVE, paquete o descripción…',
     severity: 'Severidad',
     status: 'Estado',

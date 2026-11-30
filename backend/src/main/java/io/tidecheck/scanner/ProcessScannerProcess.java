@@ -3,6 +3,7 @@ package io.tidecheck.scanner;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,26 +34,47 @@ public class ProcessScannerProcess implements ScannerProcess {
 
     @Override
     public ProcessResult run(String executable, List<String> arguments, Map<String, String> environment) {
+        return run(executable, arguments, environment, null);
+    }
+
+    @Override
+    public ProcessResult run(
+            String executable, List<String> arguments, Map<String, String> environment, Path workingDirectory) {
+        return run(executable, arguments, environment, workingDirectory, timeout);
+    }
+
+    @Override
+    public ProcessResult run(
+            String executable,
+            List<String> arguments,
+            Map<String, String> environment,
+            Path workingDirectory,
+            Duration processTimeout) {
         List<String> command = new ArrayList<>();
         command.add(executable);
         command.addAll(arguments);
         ProcessBuilder builder = new ProcessBuilder(command);
+        if (workingDirectory != null) {
+            builder.directory(workingDirectory.toFile());
+        }
         if (environment != null && !environment.isEmpty()) {
             builder.environment().putAll(environment);
         }
         builder.redirectErrorStream(false);
+        Process process = null;
         try (ExecutorService streamReaders = Executors.newVirtualThreadPerTaskExecutor()) {
-            Process process = builder.start();
+            Process started = builder.start();
+            process = started;
             // Drain stdout and stderr concurrently to avoid pipe deadlocks and keep waitFor bounded.
             CompletableFuture<byte[]> stdoutFuture =
-                    CompletableFuture.supplyAsync(() -> readStream(process.getInputStream()), streamReaders);
+                    CompletableFuture.supplyAsync(() -> readStream(started.getInputStream()), streamReaders);
             CompletableFuture<byte[]> stderrFuture =
-                    CompletableFuture.supplyAsync(() -> readStream(process.getErrorStream()), streamReaders);
+                    CompletableFuture.supplyAsync(() -> readStream(started.getErrorStream()), streamReaders);
 
-            boolean finished = process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS);
+            boolean finished = started.waitFor(processTimeout.toMillis(), TimeUnit.MILLISECONDS);
             if (!finished) {
-                process.destroyForcibly();
-                process.waitFor(5, TimeUnit.SECONDS);
+                started.destroyForcibly();
+                started.waitFor(5, TimeUnit.SECONDS);
                 stdoutFuture.cancel(true);
                 stderrFuture.cancel(true);
                 throw new IllegalStateException("Scanner timed out: " + executable);
@@ -60,10 +82,18 @@ public class ProcessScannerProcess implements ScannerProcess {
 
             byte[] stdout = unwrap(stdoutFuture, executable);
             byte[] stderr = unwrap(stderrFuture, executable);
-            return new ProcessResult(process.exitValue(), stdout, stderr);
+            return new ProcessResult(started.exitValue(), stdout, stderr);
         } catch (IOException exception) {
             throw new IllegalStateException("Unable to run " + executable, exception);
         } catch (InterruptedException exception) {
+            if (process != null) {
+                process.destroyForcibly();
+                try {
+                    process.waitFor(5, TimeUnit.SECONDS);
+                } catch (InterruptedException suppressed) {
+                    exception.addSuppressed(suppressed);
+                }
+            }
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Interrupted while running " + executable, exception);
         }

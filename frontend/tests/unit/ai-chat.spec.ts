@@ -450,7 +450,7 @@ describe('AI Elements & AI Chat Integration', () => {
     expect(wrapper.find('[data-slot="ai-terminal"]').exists()).toBe(true)
     expect(wrapper.find('[data-slot="ai-test-results"]').exists()).toBe(true)
     expect(wrapper.find('[data-slot="ai-file-tree"]').exists()).toBe(true)
-    expect(wrapper.find('[data-slot="ai-inline-citation"]').exists()).toBe(true)
+    expect(wrapper.find('[data-slot="ai-inline-citation"]').exists()).toBe(false)
     expect(wrapper.find('[data-slot="ai-sources"]').exists()).toBe(true)
     expect(wrapper.find('[data-slot="ai-checkpoint"]').exists()).toBe(true)
 

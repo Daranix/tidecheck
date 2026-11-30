@@ -5,19 +5,25 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpServer;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
+import io.tidecheck.domain.CodeAnalysisFinding;
+import io.tidecheck.domain.CodeAnalysisJob;
 import io.tidecheck.domain.Finding;
 import io.tidecheck.domain.Image;
+import io.tidecheck.domain.Repository;
 import io.tidecheck.domain.ScanJob;
 import io.tidecheck.scan.ScanJobService;
 import io.tidecheck.scan.ScheduledScanTrigger;
@@ -29,6 +35,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -100,6 +107,52 @@ class ApiIntegrationTest {
         Map<String, Object> scanHistorySchema = (Map<String, Object>) scanHistoryJson.get("schema");
         assertEquals("#/components/schemas/ScanHistoryView", scanHistorySchema.get("$ref"));
 
+        Map<String, Object> components = (Map<String, Object>) openApi.get("components");
+        Map<String, Object> schemas = (Map<String, Object>) components.get("schemas");
+        Map<String, Object> codeSourceResponses =
+                operationResponses(paths, "/api/repositories/{id}/code-source", "put");
+        assertResponseProperties(
+                codeSourceResponses, "200", schemas,
+                Set.of("codeSourceUrl", "codeSourceBranch", "codeSourceConfigured"));
+        assertResponseProperties(codeSourceResponses, "400", schemas, Set.of("error"));
+        assertResponseProperties(codeSourceResponses, "404", schemas, Set.of("error"));
+
+        Map<String, Object> codeAnalysisStart =
+                operationResponses(paths, "/api/repositories/{id}/code-analysis", "post");
+        assertResponseProperties(
+                codeAnalysisStart, "202", schemas,
+                Set.of("id", "status", "branch", "errorMessage", "findingCounts"));
+        assertResponseProperties(codeAnalysisStart, "400", schemas, Set.of("error"));
+        assertResponseProperties(codeAnalysisStart, "404", schemas, Set.of("error"));
+
+        Map<String, Object> codeAnalysisHistory =
+                operationResponses(paths, "/api/repositories/{id}/code-analysis", "get");
+        Map<String, Object> historySchema = assertResponseProperties(
+                codeAnalysisHistory, "200", schemas,
+                Set.of("items", "totalItems", "totalPages", "page", "size"));
+        Map<String, Object> historyProperties = schemaProperties(historySchema, schemas);
+        Map<String, Object> historyItems = (Map<String, Object>) historyProperties.get("items");
+        Map<String, Object> jobItemsSchema = (Map<String, Object>) historyItems.get("items");
+        assertTrue(schemaProperties(jobItemsSchema, schemas).keySet()
+                .containsAll(Set.of("id", "status", "branch")));
+        assertResponseProperties(codeAnalysisHistory, "400", schemas, Set.of("error"));
+        assertResponseProperties(codeAnalysisHistory, "404", schemas, Set.of("error"));
+
+        Map<String, Object> codeAnalysisDetail =
+                operationResponses(paths, "/api/repositories/{id}/code-analysis/{jobId}", "get");
+        Map<String, Object> detailSchema = assertResponseProperties(
+                codeAnalysisDetail, "200", schemas, Set.of("job", "findings"));
+        Map<String, Object> detailProperties = schemaProperties(detailSchema, schemas);
+        assertTrue(schemaProperties(
+                (Map<String, Object>) detailProperties.get("job"), schemas).keySet()
+                .containsAll(Set.of("id", "status", "branch")));
+        Map<String, Object> findingArray =
+                (Map<String, Object>) detailProperties.get("findings");
+        assertTrue(schemaProperties((Map<String, Object>) findingArray.get("items"), schemas).keySet()
+                .containsAll(Set.of("id", "ruleId", "severity", "filePath", "startLine", "endLine")));
+        assertResponseProperties(codeAnalysisDetail, "400", schemas, Set.of("error"));
+        assertResponseProperties(codeAnalysisDetail, "404", schemas, Set.of("error"));
+
         for (Map.Entry<String, Object> pathEntry : paths.entrySet()) {
             Map<String, Object> pathItem = (Map<String, Object>) pathEntry.getValue();
             for (Map.Entry<String, Object> operationEntry : pathItem.entrySet()) {
@@ -139,6 +192,43 @@ class ApiIntegrationTest {
         Map<String, Object> pathItem = (Map<String, Object>) paths.get(path);
         Map<String, Object> operation = (Map<String, Object>) pathItem.get(method);
         return (Map<String, Object>) operation.get("responses");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> assertResponseProperties(
+            Map<String, Object> responses,
+            String code,
+            Map<String, Object> schemas,
+            Set<String> expectedProperties) {
+        Map<String, Object> response = (Map<String, Object>) responses.get(code);
+        assertNotNull(response, "missing OpenAPI response " + code);
+        Map<String, Object> content = (Map<String, Object>) response.get("content");
+        assertNotNull(content, "missing JSON response content for " + code);
+        Map<String, Object> json = (Map<String, Object>) content.get("application/json");
+        assertNotNull(json, "missing application/json response for " + code);
+        Map<String, Object> schema = (Map<String, Object>) json.get("schema");
+        assertNotNull(schema, "missing JSON schema for response " + code);
+        assertFalse(schema.isEmpty(), "empty JSON schema for response " + code);
+        Map<String, Object> properties = schemaProperties(schema, schemas);
+        assertTrue(
+                properties.keySet().containsAll(expectedProperties),
+                "response " + code + " schema missing properties " + expectedProperties
+                        + "; found " + properties.keySet());
+        return schema;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> schemaProperties(
+            Map<String, Object> schema,
+            Map<String, Object> schemas) {
+        Object ref = schema.get("$ref");
+        if (ref instanceof String reference && reference.startsWith("#/components/schemas/")) {
+            return schemaProperties(
+                    (Map<String, Object>) schemas.get(reference.substring("#/components/schemas/".length())),
+                    schemas);
+        }
+        Map<String, Object> properties = (Map<String, Object>) schema.get("properties");
+        return properties == null ? Map.of() : properties;
     }
 
     @Test
@@ -478,6 +568,203 @@ class ApiIntegrationTest {
                 .body("$", hasSize(8))
                 .body("[0]", equalTo("DOCKER_HUB"))
                 .body("[7]", equalTo("GAR"));
+    }
+
+    @Test
+    void repositoryCodeSourceContract() {
+        String cookie = loginCookie();
+        Integer id = given()
+                .cookie("tidecheck_session", cookie)
+                .contentType("application/json")
+                .body(Map.of(
+                        "name", "Acme Registry",
+                        "url", "https://registry.acme.test",
+                        "repositoryType", "GENERIC"))
+                .when().post("/api/repositories")
+                .then().statusCode(201)
+                .extract().path("id");
+
+        given()
+                .cookie("tidecheck_session", cookie)
+                .contentType("application/json")
+                .body(Map.of(
+                        "name", "Acme Registry",
+                        "url", "https://registry.acme.test",
+                        "repositoryType", "GENERIC",
+                        "codeSourceUrl", "https://github.com/acme/source.git",
+                        "codeSourceBranch", "main",
+                        "codeCredential", "token"))
+                .when().put("/api/repositories/" + id)
+                .then()
+                .statusCode(200)
+                .body("codeSourceUrl", equalTo("https://github.com/acme/source.git"))
+                .body("codeSourceBranch", equalTo("main"))
+                .body("codeSourceConfigured", equalTo(true))
+                .body("$", not(hasKey("codeCredential")));
+
+        given()
+                .cookie("tidecheck_session", cookie)
+                .contentType("application/json")
+                .body(Map.of(
+                        "codeSourceUrl", "not-a-git-url",
+                        "codeSourceBranch", "main",
+                        "codeCredential", "token"))
+                .when().put("/api/repositories/" + id + "/code-source")
+                .then()
+                .statusCode(400)
+                .body("error", containsString("Git"));
+    }
+
+    @Test
+    void codeAnalysisContracts() throws InterruptedException {
+        String cookie = loginCookie();
+        Integer id = given()
+                .cookie("tidecheck_session", cookie)
+                .contentType("application/json")
+                .body(Map.of(
+                        "name", "Code Analysis Registry",
+                        "url", "https://registry.code-analysis.test",
+                        "repositoryType", "GENERIC"))
+                .when().post("/api/repositories")
+                .then().statusCode(201)
+                .extract().path("id");
+
+        given()
+                .cookie("tidecheck_session", cookie)
+                .when().post("/api/repositories/" + id + "/code-analysis")
+                .then()
+                .statusCode(400)
+                .body("error", containsString("Git"));
+
+        given()
+                .cookie("tidecheck_session", cookie)
+                .contentType("application/json")
+                .body(Map.of(
+                        "codeSourceUrl", "http://127.0.0.1:0/private.git",
+                        "codeSourceBranch", "main",
+                        "codeCredential", "never-return-this-secret"))
+                .when().put("/api/repositories/" + id + "/code-source")
+                .then().statusCode(200);
+
+        given()
+                .cookie("tidecheck_session", cookie)
+                .contentType("application/json")
+                .body(Map.of(
+                        "codeSourceUrl", "http://127.0.0.1:0/private.git",
+                        "codeSourceBranch", "invalid branch"))
+                .when().put("/api/repositories/" + id + "/code-source")
+                .then().statusCode(200);
+
+        given()
+                .cookie("tidecheck_session", cookie)
+                .when().post("/api/repositories/" + id + "/code-analysis")
+                .then()
+                .statusCode(400)
+                .body("error", containsString("branch"));
+
+        given()
+                .cookie("tidecheck_session", cookie)
+                .contentType("application/json")
+                .body(Map.of(
+                        "codeSourceUrl", "http://127.0.0.1:0/private.git",
+                        "codeSourceBranch", "main"))
+                .when().put("/api/repositories/" + id + "/code-source")
+                .then().statusCode(200);
+
+        Integer jobId = given()
+                .cookie("tidecheck_session", cookie)
+                .when().post("/api/repositories/" + id + "/code-analysis")
+                .then()
+                .statusCode(202)
+                .body("branch", equalTo("main"))
+                .body("status", equalTo("QUEUED"))
+                .body("$", not(hasKey("codeCredential")))
+                .extract().path("id");
+
+        String finalStatus = "QUEUED";
+        for (int attempt = 0; attempt < 50
+                && ("QUEUED".equals(finalStatus) || "RUNNING".equals(finalStatus)); attempt++) {
+            finalStatus = given()
+                    .cookie("tidecheck_session", cookie)
+                    .when().get("/api/repositories/" + id + "/code-analysis/" + jobId)
+                    .then().statusCode(200)
+                    .extract().path("job.status");
+            if ("QUEUED".equals(finalStatus) || "RUNNING".equals(finalStatus)) {
+                Thread.sleep(50);
+            }
+
+        }
+        assertEquals("FAILED", finalStatus);
+
+        given()
+                .cookie("tidecheck_session", cookie)
+                .when().get("/api/repositories/" + id + "/code-analysis")
+                .then()
+                .statusCode(200)
+                .body("items", hasSize(1))
+                .body("items.id", hasItem(jobId))
+                .body("items.branch", hasItem("main"));
+
+        given()
+                .cookie("tidecheck_session", cookie)
+                .when().get("/api/repositories/" + id + "/code-analysis/" + jobId)
+                .then()
+                .statusCode(200)
+                .body("job.id", equalTo(jobId))
+                .body("job.findingCounts", notNullValue())
+                .body("findings", notNullValue());
+    }
+
+    @Test
+    void codeFindingsArePaginatedAndTriagedSeparatelyFromContainerFindings() {
+        String cookie = loginCookie();
+        CodeFindingFixture fixture = persistCodeFindingFixture();
+        persistDashboardFixture("integration/container-only:1.0");
+
+        given()
+                .cookie("tidecheck_session", cookie)
+                .when().get("/api/code-findings?page=1&size=1")
+                .then()
+                .statusCode(200)
+                .body("items", hasSize(1))
+                .body("items[0].source", equalTo("CODE"))
+                .body("items[0].repositoryId", equalTo(fixture.repositoryId().intValue()))
+                .body("items[0].repositoryName", equalTo("Code Findings Repository"))
+                .body("items[0].analysisJobId", equalTo(fixture.jobId().intValue()))
+                .body("items[0].filePath", equalTo("src/auth.ts"))
+                .body("items[0].startLine", equalTo(12))
+                .body("items[0].ruleId", equalTo("javascript.lang.security.audit.eval-detected"))
+                .body("items[0].severity", equalTo("HIGH"))
+                .body("items[0].status", equalTo("OPEN"))
+                .body("totalItems", equalTo(2))
+                .body("totalPages", equalTo(2))
+                .body("page", equalTo(1))
+                .body("size", equalTo(1));
+
+        given()
+                .cookie("tidecheck_session", cookie)
+                .when().get("/api/findings")
+                .then()
+                .statusCode(200)
+                .body("items.vulnId", hasItem("CVE-2026-9999"))
+                .body("items.vulnId", not(hasItem("javascript.lang.security.audit.eval-detected")));
+
+        given()
+                .cookie("tidecheck_session", cookie)
+                .contentType("application/json")
+                .body(Map.of("status", "TRIAGED"))
+                .when().patch("/api/code-findings/" + fixture.secondFindingId() + "/status")
+                .then()
+                .statusCode(204);
+
+        given()
+                .cookie("tidecheck_session", cookie)
+                .when().get("/api/code-findings?status=TRIAGED")
+                .then()
+                .statusCode(200)
+                .body("items", hasSize(1))
+                .body("items[0].id", equalTo(fixture.secondFindingId().intValue()))
+                .body("items[0].status", equalTo("TRIAGED"));
     }
 
     @Test
@@ -987,6 +1274,42 @@ class ApiIntegrationTest {
     }
 
     @Transactional
+    CodeFindingFixture persistCodeFindingFixture() {
+        Repository repository = new Repository();
+        repository.name = "Code Findings Repository";
+        repository.url = "https://registry.code-findings.test";
+        repository.persist();
+
+        CodeAnalysisJob job = new CodeAnalysisJob();
+        job.repositoryId = repository.id;
+        job.status = CodeAnalysisJob.Status.COMPLETED;
+        job.branch = "main";
+        job.persist();
+
+        CodeAnalysisFinding older = new CodeAnalysisFinding();
+        older.jobId = job.id;
+        older.ruleId = "javascript.lang.security.audit.no-eval";
+        older.severity = "MEDIUM";
+        older.filePath = "src/legacy.ts";
+        older.startLine = 4;
+        older.endLine = 4;
+        older.message = "Avoid dynamic evaluation.";
+        older.persist();
+
+        CodeAnalysisFinding latest = new CodeAnalysisFinding();
+        latest.jobId = job.id;
+        latest.ruleId = "javascript.lang.security.audit.eval-detected";
+        latest.severity = "HIGH";
+        latest.filePath = "src/auth.ts";
+        latest.startLine = 12;
+        latest.endLine = 12;
+        latest.message = "Avoid evaluating user input.";
+        latest.persist();
+
+        return new CodeFindingFixture(repository.id, job.id, latest.id, older.id);
+    }
+
+    @Transactional
     OverviewFixture persistScanOverviewFixture() {
         Image image = new Image();
         image.reference = "integration/overview-latest:1.0";
@@ -1025,6 +1348,10 @@ class ApiIntegrationTest {
     }
 
     private record FixtureIds(Long imageId, Long jobId, Long findingId) {
+    }
+
+    private record CodeFindingFixture(
+            Long repositoryId, Long jobId, Long firstFindingId, Long secondFindingId) {
     }
 
     private record OverviewFixture(Long imageId, Long olderJobId, Long latestJobId) {

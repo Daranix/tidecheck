@@ -34,6 +34,19 @@ class ProcessScannerProcessTest {
         assertTrue(ex.getMessage().contains("timed out"));
     }
 
+    @Test
+    void enforcesPerInvocationTimeoutWithoutChangingDefault() throws Exception {
+        ProcessScannerProcess runner = new ProcessScannerProcess(Duration.ofSeconds(10));
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () -> runner.run(
+                javaExecutable(),
+                List.of("-cp", testClassesPath(), HelperProcess.class.getName(), "hang"),
+                java.util.Map.of(),
+                null,
+                Duration.ofMillis(250)));
+
+        assertTrue(ex.getMessage().contains("timed out"));
+    }
+
     private static String javaExecutable() {
         return ProcessHandle.current().info().command().orElse("java");
     }

@@ -2,11 +2,15 @@ package io.tidecheck.api;
 
 import io.tidecheck.domain.Image;
 import io.tidecheck.domain.Repository;
+import io.tidecheck.codeanalysis.CodeAnalysisService;
+import io.tidecheck.codeanalysis.CodeAnalysisService.CodeAnalysisDetailView;
+import io.tidecheck.codeanalysis.CodeAnalysisService.CodeAnalysisJobView;
 import io.tidecheck.image.ImageService;
 import io.tidecheck.registry.RegistryAdapters;
 import io.tidecheck.registry.RegistryCatalogService;
 import io.tidecheck.repository.RepositoryService;
 import io.tidecheck.repository.RepositoryService.CreateRepository;
+import io.tidecheck.repository.RepositoryService.CodeSourceUpdate;
 import io.tidecheck.repository.RepositoryService.RepositoryView;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
@@ -43,8 +47,17 @@ public class RepositoryResource {
     private final RegistryAdapters registryAdapters;
     private final RegistryCatalogService catalogService;
     private final ImageService imageService;
+    private final CodeAnalysisService codeAnalysisService;
 
     public record SyncResult(int discovered, int added, String message) {
+    }
+
+    public record CodeAnalysisHistoryView(
+            List<CodeAnalysisJobView> items,
+            long totalItems,
+            int totalPages,
+            int page,
+            int size) {
     }
 
     @GET
@@ -80,6 +93,71 @@ public class RepositoryResource {
         return repositoryService.update(id, request)
                 .map(view -> Response.ok(view).build())
                 .orElseGet(() -> notFound("repository").build());
+    }
+
+    @PUT
+    @Path("/{id}/code-source")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @APIResponse(responseCode = "200", description = "Code source updated", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = RepositoryView.class)))
+    @APIResponse(responseCode = "400", description = "Invalid code source configuration", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ErrorResponse.class)))
+    @APIResponse(responseCode = "404", description = "Repository not found", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ErrorResponse.class)))
+    public Response updateCodeSource(
+            @PathParam("id") Long id,
+            @Valid CodeSourceUpdate request) {
+        return repositoryService.updateCodeSource(id, request)
+                .map(view -> Response.ok(view).build())
+                .orElseGet(() -> notFound("repository").build());
+    }
+
+    @POST
+    @Path("/{id}/code-analysis")
+    @APIResponse(responseCode = "202", description = "Code analysis queued", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = CodeAnalysisJobView.class)))
+    @APIResponse(responseCode = "400", description = "Invalid code source configuration", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ErrorResponse.class)))
+    @APIResponse(responseCode = "404", description = "Repository not found", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ErrorResponse.class)))
+    public Response startCodeAnalysis(@PathParam("id") Long id) {
+        if (Repository.findById(id) == null) {
+            return notFound("repository").build();
+        }
+        CodeAnalysisJobView job = codeAnalysisService.start(id);
+        return Response.accepted(job).build();
+    }
+
+    @GET
+    @Path("/{id}/code-analysis")
+    @APIResponse(responseCode = "200", description = "Code analysis job history", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = CodeAnalysisHistoryView.class)))
+    @APIResponse(responseCode = "400", description = "Invalid pagination parameter", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ErrorResponse.class)))
+    @APIResponse(responseCode = "404", description = "Repository not found", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ErrorResponse.class)))
+    public Response codeAnalysisHistory(
+            @PathParam("id") Long id,
+            @BeanParam @Valid PageQueryParams query) {
+        if (Repository.findById(id) == null) {
+            return notFound("repository").build();
+        }
+        PageView<CodeAnalysisJobView> history =
+                codeAnalysisService.list(id, query.page(), query.size());
+        return Response.ok(new CodeAnalysisHistoryView(
+                history.items(),
+                history.totalItems(),
+                history.totalPages(),
+                history.page(),
+                history.size())).build();
+    }
+
+    @GET
+    @Path("/{id}/code-analysis/{jobId}")
+    @APIResponse(responseCode = "200", description = "Code analysis job and findings", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = CodeAnalysisDetailView.class)))
+    @APIResponse(responseCode = "400", description = "Invalid repository or job identifier", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ErrorResponse.class)))
+    @APIResponse(responseCode = "404", description = "Repository or job not found", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ErrorResponse.class)))
+    public Response codeAnalysisDetail(
+            @PathParam("id") Long id,
+            @PathParam("jobId") Long jobId) {
+        if (Repository.findById(id) == null) {
+            return notFound("repository").build();
+        }
+        CodeAnalysisDetailView detail = codeAnalysisService.find(id, jobId);
+        return detail == null
+                ? notFound("code analysis job").build()
+                : Response.ok(detail).build();
     }
 
     @DELETE

@@ -1,0 +1,173 @@
+package io.tidecheck.codeanalysis;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.tidecheck.scanner.ScannerProcess;
+import io.tidecheck.scanner.ScannerProcess.ProcessResult;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+@ApplicationScoped
+public class SemgrepAdapter {
+
+    private static final int MAX_TEXT_LENGTH = 500;
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    private final ScannerProcess process;
+    private final Duration timeout;
+    private final long maxFileBytes;
+
+    @Inject
+    public SemgrepAdapter(
+            ScannerProcess process,
+            @ConfigProperty(name = "tidecheck.code-analysis.timeout", defaultValue = "PT10M")
+                    Duration timeout,
+            @ConfigProperty(name = "tidecheck.code-analysis.max-file-bytes", defaultValue = "524288000")
+                    long maxFileBytes) {
+        this.process = process;
+        this.timeout = timeout;
+        this.maxFileBytes = maxFileBytes;
+    }
+
+    public List<Finding> run(Path directory) {
+        ProcessResult result = process.run(
+                "semgrep",
+                List.of(
+                        "--json",
+                        "--no-git-ignore",
+                        "--max-target-bytes",
+                        Long.toString(maxFileBytes),
+                        "."),
+                Map.of(),
+                directory,
+                timeout);
+        List<Finding> findings = parse(result.stdoutUtf8(), directory);
+        if (result.exitCode() != 0 && findings.isEmpty()) {
+            throw new IllegalStateException("semgrep exited with code " + result.exitCode());
+        }
+        return findings;
+    }
+
+    public static List<Finding> parse(String json, Path sourceRoot) {
+        JsonNode root;
+        try {
+            root = JSON.readTree(json);
+        } catch (JsonProcessingException exception) {
+            throw new IllegalArgumentException("Invalid Semgrep JSON report", exception);
+        }
+        JsonNode results = root == null ? null : root.get("results");
+        if (results == null || !results.isArray()) {
+            throw new IllegalArgumentException("Semgrep JSON report has no results array");
+        }
+
+        Path normalizedRoot = sourceRoot.toAbsolutePath().normalize();
+        List<Finding> findings = new ArrayList<>();
+        for (JsonNode result : results) {
+            Finding finding = normalize(result, normalizedRoot);
+            if (finding != null) {
+                findings.add(finding);
+            }
+        }
+        return List.copyOf(findings);
+    }
+
+    private static Finding normalize(JsonNode result, Path sourceRoot) {
+        if (result == null || !result.isObject()) {
+            return null;
+        }
+        String ruleId = text(result.get("check_id"));
+        String rawPath = text(result.get("path"));
+        JsonNode extra = result.get("extra");
+        JsonNode start = result.get("start");
+        JsonNode end = result.get("end");
+        if (ruleId == null || rawPath == null || extra == null || !extra.isObject()
+                || start == null || end == null) {
+            return null;
+        }
+        int startLine = positiveLine(start.get("line"));
+        int endLine = positiveLine(end.get("line"));
+        String message = text(extra.get("message"));
+        if (startLine == 0 || endLine == 0 || message == null) {
+            return null;
+        }
+        String filePath = relativePath(rawPath, sourceRoot);
+        if (filePath == null) {
+            return null;
+        }
+
+        return new Finding(
+                cap(ruleId),
+                normalizeSeverity(text(extra.get("severity"))),
+                filePath,
+                startLine,
+                Math.max(startLine, endLine),
+                cap(message),
+                cap(text(extra.get("lines"))));
+    }
+
+    private static int positiveLine(JsonNode value) {
+        return value != null && value.canConvertToInt() && value.asInt() > 0
+                ? value.asInt()
+                : 0;
+    }
+
+    private static String text(JsonNode value) {
+        return value != null && value.isTextual() && !value.asText().isBlank()
+                ? value.asText()
+                : null;
+    }
+
+    private static String relativePath(String rawPath, Path sourceRoot) {
+        try {
+            Path path = Path.of(rawPath);
+            Path resolved = path.isAbsolute()
+                    ? path.normalize()
+                    : sourceRoot.resolve(path).normalize();
+            if (!resolved.startsWith(sourceRoot)) {
+                return null;
+            }
+            String relative = sourceRoot.relativize(resolved).toString().replace('\\', '/');
+            return relative.isBlank() ? null : cap(relative);
+        } catch (RuntimeException exception) {
+            return null;
+        }
+    }
+
+    private static String normalizeSeverity(String rawSeverity) {
+        if (rawSeverity == null) {
+            return "UNKNOWN";
+        }
+        return switch (rawSeverity.trim().toUpperCase(Locale.ROOT)) {
+            case "ERROR", "HIGH" -> "HIGH";
+            case "WARNING", "MEDIUM" -> "MEDIUM";
+            case "CRITICAL" -> "CRITICAL";
+            case "LOW" -> "LOW";
+            case "INFO" -> "INFO";
+            default -> "UNKNOWN";
+        };
+    }
+
+    private static String cap(String value) {
+        return value == null || value.length() <= MAX_TEXT_LENGTH
+                ? value
+                : value.substring(0, MAX_TEXT_LENGTH);
+    }
+
+    public record Finding(
+            String ruleId,
+            String severity,
+            String filePath,
+            int startLine,
+            int endLine,
+            String message,
+            String codeSnippet) {
+    }
+}

@@ -439,6 +439,12 @@ export interface MessageSchema {
   findings: {
     title: string
     description: string
+    sourceFilter: string
+    containerSource: string
+    codeSource: string
+    repository: string
+    fileLocation: string
+    ruleId: string
     searchPlaceholder: string
     severity: string
     status: string

@@ -9,8 +9,9 @@ Container CVE analysis for registry images and docker-archive imports. Tidecheck
 - **Access control & SSO**: Role-based local accounts (`ADMIN` / `MEMBER`), self-service password rotation at `/account`, admin account lifecycle management at `/users`, and optional single-provider OpenID Connect (OIDC) SSO via `TIDECHECK_OIDC_*` (`<base>/api/auth/oidc/callback`).
 - **Settings & AI assistance**: Database-backed settings (`app_settings`) managed by administrators at `/settings` (default scanners, AI provider mode `none` | `builtin` | `openai-compatible`, pinned model, and write-only server-side API key). AI Chat stays hidden from navigation until a provider is configured in Settings, and findings expose streaming advisory AI explanations in Vulnerabilities and Image Detail when enabled.
 - **Registries**: Docker Hub, GHCR, GitLab, Gitea/Forgejo, generic OCI, Nexus3, Azure Container Registry and Google Artifact Registry, each with its own validation adapter (local checks only; no network calls during validation).
+- **Repository code analysis**: Configure a separate Git source and branch for a repository, then queue Semgrep analysis from its detail page. Findings and job history are kept separate from container-image findings; Git credentials are encrypted at rest and write-only.
 
-See [docs/configuration.md](docs/configuration.md) for environment variables, roles, SSO, persisted settings, TLS and rollback, and [docs/license.md](docs/license.md) for provenance.
+See [docs/configuration.md](docs/configuration.md) for environment variables, repository code-analysis setup and limits, roles, SSO, persisted settings, TLS and rollback, and [docs/license.md](docs/license.md) for provenance.
 
 ## Repository layout
 

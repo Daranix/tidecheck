@@ -30,6 +30,9 @@
 | `TIDECHECK_SCHEDULER_RECONCILE_INTERVAL` | `5m` | How often Quartz triggers are re-aligned with the `schedules` table. |
 | `TIDECHECK_SCHEDULER_CHECKIN_INTERVAL` | `15000` | Quartz cluster check-in interval in milliseconds. |
 | `TIDECHECK_SCHEDULER_INSTANCE_ID` | `AUTO` | Quartz node identity; `AUTO` derives a unique id per node. |
+| `TIDECHECK_CODE_ANALYSIS_TIMEOUT` | `PT10M` | Maximum runtime for each Git or Semgrep process used by repository code analysis (ISO-8601 duration). |
+| `TIDECHECK_CODE_ANALYSIS_MAX_FILE_BYTES` | `524288000` (500 MiB) | Maximum size of an individual file Semgrep analyzes; larger files are skipped. |
+| `SEMGREP_VERSION` | `1.144.0` | Semgrep CLI version installed when building the unified Docker image. |
 
 ## Operator accounts, roles, and password management
 
@@ -114,6 +117,18 @@ Each type has a `RegistryAdapter` that validates the URL host/path and the crede
 | `GAR` | `*-docker.pkg.dev` | JWT |
 
 Validation never contacts the registry and never returns the stored secret; only a fingerprint is exposed. Credentials remain AES-GCM encrypted at rest.
+
+## Repository code analysis
+
+Code analysis uses a Git source configured independently from the registry URL. In **Repositories → repository details**, set the source URL and branch, then save and use **Analyze code**. The branch defaults to `main`. Git source URLs must use HTTP(S) or SSH and are validated locally; the API does not contact the remote until a job runs.
+
+An optional Git credential supports private HTTP(S) sources. Credentials are encrypted at rest with the application credential key, are write-only (never returned by API responses), and are not placed in the clone command line. SSH URLs do not use the HTTP credential field; configure any required SSH access in the runtime environment. Removing the source or clearing its credential is available from the repository settings.
+
+Jobs run asynchronously with the bundled Git CLI and Semgrep CLI (`1.144.0` by default). They record the selected branch, checked-out commit, status, timestamps, finding counts, and normalized findings. Findings include the Semgrep rule, severity, repository-relative path, line range, message, and code snippet; displayed text fields are capped at 500 characters. They are stored separately from image scan findings.
+
+Each Git or Semgrep process is limited to 10 minutes by default (`TIDECHECK_CODE_ANALYSIS_TIMEOUT`). Semgrep skips individual files larger than 500 MiB by default (`TIDECHECK_CODE_ANALYSIS_MAX_FILE_BYTES`). Adjust these values in the Compose environment for workload needs; Semgrep and Git must be present on `PATH` when running outside the bundled image. `SEMGREP_VERSION` changes the Semgrep version at image build time, not runtime.
+
+Failed jobs retain a concise `errorMessage` diagnostic prefixed with the stage (`git:`, `semgrep:`, or `interrupted:`). For example, a missing branch or an inaccessible remote fails during checkout; malformed Semgrep JSON or a non-zero run with no findings fails during analysis. Review the job history on the repository detail page for status and diagnostics. Job and finding history is deleted with its repository.
 
 ## Scanners
 

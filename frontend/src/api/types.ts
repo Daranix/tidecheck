@@ -147,6 +147,7 @@ export interface ImageView {
 }
 
 export interface FindingView {
+  source?: 'CONTAINER'
   id: number
   scanJobId: number
   scanner: string
@@ -155,6 +156,23 @@ export interface FindingView {
   component: string
   version: string | null
   detail: string | null
+  status: FindingStatus
+  createdAt: string
+}
+
+export interface CodeFindingView {
+  source: 'CODE'
+  id: number
+  repositoryId: number
+  repositoryName: string
+  analysisJobId: number
+  ruleId: string
+  severity: Severity
+  filePath: string
+  startLine: number
+  endLine: number
+  message: string
+  codeSnippet: string | null
   status: FindingStatus
   createdAt: string
 }

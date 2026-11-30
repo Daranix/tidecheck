@@ -30,7 +30,7 @@ const emptyDashboard: DashboardView = {
 describe('Pinia stores', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    vi.clearAllMocks()
+    vi.resetAllMocks()
   })
 
   afterEach(() => {
@@ -151,22 +151,24 @@ describe('Pinia stores', () => {
         createdAt: '2026-11-18T10:00:00Z',
       },
     ]
+    const filteredFindings = sampleFindings.filter((finding) => finding.component === 'openssl')
     mockedApiFetch
-      .mockResolvedValueOnce(sampleFindings)
+      .mockResolvedValueOnce(filteredFindings)
       .mockResolvedValueOnce(undefined)
-      .mockResolvedValueOnce(sampleFindings)
+      .mockResolvedValueOnce(filteredFindings)
 
     const findings = useFindingsStore()
     findings.severity = 'CRITICAL'
     findings.status = 'OPEN'
     findings.imageId = 9
+    findings.searchQuery = 'openssl'
     await findings.load()
 
-    expect(mockedApiFetch).toHaveBeenCalledWith('/findings?severity=CRITICAL&status=OPEN&imageId=9', {
-      signal: expect.any(AbortSignal),
-    })
+    expect(mockedApiFetch).toHaveBeenCalledWith(
+      '/findings?severity=CRITICAL&status=OPEN&imageId=9&q=openssl',
+      { signal: expect.any(AbortSignal) },
+    )
     expect(findings.loadStatus).toBe('success')
-    findings.searchQuery = 'openssl'
     expect(findings.filteredItems).toHaveLength(1)
     expect(findings.filteredItems[0].vulnId).toBe('CVE-2026-0001')
 

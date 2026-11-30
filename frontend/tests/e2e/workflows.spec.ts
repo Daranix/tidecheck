@@ -15,6 +15,7 @@ interface Fixtures {
   repositories?: Array<Record<string, unknown>>
   schedules?: Array<Record<string, unknown>>
   findings?: Array<Record<string, unknown>>
+  codeFindings?: Array<Record<string, unknown>>
   scanOverview?: Array<Record<string, unknown>>
   scanHistory?: Array<Record<string, unknown>>
 }
@@ -63,6 +64,7 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
   let codeAnalysisHistoryReads = 0
   const schedules = [...(fixtures.schedules ?? [])]
   const findings = [...(fixtures.findings ?? [])]
+  const codeFindings = [...(fixtures.codeFindings ?? [])]
   const scanOverview = [...(fixtures.scanOverview ?? [])]
   const scanHistory = [...(fixtures.scanHistory ?? [])]
 
@@ -324,6 +326,29 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
       const id = Number(path.split('/')[2])
       const index = repositories.findIndex((item) => Number(item.id) === id)
       if (index >= 0) repositories.splice(index, 1)
+      return route.fulfill(json({}, 204))
+    }
+    if (path === '/code-findings' && method === 'GET') {
+      const pageNumber = Number(url.searchParams.get('page') ?? 1)
+      const pageSize = Number(url.searchParams.get('size') ?? 100)
+      const status = url.searchParams.get('status')
+      const filtered = status
+        ? codeFindings.filter((finding) => finding.status === status)
+        : codeFindings
+      const start = (pageNumber - 1) * pageSize
+      return route.fulfill(json({
+        items: filtered.slice(start, start + pageSize),
+        totalItems: filtered.length,
+        totalPages: Math.max(1, Math.ceil(filtered.length / pageSize)),
+        page: pageNumber,
+        size: pageSize,
+      }))
+    }
+    if (path.startsWith('/code-findings/') && path.endsWith('/status') && method === 'PATCH') {
+      const id = Number(path.split('/')[2])
+      const body = request.postDataJSON() as { status: string }
+      const finding = codeFindings.find((item) => Number(item.id) === id)
+      if (finding) finding.status = body.status
       return route.fulfill(json({}, 204))
     }
     if (path === '/findings') return route.fulfill(json(findings))
@@ -600,6 +625,64 @@ test('triage opens finding details and changes status', async ({ page }) => {
   await expect(page.getByRole('combobox', { name: 'CVE-2026-0001 Status' })).toContainText('IGNORED')
 })
 
+test('code findings are separately filtered and triaged without changing container findings', async ({ page }) => {
+  await stubApi(page, {
+    findings: [{
+      id: 5,
+      scanJobId: 1,
+      scanner: 'trivy',
+      vulnId: 'CVE-2026-0001',
+      severity: 'HIGH',
+      component: 'openssl',
+      version: '3.0.1',
+      detail: 'OpenSSL buffer overflow advisory detail',
+      status: 'OPEN',
+      createdAt: '2026-11-18T10:00:00Z',
+    }],
+    codeFindings: [{
+      source: 'CODE',
+      id: 77,
+      repositoryId: 1,
+      repositoryName: 'Acme source',
+      analysisJobId: 44,
+      ruleId: 'javascript.lang.security.audit.eval-detected',
+      severity: 'HIGH',
+      filePath: 'src/server.ts',
+      startLine: 12,
+      endLine: 12,
+      message: 'Avoid evaluating user input.',
+      codeSnippet: 'eval(input)',
+      status: 'OPEN',
+      createdAt: '2026-11-18T10:00:00Z',
+    }],
+  })
+
+  await page.goto('/vulnerabilities')
+  await expect(page.getByRole('link', { name: 'CVE-2026-0001' })).toBeVisible()
+  await expect(page.getByText('javascript.lang.security.audit.eval-detected')).toHaveCount(0)
+
+  await selectOption(page, page, 'Finding source', 'Code')
+  await expect(page.getByRole('table').getByText('Code', { exact: true })).toBeVisible()
+  await expect(page.getByRole('link', {
+    name: 'javascript.lang.security.audit.eval-detected',
+  })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'CVE-2026-0001' })).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'View finding details' }).click()
+  const detailSheet = page.getByRole('dialog')
+  await expect(detailSheet.getByText('Acme source')).toBeVisible()
+  await expect(detailSheet.getByText('src/server.ts:12')).toBeVisible()
+  await selectOption(
+    detailSheet,
+    page,
+    'javascript.lang.security.audit.eval-detected Status',
+    'TRIAGED',
+  )
+  await expect(detailSheet.getByRole('combobox', {
+    name: 'javascript.lang.security.audit.eval-detected Status',
+  })).toContainText('TRIAGED')
+})
+
 test('vulnerabilities images tab shows last scan status, failure reason, and history', async ({ page }) => {
   const failedJob = {
     id: 42,
@@ -774,6 +857,8 @@ test('configuring AI provider unlocks AI Chat without reload and enables finding
 
   await nav.getByRole('link', { name: 'Settings' }).click()
   await expect(page).toHaveURL(/\/settings$/)
+  await page.getByRole('tab', { name: 'AI' }).click()
+  await expect(page).toHaveURL(/\/settings\/ai$/)
 
   await selectOption(page, page, 'Provider mode', 'OpenAI-compatible endpoint')
   await page.getByLabel('Endpoint URL').fill('https://llm.example.com/v1')
@@ -846,6 +931,7 @@ test('admin user creation and member read-only gating across Users and Settings'
   await nav.getByRole('link', { name: 'Settings' }).click()
   await expect(page.getByText('Only administrators can modify General and AI Provider settings.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Save general settings' })).toBeDisabled()
+  await page.getByRole('tab', { name: 'AI' }).click()
   await expect(page.getByRole('button', { name: 'Save AI settings' })).toBeDisabled()
 })
 

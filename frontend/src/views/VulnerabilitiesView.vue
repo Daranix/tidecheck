@@ -13,10 +13,13 @@ import type { AcceptableValue } from 'reka-ui'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter, type LocationQuery } from 'vue-router'
+import { apiFetch } from '@/api/client'
 import type {
+  CodeFindingView,
   FindingView,
   ImageScanOverviewView,
   ImageView,
+  PageView,
   Severity,
 } from '@/api/types'
 import TriggerScanSheet from '@/components/images/TriggerScanSheet.vue'
@@ -93,6 +96,7 @@ const SEVERITY_COLOR: Record<Severity, string> = {
 }
 
 type VulnerabilityTab = 'findings' | 'images'
+type FindingSource = 'CONTAINER' | 'CODE'
 
 const findings = useFindingsStore()
 const images = useImagesStore()
@@ -106,17 +110,29 @@ const { severityLabels } = useDomainLabels()
 const activeTab = shallowRef<VulnerabilityTab>(
   route.query.tab === 'images' ? 'images' : 'findings',
 )
+const findingSource = shallowRef<FindingSource>('CONTAINER')
 const detailOpen = shallowRef(false)
 const selectedFindingId = shallowRef<number | null>(null)
+const selectedCodeFindingId = shallowRef<number | null>(null)
+const codeFindings = shallowRef<CodeFindingView[]>([])
+const codeFindingsLoading = shallowRef(false)
+const codeFindingsError = shallowRef<string | null>(null)
+const codeFindingsPage = shallowRef(1)
+const codeFindingsPageSize = shallowRef(100)
+const codeFindingsTotalItems = shallowRef(0)
+const codeFindingsTotalPages = shallowRef(1)
 const scanSheetOpen = shallowRef(false)
 const scanTarget = shallowRef<Pick<ImageView, 'id' | 'reference' | 'architecture'> | null>(null)
 const historyOpen = shallowRef(false)
 const historyTarget = shallowRef<{ id: number; reference: string } | null>(null)
 const scanFilter = shallowRef<ScanFilter>('all')
 
-const selectedFinding = computed<FindingView | null>(
-  () => findings.items.find((item) => item.id === selectedFindingId.value) ?? null,
-)
+const selectedFinding = computed<FindingView | CodeFindingView | null>(() => {
+  if (selectedCodeFindingId.value !== null) {
+    return codeFindings.value.find((item) => item.id === selectedCodeFindingId.value) ?? null
+  }
+  return findings.items.find((item) => item.id === selectedFindingId.value) ?? null
+})
 
 const severityChartSegments = computed<DonutSegment[]>(() => {
   const counts = new Map<Severity, number>()
@@ -216,6 +232,42 @@ function onFindingsPageChange(nextPage: number): void {
   listQuery.setPage(nextPage)
 }
 
+let codeFindingsRequestId = 0
+
+async function loadCodeFindings(): Promise<void> {
+  const requestId = ++codeFindingsRequestId
+  const params = new URLSearchParams({
+    page: String(codeFindingsPage.value),
+    size: String(codeFindingsPageSize.value),
+  })
+  if (findings.severity) params.set('severity', findings.severity)
+  if (findings.status) params.set('status', findings.status)
+  if (findings.searchQuery.trim()) params.set('q', findings.searchQuery.trim())
+
+  codeFindingsLoading.value = true
+  codeFindingsError.value = null
+  try {
+    const result = await apiFetch<PageView<CodeFindingView>>(`/code-findings?${params.toString()}`)
+    if (requestId !== codeFindingsRequestId) return
+    codeFindings.value = result.items
+    codeFindingsTotalItems.value = result.totalItems
+    codeFindingsTotalPages.value = result.totalPages
+    codeFindingsPage.value = result.page
+    codeFindingsPageSize.value = result.size
+  } catch (cause) {
+    if (requestId === codeFindingsRequestId) {
+      codeFindingsError.value = cause instanceof Error ? cause.message : String(cause)
+    }
+  } finally {
+    if (requestId === codeFindingsRequestId) codeFindingsLoading.value = false
+  }
+}
+
+function onFindingSourceChange(value: AcceptableValue): void {
+  findingSource.value = value === 'CODE' ? 'CODE' : 'CONTAINER'
+  codeFindingsPage.value = 1
+}
+
 const hasActiveFilters = computed(
   () => Boolean(findings.severity || findings.status || findings.imageId || findings.searchQuery.trim()),
 )
@@ -293,6 +345,21 @@ watchDebounced(
   { debounce: 250 },
 )
 
+watch(
+  [
+    findingSource,
+    codeFindingsPage,
+    codeFindingsPageSize,
+    () => findings.severity,
+    () => findings.status,
+    () => findings.searchQuery,
+  ],
+  ([source]) => {
+    if (source === 'CODE') void loadCodeFindings()
+  },
+  { immediate: true },
+)
+
 watch(activeTab, (tab) => {
   syncTabQuery()
   if (tab === 'images') {
@@ -353,11 +420,29 @@ function resetFilters(): void {
 }
 
 function openDetails(finding: FindingView): void {
+  findingSource.value = 'CONTAINER'
   selectedFindingId.value = finding.id
+  selectedCodeFindingId.value = null
   detailOpen.value = true
   if (String(route.query.findingId ?? '') !== String(finding.id)) {
+    const query: LocationQuery = { ...route.query }
+    delete query.codeFindingId
     void router.replace({
-      query: { ...route.query, findingId: String(finding.id) },
+      query: { ...query, findingId: String(finding.id) },
+    })
+  }
+}
+
+function openCodeDetails(finding: CodeFindingView): void {
+  findingSource.value = 'CODE'
+  selectedCodeFindingId.value = finding.id
+  selectedFindingId.value = null
+  detailOpen.value = true
+  if (String(route.query.codeFindingId ?? '') !== String(finding.id)) {
+    const query: LocationQuery = { ...route.query }
+    delete query.findingId
+    void router.replace({
+      query: { ...query, codeFindingId: String(finding.id) },
     })
   }
 }
@@ -372,10 +457,21 @@ watch(
   },
 )
 
+watch(
+  [() => route.query.codeFindingId, codeFindings],
+  ([findingId]) => {
+    if (typeof findingId !== 'string') return
+    const id = Number(findingId)
+    const finding = codeFindings.value.find((item) => item.id === id)
+    if (finding) openCodeDetails(finding)
+  },
+)
+
 watch(detailOpen, (open) => {
-  if (!open && route.query.findingId) {
+  if (!open && (route.query.findingId || route.query.codeFindingId)) {
     const query: LocationQuery = { ...route.query }
     delete query.findingId
+    delete query.codeFindingId
     void router.replace({ query })
   }
 })
@@ -383,6 +479,10 @@ watch(detailOpen, (open) => {
 function explainFinding(finding: FindingView): void {
   openDetails(finding)
   void findings.explain(finding.id)
+}
+
+function onCodeFindingStatusChange(): void {
+  void loadCodeFindings()
 }
 
 function refreshOverview(): void {
@@ -440,7 +540,29 @@ function onScanQueued(): void {
 
       <TabsContent value="findings" class="flex flex-col gap-6">
         <search>
-          <div class="grid gap-4 rounded-xl border border-border bg-card p-4 sm:grid-cols-2 xl:grid-cols-[1fr_12rem_12rem_14rem_auto] xl:items-end">
+          <div class="grid gap-4 rounded-xl border border-border bg-card p-4 sm:grid-cols-2 xl:grid-cols-[12rem_1fr_12rem_12rem_14rem_auto] xl:items-end">
+            <Field>
+              <FieldLabel for="filter-finding-source">{{ t('findings.sourceFilter') }}</FieldLabel>
+              <Select
+                :model-value="findingSource"
+                @update:model-value="onFindingSourceChange"
+              >
+                <SelectTrigger
+                  id="filter-finding-source"
+                  class="w-full"
+                  :aria-label="t('findings.sourceFilter')"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="CONTAINER">{{ t('findings.containerSource') }}</SelectItem>
+                    <SelectItem value="CODE">{{ t('findings.codeSource') }}</SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </Field>
+
             <Field>
               <FieldLabel for="findings-search">{{ t('findings.vulnerability') }}</FieldLabel>
               <InputGroup>
@@ -479,7 +601,7 @@ function onScanQueued(): void {
               </Select>
             </Field>
 
-            <Field>
+            <Field v-if="findingSource === 'CONTAINER'">
               <FieldLabel for="filter-image">{{ t('findings.imageFilter') }}</FieldLabel>
               <Select
                 :model-value="findings.imageId ? String(findings.imageId) : ALL_SENTINEL"
@@ -512,7 +634,7 @@ function onScanQueued(): void {
         </search>
 
         <section
-          v-if="findings.filteredItems.length"
+          v-if="findingSource === 'CONTAINER' && findings.filteredItems.length"
           class="grid gap-4 lg:grid-cols-2"
         >
           <Card>
@@ -544,18 +666,27 @@ function onScanQueued(): void {
           </Card>
         </section>
 
-        <Alert v-if="findings.error" variant="destructive">
+        <Alert v-if="findingSource === 'CONTAINER' && findings.error" variant="destructive">
           <AlertCircle aria-hidden="true" />
           <AlertTitle>{{ t('common.errorPrefix') }}</AlertTitle>
           <AlertDescription>{{ findings.error }}</AlertDescription>
         </Alert>
 
-        <Card v-if="findings.loading && !findings.items.length">
+        <Alert v-if="findingSource === 'CODE' && codeFindingsError" variant="destructive">
+          <AlertCircle aria-hidden="true" />
+          <AlertTitle>{{ t('common.errorPrefix') }}</AlertTitle>
+          <AlertDescription>{{ codeFindingsError }}</AlertDescription>
+        </Alert>
+
+        <Card v-if="findingSource === 'CONTAINER' && findings.loading && !findings.items.length">
+          <TableSkeleton :rows="6" :columns="6" />
+        </Card>
+        <Card v-else-if="findingSource === 'CODE' && codeFindingsLoading && !codeFindings.length">
           <TableSkeleton :rows="6" :columns="6" />
         </Card>
 
         <DataTableContainer
-          v-else-if="findings.filteredItems.length"
+          v-if="findingSource === 'CONTAINER' && findings.filteredItems.length"
           :aria-label="t('findings.title')"
         >
           <Table>
@@ -651,7 +782,7 @@ function onScanQueued(): void {
         </DataTableContainer>
 
         <TablePagination
-          v-if="findings.filteredItems.length"
+          v-if="findingSource === 'CONTAINER' && findings.filteredItems.length"
           :page="findingsPage"
           :page-size="findingsPageSize"
           :total-items="findings.totalItems"
@@ -660,8 +791,92 @@ function onScanQueued(): void {
           @update:page-size="(size) => listQuery.setPageSize(size)"
         />
 
+        <DataTableContainer
+          v-if="findingSource === 'CODE' && codeFindings.length"
+          :aria-label="t('findings.title')"
+        >
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{{ t('findings.severity') }}</TableHead>
+                <TableHead>{{ t('findings.ruleId') }}</TableHead>
+                <TableHead>{{ t('findings.repository') }}</TableHead>
+                <TableHead>{{ t('findings.fileLocation') }}</TableHead>
+                <TableHead>{{ t('findings.status') }}</TableHead>
+                <TableHead>{{ t('findings.created') }}</TableHead>
+                <TableHead class="text-right">{{ t('common.actions') }}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow v-for="finding in codeFindings" :key="finding.id">
+                <TableCell>
+                  <SeverityBadge :severity="finding.severity" />
+                </TableCell>
+                <TableCell>
+                  <div class="flex flex-col items-start gap-1">
+                    <Badge variant="secondary">{{ t('findings.codeSource') }}</Badge>
+                    <RouterLink
+                      :to="{ name: 'vulnerabilities', query: { ...route.query, codeFindingId: String(finding.id) } }"
+                      class="cursor-pointer font-mono text-xs font-medium text-foreground underline-offset-4 hover:text-primary hover:underline"
+                      @click="openCodeDetails(finding)"
+                    >
+                      {{ finding.ruleId }}
+                    </RouterLink>
+                  </div>
+                </TableCell>
+                <TableCell class="text-sm">{{ finding.repositoryName }}</TableCell>
+                <TableCell class="font-mono text-xs text-muted-foreground">
+                  {{ finding.filePath }}:{{ finding.startLine }}<template v-if="finding.endLine !== finding.startLine">–{{ finding.endLine }}</template>
+                </TableCell>
+                <TableCell>
+                  <Badge variant="outline">{{ finding.status }}</Badge>
+                </TableCell>
+                <TableCell class="text-xs">
+                  <TimestampCell :value="finding.createdAt" mode="relative" />
+                </TableCell>
+                <TableCell class="text-right" @click.stop>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    :aria-label="t('findings.openDetails')"
+                    @click="openCodeDetails(finding)"
+                  >
+                    <Eye data-icon="inline-start" aria-hidden="true" />
+                    {{ t('findings.detail') }}
+                  </Button>
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </DataTableContainer>
+
+        <TablePagination
+          v-if="findingSource === 'CODE' && codeFindings.length"
+          v-model:page="codeFindingsPage"
+          v-model:page-size="codeFindingsPageSize"
+          :total-items="codeFindingsTotalItems"
+          :total-pages="codeFindingsTotalPages"
+        />
+
         <Empty
-          v-else-if="!findings.loading"
+          v-if="findingSource === 'CONTAINER' && !findings.loading && !findings.filteredItems.length"
+          class="border border-dashed border-border bg-card py-12"
+        >
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <ShieldAlert aria-hidden="true" />
+            </EmptyMedia>
+            <EmptyTitle>{{ t('findings.empty') }}</EmptyTitle>
+          </EmptyHeader>
+          <EmptyContent v-if="hasActiveFilters">
+            <Button type="button" variant="outline" @click="resetFilters">
+              {{ t('findings.clearFilters') }}
+            </Button>
+          </EmptyContent>
+        </Empty>
+        <Empty
+          v-else-if="findingSource === 'CODE' && !codeFindingsLoading && !codeFindingsError && !codeFindings.length"
           class="border border-dashed border-border bg-card py-12"
         >
           <EmptyHeader>
@@ -700,6 +915,7 @@ function onScanQueued(): void {
     <FindingDetailSheet
       v-model:open="detailOpen"
       :finding="selectedFinding"
+      @code-status-change="onCodeFindingStatusChange"
     />
 
     <TriggerScanSheet
