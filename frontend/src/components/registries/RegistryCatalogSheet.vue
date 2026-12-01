@@ -2,7 +2,7 @@
 import { AlertCircle, ChevronDown, ChevronRight, Container, Plus, Radar } from '@lucide/vue'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { toast } from 'vue-sonner'
-import type { RepositoryCatalogView, RepositoryView } from '@/api/types'
+import type { ContainerRegistryView, RegistryCatalogView } from '@/api/types'
 import TablePagination from '@/components/shared/TablePagination.vue'
 import TableSkeleton from '@/components/shared/TableSkeleton.vue'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -30,22 +30,22 @@ import { usePagination } from '@/composables/usePagination'
 import { useTidecheckI18n } from '@/i18n'
 import { SUPPORTED_ARCHITECTURES, type ImageArchitecture } from '@/schemas/constants'
 import { useImagesStore } from '@/stores/images'
-import { useRepositoriesStore } from '@/stores/repositories'
+import { useRegistriesStore } from '@/stores/registries'
 
 const open = defineModel<boolean>('open', { default: false })
 
-const { repository } = defineProps<{
-  repository: RepositoryView | null
+const { registry } = defineProps<{
+  registry: ContainerRegistryView | null
 }>()
 
-const repositories = useRepositoriesStore()
+const registries = useRegistriesStore()
 const images = useImagesStore()
 const { t } = useTidecheckI18n()
 
 const loading = shallowRef(false)
 const registering = shallowRef(false)
 const error = shallowRef<string | null>(null)
-const catalog = shallowRef<RepositoryCatalogView | null>(null)
+const catalog = shallowRef<RegistryCatalogView | null>(null)
 const selected = ref<Set<string>>(new Set())
 const expandedImages = ref<Set<string>>(new Set())
 const tagsByImage = ref<Record<string, string[]>>({})
@@ -104,7 +104,7 @@ const allSelected = computed(
 )
 
 watch(
-  () => [open.value, repository?.id] as const,
+  () => [open.value, registry?.id] as const,
   ([isOpen, repoId]) => {
     if (isOpen && repoId) {
       void loadCatalog(repoId)
@@ -126,7 +126,7 @@ async function loadCatalog(repoId: number): Promise<void> {
   selected.value = new Set()
   try {
     const [discovered] = await Promise.all([
-      repositories.discoverCatalog(repoId),
+      registries.discoverCatalog(repoId),
       images.load(),
     ])
     catalog.value = discovered
@@ -162,12 +162,12 @@ async function toggleExpand(baseImage: string): Promise<void> {
   }
   next.add(baseImage)
   expandedImages.value = next
-  if (repository?.id && !loadingTags.value.has(baseImage)) {
+  if (registry?.id && !loadingTags.value.has(baseImage)) {
     const nextLoading = new Set(loadingTags.value)
     nextLoading.add(baseImage)
     loadingTags.value = nextLoading
     try {
-      const fetched = await repositories.fetchImageTags(repository.id, baseImage)
+      const fetched = await registries.fetchImageTags(registry.id, baseImage)
       if (fetched.length > 0) {
         tagsByImage.value = { ...tagsByImage.value, [baseImage]: fetched }
       }
@@ -216,7 +216,7 @@ async function registerSelected(): Promise<void> {
         // Ignore duplicates or individual registration errors and continue.
       }
     }
-    toast.success(t('repositories.discoverRegistered', { count }))
+    toast.success(t('registries.discoverRegistered', { count }))
     if (count > 0) {
       open.value = false
     }
@@ -232,12 +232,12 @@ async function registerSelected(): Promise<void> {
       <SheetHeader>
         <SheetTitle class="flex items-center gap-2">
           <Radar class="size-4 text-muted-foreground" aria-hidden="true" />
-          {{ t('repositories.discoverTitle') }}
+          {{ t('registries.discoverTitle') }}
         </SheetTitle>
-        <SheetDescription>{{ t('repositories.discoverDescription') }}</SheetDescription>
-        <div v-if="repository" class="flex flex-wrap items-center gap-2 pt-1">
-          <Badge variant="secondary">{{ repository.name }}</Badge>
-          <Badge variant="outline" class="font-mono text-xs">{{ repository.url }}</Badge>
+        <SheetDescription>{{ t('registries.discoverDescription') }}</SheetDescription>
+        <div v-if="registry" class="flex flex-wrap items-center gap-2 pt-1">
+          <Badge variant="secondary">{{ registry.name }}</Badge>
+          <Badge variant="outline" class="font-mono text-xs">{{ registry.url }}</Badge>
         </div>
       </SheetHeader>
 
@@ -257,7 +257,7 @@ async function registerSelected(): Promise<void> {
             <div class="flex flex-wrap items-center justify-between gap-2 border border-border bg-card px-3 py-2">
               <label class="flex cursor-pointer items-center gap-2 text-xs font-medium">
                 <Checkbox :model-value="allSelected" @update:model-value="toggleAll" />
-                {{ t('repositories.discoverSelectAll') }} ({{ discoveredImages.length }})
+                {{ t('registries.discoverSelectAll') }} ({{ discoveredImages.length }})
               </label>
 
               <div class="flex items-center gap-2">
@@ -282,7 +282,7 @@ async function registerSelected(): Promise<void> {
                 >
                   <Spinner v-if="registering" data-icon="inline-start" />
                   <Plus v-else data-icon="inline-start" aria-hidden="true" />
-                  {{ t('repositories.discoverRegister', { count: selected.size }) }}
+                  {{ t('registries.discoverRegister', { count: selected.size }) }}
                 </Button>
               </div>
             </div>
@@ -324,7 +324,7 @@ async function registerSelected(): Promise<void> {
                     </label>
                   </div>
                   <p v-else class="py-1 text-xs text-muted-foreground">
-                    {{ t('repositories.discoverEmpty') }}
+                    {{ t('registries.discoverEmpty') }}
                   </p>
                 </div>
               </div>
@@ -343,7 +343,7 @@ async function registerSelected(): Promise<void> {
               <EmptyMedia variant="icon">
                 <Container aria-hidden="true" />
               </EmptyMedia>
-              <EmptyTitle>{{ t('repositories.discoverEmpty') }}</EmptyTitle>
+              <EmptyTitle>{{ t('registries.discoverEmpty') }}</EmptyTitle>
             </EmptyHeader>
           </Empty>
         </template>

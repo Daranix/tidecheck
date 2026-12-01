@@ -23,15 +23,15 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { useTidecheckI18n } from '@/i18n'
-import { useRepositoriesStore } from '@/stores/repositories'
+import { useCodeRepositoriesStore } from '@/stores/codeRepositories'
 
 const open = defineModel<boolean>('open', { default: false })
 const props = defineProps<{
-  repositoryId: number
+  codeRepositoryId: number
   findingId: string | null
 }>()
 
-const repositories = useRepositoriesStore()
+const codeRepositories = useCodeRepositoriesStore()
 const route = useRoute()
 const { t } = useTidecheckI18n()
 const jobs = shallowRef<CodeAnalysisJobView[]>([])
@@ -66,7 +66,7 @@ function schedulePolling(): void {
 async function loadDetail(jobId: number): Promise<CodeAnalysisDetailView> {
   const cached = detailsByJob.get(jobId)
   if (cached) return cached
-  const detail = await repositories.loadCodeAnalysisDetail(props.repositoryId, jobId)
+  const detail = await codeRepositories.loadCodeAnalysisDetail(props.codeRepositoryId, jobId)
   detailsByJob.set(jobId, detail)
   return detail
 }
@@ -106,7 +106,7 @@ async function loadHistory(findingId: string | null): Promise<void> {
   loading.value = true
   error.value = null
   try {
-    const result = await repositories.loadCodeAnalysisHistory(props.repositoryId)
+    const result = await codeRepositories.loadCodeAnalysisHistory(props.codeRepositoryId)
     jobs.value = result.items
     if (findingId) await revealFinding(findingId)
   } catch (cause) {
@@ -118,8 +118,8 @@ async function loadHistory(findingId: string | null): Promise<void> {
 }
 
 watch(
-  () => [open.value, props.repositoryId, props.findingId] as const,
-  async ([isOpen, _repositoryId, findingId]) => {
+  () => [open.value, props.codeRepositoryId, props.findingId] as const,
+  async ([isOpen, _codeRepositoryId, findingId]) => {
     if (!isOpen) {
       stopPolling()
       return
@@ -138,10 +138,10 @@ onBeforeUnmount(stopPolling)
       <SheetHeader>
         <SheetTitle class="flex items-center gap-2">
           <History class="size-4 text-muted-foreground" aria-hidden="true" />
-          {{ t('repositories.codeAnalysisHistoryTitle') }}
+          {{ t('codeRepositories.codeAnalysisHistoryTitle') }}
         </SheetTitle>
         <SheetDescription>
-          {{ t('repositories.codeAnalysisHistoryDescription') }}
+          {{ t('codeRepositories.codeAnalysisHistoryDescription') }}
         </SheetDescription>
       </SheetHeader>
 
@@ -161,7 +161,7 @@ onBeforeUnmount(stopPolling)
             <EmptyMedia variant="icon">
               <History aria-hidden="true" />
             </EmptyMedia>
-            <EmptyTitle>{{ t('repositories.codeAnalysisHistoryEmpty') }}</EmptyTitle>
+            <EmptyTitle>{{ t('codeRepositories.codeAnalysisHistoryEmpty') }}</EmptyTitle>
           </EmptyHeader>
         </Empty>
 
@@ -174,12 +174,12 @@ onBeforeUnmount(stopPolling)
                   <JobStatusBadge :status="job.status" />
                 </div>
                 <Badge variant="outline">
-                  {{ t('repositories.codeAnalysisFindingsCount', { count: findingCount(job) }) }}
+                  {{ t('codeRepositories.codeAnalysisFindingsCount', { count: findingCount(job) }) }}
                 </Badge>
               </CardHeader>
               <CardContent class="flex flex-col gap-3 pt-0">
                 <p v-if="job.commit" class="truncate font-mono text-xs text-muted-foreground">
-                  {{ t('repositories.codeAnalysisCommit') }}: {{ job.commit }}
+                  {{ t('codeRepositories.codeAnalysisCommit') }}: {{ job.commit }}
                 </p>
                 <p v-if="job.errorMessage" class="text-xs text-destructive">
                   {{ job.errorMessage }}
@@ -188,29 +188,29 @@ onBeforeUnmount(stopPolling)
                   type="button"
                   variant="outline"
                   size="sm"
-                  :aria-label="t('repositories.codeAnalysisViewFindings', { id: job.id })"
+                  :aria-label="t('codeRepositories.codeAnalysisViewFindings', { id: job.id })"
                   @click="showFindings(job.id)"
                 >
                   {{
                     selectedJobId === job.id
-                      ? t('repositories.codeAnalysisHideFindings')
-                      : t('repositories.codeAnalysisViewFindings', { id: job.id })
+                      ? t('codeRepositories.codeAnalysisHideFindings')
+                      : t('codeRepositories.codeAnalysisViewFindings', { id: job.id })
                   }}
                 </Button>
               </CardContent>
             </Card>
             <p v-if="pendingJobs.length" role="status" class="text-xs text-muted-foreground">
-              {{ t('repositories.analyzingCode') }}
+              {{ t('codeRepositories.analyzingCode') }}
             </p>
           </div>
 
           <section
             v-if="selectedDetail"
             class="flex min-w-0 flex-col gap-3"
-            :aria-label="t('repositories.codeAnalysisFindingsTitle')"
+            :aria-label="t('codeRepositories.codeAnalysisFindingsTitle')"
           >
             <h3 class="text-sm font-semibold text-foreground">
-              {{ t('repositories.codeAnalysisFindingsTitle') }}
+              {{ t('codeRepositories.codeAnalysisFindingsTitle') }}
             </h3>
             <Empty
               v-if="!selectedDetail.findings.length"
@@ -218,7 +218,7 @@ onBeforeUnmount(stopPolling)
             >
               <EmptyHeader>
                 <EmptyMedia variant="icon"><Code2 aria-hidden="true" /></EmptyMedia>
-                <EmptyTitle>{{ t('repositories.codeAnalysisFindingsEmpty') }}</EmptyTitle>
+                <EmptyTitle>{{ t('codeRepositories.codeAnalysisFindingsEmpty') }}</EmptyTitle>
               </EmptyHeader>
             </Empty>
             <Card
@@ -231,13 +231,13 @@ onBeforeUnmount(stopPolling)
                   <Badge variant="outline">{{ t(`severity.${finding.severity}`) }}</Badge>
                   <RouterLink
                     :to="{
-                      name: 'repository-detail',
-                      params: { id: repositoryId },
+                      name: 'code-repository-detail',
+                      params: { id: codeRepositoryId },
                       query: { ...route.query, analysisFindingId: String(finding.id) },
                     }"
                     class="font-mono text-xs font-medium text-primary underline-offset-4 hover:underline"
                     :aria-label="
-                      t('repositories.codeAnalysisOpenFinding', { ruleId: finding.ruleId })
+                      t('codeRepositories.codeAnalysisOpenFinding', { ruleId: finding.ruleId })
                     "
                   >
                     {{ finding.ruleId }}
@@ -245,7 +245,7 @@ onBeforeUnmount(stopPolling)
                 </div>
                 <p class="text-xs text-muted-foreground">
                   {{
-                    t('repositories.codeAnalysisFileLocation', {
+                    t('codeRepositories.codeAnalysisFileLocation', {
                       filePath: finding.filePath,
                       startLine: finding.startLine,
                       endLine: finding.endLine,

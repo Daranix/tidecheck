@@ -3,6 +3,7 @@ import {
   BookOpen,
   BotMessageSquare,
   CalendarClock,
+  Code2,
   Container,
   LayoutDashboard,
   LogOut,
@@ -32,7 +33,8 @@ interface NavItem {
     | 'dashboard'
     | 'images'
     | 'vulnerabilities'
-    | 'repositories'
+    | 'registries'
+    | 'codeRepositories'
     | 'scheduledScans'
     | 'aiChat'
     | 'settings'
@@ -71,7 +73,8 @@ const navigation = computed<NavItem[]>(() => {
     { key: 'dashboard', to: '/', icon: LayoutDashboard },
     { key: 'images', to: '/images', icon: Container },
     { key: 'vulnerabilities', to: '/vulnerabilities', icon: ShieldAlert },
-    { key: 'repositories', to: '/repositories', icon: ServerCog },
+    { key: 'registries', to: '/registries', icon: ServerCog },
+    { key: 'codeRepositories', to: '/code-repositories', icon: Code2 },
     { key: 'scheduledScans', to: '/scheduled-scans', icon: CalendarClock },
   ]
   if (settings.aiChatAvailable) {

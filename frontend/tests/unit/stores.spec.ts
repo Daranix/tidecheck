@@ -5,7 +5,7 @@ import type { DashboardView, FindingView, ImageScanOverviewView, JobView } from 
 import { useDashboardStore } from '@/stores/dashboard'
 import { useFindingsStore } from '@/stores/findings'
 import { useImagesStore } from '@/stores/images'
-import { useRepositoriesStore } from '@/stores/repositories'
+import { useRegistriesStore } from '@/stores/registries'
 import { useScansStore } from '@/stores/scans'
 import { useSchedulesStore } from '@/stores/schedules'
 
@@ -196,25 +196,25 @@ describe('Pinia stores', () => {
       .mockResolvedValueOnce({ id: 3 })
       .mockResolvedValueOnce([])
 
-    const repositories = useRepositoriesStore()
-    await repositories.loadTypes()
-    expect(repositories.types).toEqual(['DOCKER_HUB', 'GHCR', 'GENERIC', 'GAR'])
-    expect(mockedApiFetch).toHaveBeenCalledWith('/repositories/types', {
+    const registries = useRegistriesStore()
+    await registries.loadTypes()
+    expect(registries.types).toEqual(['DOCKER_HUB', 'GHCR', 'GENERIC', 'GAR'])
+    expect(mockedApiFetch).toHaveBeenCalledWith('/registries/types', {
       signal: expect.any(AbortSignal),
     })
 
-    const result = await repositories.validate(3)
+    const result = await registries.validate(3)
     expect(result.credentialFingerprint).toBe('fp-1')
-    expect(repositories.validationResults[3]).toEqual(result)
+    expect(registries.validationResults[3]).toEqual(result)
 
-    await repositories.update(3, {
+    await registries.update(3, {
       name: 'prod',
       url: 'https://ghcr.io',
-      repositoryType: 'GHCR',
+      registryType: 'GHCR',
       credential: '',
       clearCredential: true,
     })
-    expect(repositories.validationResults[3]).toBeUndefined()
+    expect(registries.validationResults[3]).toBeUndefined()
   })
 
   it('loads schedule runs, updates schedules, and enqueues a scan', async () => {

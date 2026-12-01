@@ -4,7 +4,7 @@ export type ImageArchitecture = (typeof SUPPORTED_ARCHITECTURES)[number]
 export const SUPPORTED_SCANNERS = ['trivy', 'grype', 'syft', 'dockle'] as const
 export type ScannerName = (typeof SUPPORTED_SCANNERS)[number]
 
-export const REPOSITORY_TYPES = [
+export const REGISTRY_TYPES = [
   'DOCKER_HUB',
   'GHCR',
   'GITLAB',

@@ -17,11 +17,11 @@ describe('i18n', () => {
   })
 
   it('accepts schema keys and rejects keys outside the schema', () => {
-    const valid: MessageKey[] = ['nav.dashboard', 'severity.CRITICAL', 'repositories.types.GHCR']
+    const valid: MessageKey[] = ['nav.dashboard', 'severity.CRITICAL', 'registries.types.GHCR']
     // @ts-expect-error unknown keys are not part of MessageKey
     const invalid: MessageKey[] = ['nav.missing']
     // @ts-expect-error unknown registry types are not part of the schema
-    const invalidType: MessageKey[] = ['repositories.types.NOPE']
+    const invalidType: MessageKey[] = ['registries.types.NOPE']
 
     expect(valid).toHaveLength(3)
     expect(invalidType).toHaveLength(1)
@@ -45,8 +45,8 @@ describe('i18n', () => {
     i18n.global.locale.value = 'es'
 
     expect(i18n.global.t('nav.dashboard')).toBe('Panel')
-    expect(i18n.global.t('repositories.types.DOCKER_HUB')).toBe('Docker Hub')
-    expect(i18n.global.t('repositories.types.GENERIC')).toBe('Registro OCI genérico')
+    expect(i18n.global.t('registries.types.DOCKER_HUB')).toBe('Docker Hub')
+    expect(i18n.global.t('registries.types.GENERIC')).toBe('Registro OCI genérico')
     expect(i18n.global.t('schedules.runSummary', { id: 9, imageId: 4 })).toBe(
       'Ejecución #9 — imagen 4',
     )

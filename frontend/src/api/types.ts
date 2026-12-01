@@ -125,7 +125,7 @@ export interface AiProviderTestResultView {
 export type Severity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'INFO' | 'UNKNOWN'
 export type FindingStatus = 'OPEN' | 'TRIAGED' | 'RESOLVED' | 'IGNORED'
 export type JobStatus = 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED'
-export type RepositoryType =
+export type RegistryType =
   | 'DOCKER_HUB'
   | 'GHCR'
   | 'GITLAB'
@@ -163,8 +163,8 @@ export interface FindingView {
 export interface CodeFindingView {
   source: 'CODE'
   id: number
-  repositoryId: number
-  repositoryName: string
+  codeRepositoryId: number
+  codeRepositoryName: string
   analysisJobId: number
   ruleId: string
   severity: Severity
@@ -177,26 +177,38 @@ export interface CodeFindingView {
   createdAt: string
 }
 
-export interface RepositoryView extends CodeSourceView {
+export interface ContainerRegistryView {
   id: number
   name: string
   url: string
-  repositoryType: RepositoryType
+  registryType: RegistryType
   credentialFingerprint: string | null
   createdAt: string
 }
 
-export interface CodeSourceView {
-  codeSourceUrl: string | null
-  codeSourceBranch: string
-  codeSourceConfigured: boolean
+export interface ContainerRegistryInput {
+  name: string
+  url: string
+  registryType: RegistryType
+  credential: string
+  clearCredential?: boolean
 }
 
-export interface CodeSourceUpdateInput {
-  codeSourceUrl: string | null
-  codeSourceBranch: string
-  codeCredential?: string
-  clearCodeCredential?: boolean
+export interface CodeRepositoryView {
+  id: number
+  name: string
+  gitUrl: string
+  branch: string
+  credentialFingerprint: string | null
+  createdAt: string
+}
+
+export interface CodeRepositoryInput {
+  name: string
+  gitUrl: string
+  branch: string
+  credential: string
+  clearCredential?: boolean
 }
 
 export interface CodeAnalysisJobView {
@@ -226,24 +238,12 @@ export interface CodeAnalysisDetailView {
   findings: CodeAnalysisFindingView[]
 }
 
-export interface RepositoryInput {
-  name: string
-  url: string
-  repositoryType: RepositoryType
-  credential: string
-  clearCredential?: boolean
-  codeSourceUrl?: string | null
-  codeSourceBranch?: string
-  codeCredential?: string
-  clearCodeCredential?: boolean
-}
-
-export interface RepositoryCatalogView {
+export interface RegistryCatalogView {
   images: string[]
   message: string
 }
 
-export interface RepositorySyncView {
+export interface RegistrySyncView {
   discovered: number
   added: number
   message: string

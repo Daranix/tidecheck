@@ -3,7 +3,8 @@ import type { Translate } from '@/i18n'
 import { toZodTypedSchema } from '@/lib/zod-schema'
 import { createLoginSchema } from '@/schemas/auth'
 import { createImportArchiveSchema, createRegisterImageSchema } from '@/schemas/images'
-import { createRepositorySchema } from '@/schemas/repositories'
+import { createCodeRepositorySchema } from '@/schemas/codeRepositories'
+import { createRegistrySchema } from '@/schemas/registries'
 import { createTriggerScanSchema } from '@/schemas/scans'
 import { createScheduleSchema, isValidUnixCron } from '@/schemas/schedules'
 import { createTestI18n } from '../support/i18n'
@@ -43,26 +44,60 @@ describe('Zod validation schemas and vee-validate TypedSchema bridge', () => {
     expect(archiveSchema.safeParse({ file: bad, reference: '', architecture: 'amd64' }).success).toBe(false)
   })
 
-  it('validates repository connections across protocols and required fields', () => {
-    const repoSchema = createRepositorySchema(t)
+  it('validates registry connections across protocols and required fields', () => {
+    const registrySchema = createRegistrySchema(t)
     expect(
-      repoSchema.safeParse({
+      registrySchema.safeParse({
         name: 'ghcr-prod',
         url: 'https://ghcr.io',
-        repositoryType: 'GHCR',
+        registryType: 'GHCR',
         credential: 'token',
         clearCredential: false,
       }).success,
     ).toBe(true)
 
-    const ftpResult = repoSchema.safeParse({
+    const ftpResult = registrySchema.safeParse({
       name: 'bad-proto',
       url: 'ftp://example.com',
-      repositoryType: 'GENERIC',
+      registryType: 'GENERIC',
       credential: '',
       clearCredential: false,
     })
     expect(ftpResult.success).toBe(false)
+  })
+
+  it('validates code repository git URLs and branches', () => {
+    const codeRepoSchema = createCodeRepositorySchema(t)
+
+    expect(
+      codeRepoSchema.safeParse({
+        name: 'checkout-service',
+        gitUrl: 'https://github.com/acme/service.git',
+        branch: 'main',
+        credential: 'token',
+        clearCredential: false,
+      }).success,
+    ).toBe(true)
+
+    expect(
+      codeRepoSchema.safeParse({
+        name: 'scp-style',
+        gitUrl: 'git@github.com:acme/service.git',
+        branch: 'main',
+        credential: '',
+        clearCredential: false,
+      }).success,
+    ).toBe(true)
+
+    expect(
+      codeRepoSchema.safeParse({
+        name: 'invalid',
+        gitUrl: 'ftp://example.com/repo.git',
+        branch: '',
+        credential: '',
+        clearCredential: false,
+      }).success,
+    ).toBe(false)
   })
 
   it('validates cron expressions, schedules, and manual scan requests', () => {

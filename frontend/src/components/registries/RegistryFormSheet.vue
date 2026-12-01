@@ -4,7 +4,7 @@ import type { AcceptableValue } from 'reka-ui'
 import { Field as VeeField, useForm } from 'vee-validate'
 import { computed, shallowRef, useTemplateRef, watch } from 'vue'
 import { toast } from 'vue-sonner'
-import type { RepositoryType, RepositoryView } from '@/api/types'
+import type { ContainerRegistryView, RegistryType } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -40,36 +40,36 @@ import {
 import { Spinner } from '@/components/ui/spinner'
 import { useTidecheckI18n } from '@/i18n'
 import { focusFirstInvalidField, toZodTypedSchema } from '@/lib/zod-schema'
-import { REPOSITORY_TYPES } from '@/schemas/constants'
-import { createRepositorySchema } from '@/schemas/repositories'
-import { useRepositoriesStore } from '@/stores/repositories'
+import { REGISTRY_TYPES } from '@/schemas/constants'
+import { createRegistrySchema } from '@/schemas/registries'
+import { useRegistriesStore } from '@/stores/registries'
 
 const URL_PLACEHOLDER = 'https://registry.example.com'
 
 const open = defineModel<boolean>('open', { default: false })
 
-const { repository = null } = defineProps<{
-  repository?: RepositoryView | null
+const { registry = null } = defineProps<{
+  registry?: ContainerRegistryView | null
 }>()
 
-const repositories = useRepositoriesStore()
+const registries = useRegistriesStore()
 const { t } = useTidecheckI18n()
 
 const formRef = useTemplateRef<HTMLFormElement>('formElement')
 const showCredential = shallowRef(false)
-const isEditing = computed(() => repository !== null)
-const availableTypes = computed<readonly RepositoryType[]>(() =>
-  repositories.types.length ? repositories.types : REPOSITORY_TYPES,
+const isEditing = computed(() => registry !== null)
+const availableTypes = computed<readonly RegistryType[]>(() =>
+  registries.types.length ? registries.types : REGISTRY_TYPES,
 )
 
-const validationSchema = computed(() => toZodTypedSchema(createRepositorySchema(t)))
+const validationSchema = computed(() => toZodTypedSchema(createRegistrySchema(t)))
 
 const { handleSubmit, isSubmitting, resetForm, setFieldValue, values } = useForm({
   validationSchema,
   initialValues: {
     name: '',
     url: '',
-    repositoryType: 'GENERIC' as RepositoryType,
+    registryType: 'GENERIC' as RegistryType,
     credential: '',
     clearCredential: false,
   },
@@ -77,7 +77,7 @@ const { handleSubmit, isSubmitting, resetForm, setFieldValue, values } = useForm
 })
 
 watch(
-  () => [open.value, repository] as const,
+  () => [open.value, registry] as const,
   ([isOpen, target]) => {
     if (!isOpen) return
     showCredential.value = false
@@ -86,7 +86,7 @@ watch(
         values: {
           name: target.name,
           url: target.url,
-          repositoryType: target.repositoryType,
+          registryType: target.registryType,
           credential: '',
           clearCredential: false,
         },
@@ -96,7 +96,7 @@ watch(
         values: {
           name: '',
           url: '',
-          repositoryType: 'GENERIC',
+          registryType: 'GENERIC',
           credential: '',
           clearCredential: false,
         },
@@ -105,13 +105,13 @@ watch(
   },
 )
 
-const selectedRepositoryType = computed(() => values.repositoryType)
+const selectedRegistryType = computed(() => values.registryType)
 const clearCredential = computed(() => Boolean(values.clearCredential))
-const providerHint = computed(() => t(`repositories.providerHints.${selectedRepositoryType.value}`))
+const providerHint = computed(() => t(`registries.providerHints.${selectedRegistryType.value}`))
 
 function onTypeChange(value: AcceptableValue): void {
   if (typeof value === 'string') {
-    setFieldValue('repositoryType', value as RepositoryType, true)
+    setFieldValue('registryType', value as RegistryType, true)
   }
 }
 
@@ -126,23 +126,23 @@ function onClearCredentialChange(checked: boolean | 'indeterminate'): void {
 const submit = handleSubmit(
   async (formValues) => {
     try {
-      if (repository) {
-        await repositories.update(repository.id, {
+      if (registry) {
+        await registries.update(registry.id, {
           name: formValues.name,
           url: formValues.url,
-          repositoryType: formValues.repositoryType,
+          registryType: formValues.registryType,
           credential: formValues.clearCredential ? '' : formValues.credential,
           clearCredential: formValues.clearCredential,
         })
       } else {
-        await repositories.create({
+        await registries.create({
           name: formValues.name,
           url: formValues.url,
-          repositoryType: formValues.repositoryType,
+          registryType: formValues.registryType,
           credential: formValues.credential,
         })
       }
-      toast.success(t('repositories.saved'))
+      toast.success(t('registries.saved'))
       open.value = false
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : t('common.errorPrefix'))
@@ -159,10 +159,10 @@ const submit = handleSubmit(
     <SheetContent class="sm:max-w-md">
       <SheetHeader>
         <SheetTitle>
-          {{ isEditing ? t('repositories.editTitle') : t('repositories.addTitle') }}
+          {{ isEditing ? t('registries.editTitle') : t('registries.addTitle') }}
         </SheetTitle>
         <SheetDescription>
-          {{ isEditing ? t('repositories.editDescription') : t('repositories.addDescription') }}
+          {{ isEditing ? t('registries.editDescription') : t('registries.addDescription') }}
         </SheetDescription>
       </SheetHeader>
 
@@ -181,7 +181,7 @@ const submit = handleSubmit(
             :validate-on-input="false"
           >
             <Field :data-invalid="!!errors.length || undefined" :data-disabled="isEditing || undefined">
-              <FieldLabel for="repo-name">{{ t('repositories.name') }}</FieldLabel>
+              <FieldLabel for="repo-name">{{ t('registries.name') }}</FieldLabel>
               <Input
                 id="repo-name"
                 v-bind="componentField"
@@ -196,17 +196,17 @@ const submit = handleSubmit(
             </Field>
           </VeeField>
 
-          <VeeField v-slot="{ errors }" name="repositoryType">
+          <VeeField v-slot="{ errors }" name="registryType">
             <Field :data-invalid="!!errors.length || undefined">
-              <FieldLabel for="repo-type">{{ t('repositories.type') }}</FieldLabel>
-              <Select :model-value="selectedRepositoryType" @update:model-value="onTypeChange">
-                <SelectTrigger id="repo-type" class="w-full" :aria-label="t('repositories.type')">
+              <FieldLabel for="repo-type">{{ t('registries.type') }}</FieldLabel>
+              <Select :model-value="selectedRegistryType" @update:model-value="onTypeChange">
+                <SelectTrigger id="repo-type" class="w-full" :aria-label="t('registries.type')">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
                     <SelectItem v-for="kind in availableTypes" :key="kind" :value="kind">
-                      {{ t(`repositories.types.${kind}`) }}
+                      {{ t(`registries.types.${kind}`) }}
                     </SelectItem>
                   </SelectGroup>
                 </SelectContent>
@@ -223,7 +223,7 @@ const submit = handleSubmit(
             :validate-on-input="false"
           >
             <Field :data-invalid="!!errors.length || undefined">
-              <FieldLabel for="repo-url">{{ t('repositories.registryUrl') }}</FieldLabel>
+              <FieldLabel for="repo-url">{{ t('registries.registryUrl') }}</FieldLabel>
               <Input
                 id="repo-url"
                 v-bind="componentField"
@@ -244,7 +244,7 @@ const submit = handleSubmit(
               :data-invalid="!!errors.length || undefined"
               :data-disabled="clearCredential || undefined"
             >
-              <FieldLabel for="repo-credential">{{ t('repositories.credential') }}</FieldLabel>
+              <FieldLabel for="repo-credential">{{ t('registries.credential') }}</FieldLabel>
               <InputGroup>
                 <InputGroupInput
                   id="repo-credential"
@@ -252,7 +252,7 @@ const submit = handleSubmit(
                   :type="showCredential ? 'text' : 'password'"
                   autocomplete="off"
                   :disabled="clearCredential"
-                  :placeholder="isEditing ? t('repositories.credentialEditPlaceholder') : ''"
+                  :placeholder="isEditing ? t('registries.credentialEditPlaceholder') : ''"
                   :aria-invalid="errors.length ? 'true' : 'false'"
                 />
                 <InputGroupAddon align="inline-end">
@@ -268,19 +268,19 @@ const submit = handleSubmit(
                   </InputGroupButton>
                 </InputGroupAddon>
               </InputGroup>
-              <FieldDescription>{{ t('repositories.credentialHint') }}</FieldDescription>
+              <FieldDescription>{{ t('registries.credentialHint') }}</FieldDescription>
               <FieldError v-if="errors.length" :errors="errors" />
             </Field>
           </VeeField>
 
-          <Field v-if="isEditing && repository?.credentialFingerprint" orientation="horizontal">
+          <Field v-if="isEditing && registry?.credentialFingerprint" orientation="horizontal">
             <Checkbox
               id="repo-clear-credential"
               :model-value="clearCredential"
               @update:model-value="onClearCredentialChange"
             />
             <FieldLabel for="repo-clear-credential" class="font-normal">
-              {{ t('repositories.clearStoredCredential') }}
+              {{ t('registries.clearStoredCredential') }}
             </FieldLabel>
           </Field>
         </FieldGroup>
@@ -291,7 +291,7 @@ const submit = handleSubmit(
           </Button>
           <Button type="submit" :disabled="isSubmitting">
             <Spinner v-if="isSubmitting" data-icon="inline-start" />
-            {{ isEditing ? t('common.save') : t('repositories.add') }}
+            {{ isEditing ? t('common.save') : t('registries.add') }}
           </Button>
         </SheetFooter>
       </form>

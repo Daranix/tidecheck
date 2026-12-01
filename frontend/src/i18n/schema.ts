@@ -9,7 +9,8 @@ export interface MessageSchema {
     dashboard: string
     images: string
     vulnerabilities: string
-    repositories: string
+    registries: string
+    codeRepositories: string
     scheduledScans: string
     aiChat: string
     settings: string
@@ -68,10 +69,14 @@ export interface MessageSchema {
     architectureInvalid: string
     archiveFileRequired: string
     archiveFileInvalid: string
-    repositoryNameRequired: string
-    repositoryNameTooShort: string
-    repositoryUrlRequired: string
-    repositoryUrlInvalid: string
+    registryNameRequired: string
+    registryNameTooShort: string
+    registryUrlRequired: string
+    registryUrlInvalid: string
+    codeRepositoryNameRequired: string
+    gitUrlRequired: string
+    gitUrlInvalid: string
+    branchRequired: string
     scheduleNameRequired: string
     scheduleNameTooShort: string
     scheduleImageRequired: string
@@ -509,7 +514,7 @@ export interface MessageSchema {
     startScan: string
     scanFailedTitle: string
   }
-  repositories: {
+  registries: {
     title: string
     description: string
     name: string
@@ -563,17 +568,41 @@ export interface MessageSchema {
     syncDone: string
     detailTitle: string
     detailDescription: string
-    codeSourceTitle: string
-    codeSourceDescription: string
-    codeSourceUrl: string
-    codeSourceBranch: string
-    codeCredential: string
-    codeCredentialHint: string
-    clearCodeCredential: string
-    saveCodeSource: string
-    savingCodeSource: string
-    codeSourceSaved: string
-    codeAnalysisTitle: string
+    associatedImages: string
+    associatedImagesEmpty: string
+    created: string
+    validationStatus: string
+    validationValid: string
+    validationInvalid: string
+    notValidated: string
+    validate: string
+    remove: string
+    deleteTitle: string
+    deleteDescription: string
+  }
+  codeRepositories: {
+    title: string
+    description: string
+    name: string
+    gitUrl: string
+    gitUrlHint: string
+    branch: string
+    credential: string
+    credentialHint: string
+    credentialEditPlaceholder: string
+    clearStoredCredential: string
+    add: string
+    addTitle: string
+    addDescription: string
+    edit: string
+    editTitle: string
+    editDescription: string
+    saved: string
+    removed: string
+    empty: string
+    detailTitle: string
+    detailDescription: string
+    created: string
     analyzeCode: string
     analyzingCode: string
     codeAnalysisStarted: string
@@ -588,15 +617,6 @@ export interface MessageSchema {
     codeAnalysisFindingsEmpty: string
     codeAnalysisFileLocation: string
     codeAnalysisOpenFinding: string
-    associatedImages: string
-    associatedImagesEmpty: string
-    created: string
-    validationStatus: string
-    validationValid: string
-    validationInvalid: string
-    notValidated: string
-    validate: string
-    remove: string
     deleteTitle: string
     deleteDescription: string
   }

@@ -12,7 +12,8 @@ interface Fixtures {
   settings?: Record<string, unknown>
   users?: Array<Record<string, unknown>>
   images?: Array<Record<string, unknown>>
-  repositories?: Array<Record<string, unknown>>
+  registries?: Array<Record<string, unknown>>
+  codeRepositories?: Array<Record<string, unknown>>
   schedules?: Array<Record<string, unknown>>
   findings?: Array<Record<string, unknown>>
   codeFindings?: Array<Record<string, unknown>>
@@ -59,7 +60,8 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
   }
   const users = [...(fixtures.users ?? [])]
   const images = [...(fixtures.images ?? [])]
-  const repositories = [...(fixtures.repositories ?? [])]
+  const registries = [...(fixtures.registries ?? [])]
+  const codeRepositories = [...(fixtures.codeRepositories ?? [])]
   const codeAnalysisJobs: Array<Record<string, unknown>> = []
   let codeAnalysisHistoryReads = 0
   const schedules = [...(fixtures.schedules ?? [])]
@@ -240,29 +242,60 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
       if (index >= 0) images.splice(index, 1)
       return route.fulfill(json({}, 204))
     }
-    if (path === '/repositories' && method === 'GET') return route.fulfill(json(repositories))
-    if (path === '/repositories/types' && method === 'GET') {
+    if (path === '/registries' && method === 'GET') return route.fulfill(json(registries))
+    if (path === '/registries/types' && method === 'GET') {
       return route.fulfill(json(['DOCKER_HUB', 'GHCR', 'GITLAB', 'GITEA', 'GENERIC', 'NEXUS3', 'AZURE', 'GAR']))
     }
-    if (path === '/repositories' && method === 'POST') {
-      const body = request.postDataJSON() as { name: string; url: string; repositoryType: string }
+    if (path === '/registries' && method === 'POST') {
+      const body = request.postDataJSON() as { name: string; url: string; registryType: string }
       const created = {
-        id: repositories.length + 1,
+        id: registries.length + 1,
         name: body.name,
         url: body.url,
-        repositoryType: body.repositoryType,
+        registryType: body.registryType,
         credentialFingerprint: 'fp-e2e-12345678',
         createdAt: '2026-11-18T10:00:00Z',
       }
-      repositories.push(created)
+      registries.push(created)
       return route.fulfill(json(created))
     }
-    if (path.endsWith('/code-source') && method === 'PUT') {
+    if (path.startsWith('/registries/') && path.endsWith('/catalog') && method === 'GET') {
+      return route.fulfill(json({ images: [], message: 'No images discovered' }))
+    }
+    if (path.startsWith('/registries/') && method === 'PUT') {
       const id = Number(path.split('/')[2])
-      const body = request.postDataJSON() as Record<string, unknown>
-      const target = repositories.find((item) => Number(item.id) === id)
-      if (target) Object.assign(target, body, { codeSourceConfigured: Boolean(body.codeSourceUrl) })
+      const body = request.postDataJSON() as { url: string; registryType: string }
+      const target = registries.find((item) => Number(item.id) === id)
+      if (target) {
+        target.url = body.url
+        target.registryType = body.registryType
+      }
       return route.fulfill(json(target ?? {}))
+    }
+    if (path.endsWith('/validate') && method === 'POST') {
+      return route.fulfill(json({ valid: true, message: 'reachable', credentialFingerprint: 'fp-e2e-12345678' }))
+    }
+    if (path.startsWith('/registries/') && method === 'DELETE') {
+      const id = Number(path.split('/')[2])
+      const index = registries.findIndex((item) => Number(item.id) === id)
+      if (index >= 0) registries.splice(index, 1)
+      return route.fulfill(json({}, 204))
+    }
+    if (path === '/code-repositories' && method === 'GET') {
+      return route.fulfill(json(codeRepositories))
+    }
+    if (path === '/code-repositories' && method === 'POST') {
+      const body = request.postDataJSON() as { name: string; gitUrl: string; branch: string }
+      const created = {
+        id: codeRepositories.length + 1,
+        name: body.name,
+        gitUrl: body.gitUrl,
+        branch: body.branch,
+        credentialFingerprint: 'fp-e2e-12345678',
+        createdAt: '2026-11-18T10:00:00Z',
+      }
+      codeRepositories.push(created)
+      return route.fulfill(json(created))
     }
     if (path.endsWith('/code-analysis') && method === 'POST') {
       const queued = {
@@ -278,7 +311,7 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
       codeAnalysisJobs.unshift(queued)
       return route.fulfill(json(queued, 202))
     }
-    if (/^\/repositories\/\d+\/code-analysis\/\d+$/.test(path) && method === 'GET') {
+    if (/^\/code-repositories\/\d+\/code-analysis\/\d+$/.test(path) && method === 'GET') {
       return route.fulfill(json({
         job: codeAnalysisJobs[0],
         findings: [{
@@ -293,7 +326,7 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
         }],
       }))
     }
-    if (/^\/repositories\/\d+\/code-analysis$/.test(path) && method === 'GET') {
+    if (/^\/code-repositories\/\d+\/code-analysis$/.test(path) && method === 'GET') {
       codeAnalysisHistoryReads += 1
       if (codeAnalysisHistoryReads > 1 && codeAnalysisJobs[0]) {
         Object.assign(codeAnalysisJobs[0], {
@@ -309,23 +342,21 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
         size: 100,
       }))
     }
-    if (path.startsWith('/repositories/') && method === 'PUT') {
+    if (path.startsWith('/code-repositories/') && method === 'PUT') {
       const id = Number(path.split('/')[2])
-      const body = request.postDataJSON() as { url: string; repositoryType: string }
-      const target = repositories.find((item) => Number(item.id) === id)
+      const body = request.postDataJSON() as { name: string; gitUrl: string; branch: string }
+      const target = codeRepositories.find((item) => Number(item.id) === id)
       if (target) {
-        target.url = body.url
-        target.repositoryType = body.repositoryType
+        target.name = body.name
+        target.gitUrl = body.gitUrl
+        target.branch = body.branch
       }
       return route.fulfill(json(target ?? {}))
     }
-    if (path.endsWith('/validate') && method === 'POST') {
-      return route.fulfill(json({ valid: true, message: 'reachable', credentialFingerprint: 'fp-e2e-12345678' }))
-    }
-    if (path.startsWith('/repositories/') && method === 'DELETE') {
+    if (path.startsWith('/code-repositories/') && method === 'DELETE') {
       const id = Number(path.split('/')[2])
-      const index = repositories.findIndex((item) => Number(item.id) === id)
-      if (index >= 0) repositories.splice(index, 1)
+      const index = codeRepositories.findIndex((item) => Number(item.id) === id)
+      if (index >= 0) codeRepositories.splice(index, 1)
       return route.fulfill(json({}, 204))
     }
     if (path === '/code-findings' && method === 'GET') {
@@ -503,9 +534,9 @@ test('image validation and CRUD work across the Images area', async ({ page }) =
   await expect(page.getByText('No images yet. Register a reference to begin.')).toBeVisible()
 })
 
-test('repository creation, edit, validation, and removal work', async ({ page }) => {
+test('registry creation, edit, validation, and removal work', async ({ page }) => {
   await stubApi(page)
-  await page.goto('/repositories')
+  await page.goto('/registries')
 
   await page.getByRole('button', { name: 'Add repository' }).first().click()
   const sheet = page.getByRole('dialog')
@@ -529,47 +560,28 @@ test('repository creation, edit, validation, and removal work', async ({ page })
 
   await page.getByRole('button', { name: 'Remove' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click()
-  await expect(page.getByText('No repositories configured yet.')).toBeVisible()
+  await expect(page.getByText('No container registries configured yet.')).toBeVisible()
 })
 
-test('repository code analysis can be configured, queued, and opened from history', async ({ page }) => {
+test('code analysis can be queued and opened from a code repository history', async ({ page }) => {
   await stubApi(page, {
-    repositories: [{
+    codeRepositories: [{
       id: 1,
-      name: 'prod-ghcr',
-      url: 'https://ghcr.io',
-      repositoryType: 'GHCR',
+      name: 'checkout-service',
+      gitUrl: 'https://github.com/acme/service.git',
+      branch: 'main',
       credentialFingerprint: null,
-      codeSourceUrl: null,
-      codeSourceBranch: 'main',
-      codeSourceConfigured: false,
-      createdAt: '2026-11-18T10:00:00Z',
-    }],
-    images: [{
-      id: 3,
-      reference: 'ghcr.io/acme/api:1.0',
-      digest: null,
-      sourceType: 'REGISTRY',
-      architecture: 'amd64',
-      sizeBytes: null,
-      status: 'ACTIVE',
       createdAt: '2026-11-18T10:00:00Z',
     }],
   })
 
-  await page.goto('/repositories/1')
-  await expect(page.getByRole('heading', { name: 'prod-ghcr' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'ghcr.io/acme/api:1.0' })).toBeVisible()
-
-  await page.getByLabel('Git source URL').fill('https://github.com/acme/source.git')
-  await page.getByLabel('Branch').fill('main')
-  await page.getByLabel('Git credential', { exact: true }).fill('write-only-token')
-  await page.getByRole('button', { name: 'Save code source settings' }).click()
-  await expect(page.getByRole('button', { name: 'Analyze code' })).toBeEnabled()
+  await page.goto('/code-repositories/1')
+  await expect(page.getByRole('heading', { name: 'checkout-service' })).toBeVisible()
+  await expect(page.getByText('https://github.com/acme/service.git')).toBeVisible()
 
   const queuedResponse = page.waitForResponse(
     (response) =>
-      response.url().includes('/api/repositories/1/code-analysis')
+      response.url().includes('/api/code-repositories/1/code-analysis')
       && response.request().method() === 'POST',
   )
   await page.getByRole('button', { name: 'Analyze code' }).click()
@@ -587,10 +599,10 @@ test('repository code analysis can be configured, queued, and opened from histor
   })
   await expect(findingLink).toHaveAttribute(
     'href',
-    '/repositories/1?analysisFindingId=77',
+    '/code-repositories/1?analysisFindingId=77',
   )
   await findingLink.click()
-  await expect(page).toHaveURL('/repositories/1?analysisFindingId=77')
+  await expect(page).toHaveURL('/code-repositories/1?analysisFindingId=77')
   await expect(history.getByText('eval(input)')).toBeVisible()
 })
 
@@ -642,8 +654,8 @@ test('code findings are separately filtered and triaged without changing contain
     codeFindings: [{
       source: 'CODE',
       id: 77,
-      repositoryId: 1,
-      repositoryName: 'Acme source',
+      codeRepositoryId: 1,
+      codeRepositoryName: 'Acme source',
       analysisJobId: 44,
       ruleId: 'javascript.lang.security.audit.eval-detected',
       severity: 'HIGH',

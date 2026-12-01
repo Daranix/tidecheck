@@ -78,7 +78,7 @@ async function onStatusChange(value: AcceptableValue): Promise<void> {
             <template v-if="finding.source === 'CODE'">
               <Badge variant="secondary">{{ t('findings.codeSource') }}</Badge>
               <Badge variant="outline" class="font-mono">
-                {{ t('repositories.codeAnalysisTitle') }} #{{ finding.analysisJobId }}
+                {{ t('codeRepositories.codeAnalysisHistoryTitle') }} #{{ finding.analysisJobId }}
               </Badge>
             </template>
             <template v-else>
@@ -117,7 +117,7 @@ async function onStatusChange(value: AcceptableValue): Promise<void> {
           >
             <div class="flex flex-col gap-1">
               <dt class="text-xs font-medium text-muted-foreground">{{ t('findings.repository') }}</dt>
-              <dd class="text-xs text-foreground">{{ finding.repositoryName }}</dd>
+              <dd class="text-xs text-foreground">{{ finding.codeRepositoryName }}</dd>
             </div>
             <div class="flex flex-col gap-1">
               <dt class="text-xs font-medium text-muted-foreground">{{ t('findings.ruleId') }}</dt>

@@ -1,14 +1,14 @@
-import type { ImageView, RepositoryView } from '@/api/types'
+import type { ContainerRegistryView, ImageView } from '@/api/types'
 
 /**
  * Derives the image reference prefix (`host/` or Docker Hub `namespace/`)
- * associated with a repository connection URL.
+ * associated with a container registry connection URL.
  */
-export function extractRepoPrefix(
-  repo: Pick<RepositoryView, 'url' | 'repositoryType'>,
+export function extractRegistryPrefix(
+  registry: Pick<ContainerRegistryView, 'url' | 'registryType'>,
 ): string {
-  const raw = repo.url.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '')
-  if (repo.repositoryType === 'DOCKER_HUB') {
+  const raw = registry.url.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '')
+  if (registry.registryType === 'DOCKER_HUB') {
     const parts = raw.split('/').filter(Boolean)
     return parts.length > 1 ? `${parts[parts.length - 1]}/` : ''
   }
@@ -17,11 +17,11 @@ export function extractRepoPrefix(
   return host ? `${host}/` : ''
 }
 
-export function filterRepositoryImages(
+export function filterRegistryImages(
   images: readonly ImageView[],
-  repo: Pick<RepositoryView, 'url' | 'repositoryType'>,
+  registry: Pick<ContainerRegistryView, 'url' | 'registryType'>,
 ): ImageView[] {
-  const prefix = extractRepoPrefix(repo).toLowerCase()
+  const prefix = extractRegistryPrefix(registry).toLowerCase()
   if (!prefix) return []
   return images.filter((img) => img.reference.toLowerCase().startsWith(prefix))
 }

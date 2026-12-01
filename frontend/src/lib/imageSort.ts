@@ -32,7 +32,7 @@ export interface ListQueryParams {
   sortDir?: SortDirection
   page?: number
   size?: number
-  repositoryId?: number
+  registryId?: number
 }
 
 export function buildListQueryString(params?: ListQueryParams): string {
@@ -42,8 +42,8 @@ export function buildListQueryString(params?: ListQueryParams): string {
   if (params.sortDir) search.set('sortDir', params.sortDir)
   if (params.page !== undefined && params.page > 0) search.set('page', String(params.page))
   if (params.size !== undefined && params.size > 0) search.set('size', String(params.size))
-  if (params.repositoryId !== undefined && params.repositoryId > 0) {
-    search.set('repositoryId', String(params.repositoryId))
+  if (params.registryId !== undefined && params.registryId > 0) {
+    search.set('registryId', String(params.registryId))
   }
   const qs = search.toString()
   return qs ? `?${qs}` : ''

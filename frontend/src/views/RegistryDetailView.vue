@@ -1,9 +1,7 @@
 <script setup lang="ts">
 import {
   ArrowLeft,
-  Code2,
   Container,
-  History,
   Play,
   Radar,
   RefreshCw,
@@ -12,19 +10,12 @@ import {
   Trash2,
 } from '@lucide/vue'
 import { computed, ref, shallowRef, watch } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { toast } from 'vue-sonner'
-import type {
-  CodeSourceUpdateInput,
-  ImageScanOverviewView,
-  ImageView,
-  RepositoryView,
-} from '@/api/types'
+import type { ContainerRegistryView, ImageScanOverviewView, ImageView } from '@/api/types'
 import TriggerScanSheet from '@/components/images/TriggerScanSheet.vue'
-import CodeAnalysisHistorySheet from '@/components/repositories/CodeAnalysisHistorySheet.vue'
-import RepositoryCatalogSheet from '@/components/repositories/RepositoryCatalogSheet.vue'
-import CodeSourceSettingsCard from '@/components/repositories/CodeSourceSettingsCard.vue'
+import RegistryCatalogSheet from '@/components/registries/RegistryCatalogSheet.vue'
 import ConfirmDeleteDialog from '@/components/shared/ConfirmDeleteDialog.vue'
 import DataTableContainer from '@/components/shared/DataTableContainer.vue'
 import JobStatusBadge from '@/components/shared/JobStatusBadge.vue'
@@ -59,33 +50,25 @@ import { useListQuery } from '@/composables/useListQuery'
 import { useTidecheckI18n } from '@/i18n'
 import type { ImageSort } from '@/lib/imageSort'
 import { useImagesStore } from '@/stores/images'
-import { useRepositoriesStore } from '@/stores/repositories'
+import { useRegistriesStore } from '@/stores/registries'
 import { useScansStore } from '@/stores/scans'
 
-const REPO_IMAGE_SORTS: readonly ImageSort[] = ['risk', 'name', 'lastScan', 'arch', 'created']
+const REGISTRY_IMAGE_SORTS: readonly ImageSort[] = ['risk', 'name', 'lastScan', 'arch', 'created']
 
 const route = useRoute()
-const router = useRouter()
-const repositories = useRepositoriesStore()
+const registries = useRegistriesStore()
 const images = useImagesStore()
 const scans = useScansStore()
 const { t } = useTidecheckI18n()
 
-const repoId = computed(() => Number(route.params.id))
-const repo = computed<RepositoryView | null>(
-  () => repositories.items.find((item) => item.id === repoId.value) ?? null,
+const registryId = computed(() => Number(route.params.id))
+const registry = computed<ContainerRegistryView | null>(
+  () => registries.items.find((item) => item.id === registryId.value) ?? null,
 )
-const analysisFindingId = computed(() => {
-  const value = route.query.analysisFindingId
-  return typeof value === 'string' ? value : null
-})
 
 const validating = shallowRef(false)
 const syncing = shallowRef(false)
 const catalogOpen = shallowRef(false)
-const analysisHistoryOpen = shallowRef(Boolean(analysisFindingId.value))
-const codeSourceSaving = shallowRef(false)
-const analysisStarting = shallowRef(false)
 const scanSheetOpen = shallowRef(false)
 const scanTarget = shallowRef<ImageView | null>(null)
 const scanTargets = shallowRef<ImageView[]>([])
@@ -95,26 +78,12 @@ const deleteTarget = shallowRef<ImageView | null>(null)
 const bulkDeleteMode = shallowRef(false)
 const deleting = shallowRef(false)
 const listQuery = useListQuery({
-  sorts: REPO_IMAGE_SORTS,
+  sorts: REGISTRY_IMAGE_SORTS,
   defaultSort: 'risk',
   defaultDir: 'desc',
-  directionFor: (column) =>
-    column === 'name' || column === 'arch' ? 'asc' : 'desc',
+  directionFor: (column) => (column === 'name' || column === 'arch' ? 'asc' : 'desc'),
 })
 const { sortBy, sortDir, page, pageSize } = listQuery
-
-watch(analysisFindingId, (findingId, previousId) => {
-  if (findingId) analysisHistoryOpen.value = true
-  else if (previousId) analysisHistoryOpen.value = false
-})
-
-watch(analysisHistoryOpen, (isOpen, wasOpen) => {
-  if (!isOpen && wasOpen && analysisFindingId.value) {
-    const query = { ...route.query }
-    delete query.analysisFindingId
-    void router.replace({ query })
-  }
-})
 
 const imagesState = storeToRefs(images)
 useListData(
@@ -130,16 +99,16 @@ useListData(
   {
     load: (params) =>
       Promise.all([
-        images.loadWithQuery({ ...params, repositoryId: repoId.value }),
+        images.loadWithQuery({ ...params, registryId: registryId.value }),
         scans.loadOverviewWithQuery(params),
       ]),
-    initial: () => [repositories.load()],
+    initial: () => [registries.load()],
   },
 )
 
-watch(repoId, (id) => {
+watch(registryId, (id) => {
   void Promise.all([
-    images.loadWithQuery({ ...listQuery.params.value, repositoryId: id }),
+    images.loadWithQuery({ ...listQuery.params.value, registryId: id }),
     scans.loadOverviewWithQuery(listQuery.params.value),
   ])
 })
@@ -169,62 +138,35 @@ const allVisibleSelected = computed(
     && paginatedItems.value.every((img) => selectedIds.value.has(img.id)),
 )
 
-async function validateRepo(): Promise<void> {
-  if (!repo.value) return
+async function validateRegistry(): Promise<void> {
+  if (!registry.value) return
   validating.value = true
   try {
-    const result = await repositories.validate(repo.value.id)
+    const result = await registries.validate(registry.value.id)
     if (result.valid) toast.success(result.message)
     else toast.error(result.message)
   } catch (cause) {
-    toast.error(cause instanceof Error ? cause.message : t('repositories.validate'))
+    toast.error(cause instanceof Error ? cause.message : t('registries.validate'))
   } finally {
     validating.value = false
   }
 }
 
-async function syncRepo(): Promise<void> {
-  if (!repo.value) return
+async function syncRegistry(): Promise<void> {
+  if (!registry.value) return
   syncing.value = true
   try {
-    const res = await repositories.sync(repo.value.id)
+    const res = await registries.sync(registry.value.id)
     await Promise.all([images.load(), scans.load()])
     if (res.added > 0 || res.discovered > 0) {
-      toast.success(t('repositories.syncDone', { added: res.added, discovered: res.discovered }))
+      toast.success(t('registries.syncDone', { added: res.added, discovered: res.discovered }))
     } else {
       toast.info(res.message)
     }
   } catch (cause) {
-    toast.error(cause instanceof Error ? cause.message : t('repositories.sync'))
+    toast.error(cause instanceof Error ? cause.message : t('registries.sync'))
   } finally {
     syncing.value = false
-  }
-}
-
-async function saveCodeSource(input: CodeSourceUpdateInput): Promise<void> {
-  if (!repo.value) return
-  codeSourceSaving.value = true
-  try {
-    await repositories.updateCodeSource(repo.value.id, input)
-    toast.success(t('repositories.codeSourceSaved'))
-  } catch (cause) {
-    toast.error(cause instanceof Error ? cause.message : t('repositories.saveCodeSource'))
-  } finally {
-    codeSourceSaving.value = false
-  }
-}
-
-async function startCodeAnalysis(): Promise<void> {
-  if (!repo.value?.codeSourceConfigured || analysisStarting.value) return
-  analysisStarting.value = true
-  try {
-    await repositories.runCodeAnalysis(repo.value.id)
-    analysisHistoryOpen.value = true
-    toast.success(t('repositories.codeAnalysisStarted'))
-  } catch (cause) {
-    toast.error(cause instanceof Error ? cause.message : t('repositories.analyzeCode'))
-  } finally {
-    analysisStarting.value = false
   }
 }
 
@@ -310,61 +252,41 @@ async function confirmDelete(): Promise<void> {
     <div class="flex flex-wrap items-center justify-between gap-4">
       <div class="flex flex-col gap-2">
         <RouterLink
-          to="/repositories"
+          to="/registries"
           class="inline-flex w-fit items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft class="size-3.5" aria-hidden="true" />
-          {{ t('nav.repositories') }}
+          {{ t('nav.registries') }}
         </RouterLink>
         <div class="flex flex-wrap items-center gap-2.5">
           <ServerCog class="size-5 text-muted-foreground" aria-hidden="true" />
           <h1 class="text-xl font-semibold tracking-tight text-foreground">
-            {{ repo?.name ?? `#${repoId}` }}
+            {{ registry?.name ?? `#${registryId}` }}
           </h1>
-          <Badge v-if="repo" variant="secondary">
-            {{ t(`repositories.types.${repo.repositoryType}`) }}
+          <Badge v-if="registry" variant="secondary">
+            {{ t(`registries.types.${registry.registryType}`) }}
           </Badge>
         </div>
-        <p class="text-sm text-muted-foreground">{{ t('repositories.detailDescription') }}</p>
+        <p class="text-sm text-muted-foreground">{{ t('registries.detailDescription') }}</p>
       </div>
 
-      <div v-if="repo" class="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" :disabled="validating" @click="validateRepo">
+      <div v-if="registry" class="flex flex-wrap items-center gap-2">
+        <Button type="button" variant="outline" :disabled="validating" @click="validateRegistry">
           <Spinner v-if="validating" data-icon="inline-start" />
           <ShieldCheck v-else data-icon="inline-start" aria-hidden="true" />
-          {{ t('repositories.validate') }}
+          {{ t('registries.validate') }}
         </Button>
-        <Button type="button" variant="outline" :disabled="syncing" @click="syncRepo">
+        <Button type="button" variant="outline" :disabled="syncing" @click="syncRegistry">
           <RefreshCw
             data-icon="inline-start"
             aria-hidden="true"
             :class="syncing ? 'animate-spin' : ''"
           />
-          {{ t('repositories.sync') }}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          :disabled="!repo.codeSourceConfigured || analysisStarting"
-          :aria-label="t('repositories.analyzeCode')"
-          @click="startCodeAnalysis"
-        >
-          <Spinner v-if="analysisStarting" data-icon="inline-start" />
-          <Code2 v-else data-icon="inline-start" aria-hidden="true" />
-          {{ analysisStarting ? t('repositories.analyzingCode') : t('repositories.analyzeCode') }}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          :aria-label="t('repositories.codeAnalysisHistoryTitle')"
-          @click="analysisHistoryOpen = true"
-        >
-          <History data-icon="inline-start" aria-hidden="true" />
-          {{ t('repositories.codeAnalysisHistoryTitle') }}
+          {{ t('registries.sync') }}
         </Button>
         <Button type="button" @click="catalogOpen = true">
           <Radar data-icon="inline-start" aria-hidden="true" />
-          {{ t('repositories.discover') }}
+          {{ t('registries.discover') }}
         </Button>
       </div>
     </div>
@@ -372,8 +294,8 @@ async function confirmDelete(): Promise<void> {
     <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
       <Card>
         <CardContent class="pt-5">
-          <p class="text-xs text-muted-foreground">{{ t('repositories.associatedImages') }}</p>
-          <Skeleton v-if="(repositories.loading || images.loading) && !repo" class="mt-1 h-7 w-16" />
+          <p class="text-xs text-muted-foreground">{{ t('registries.associatedImages') }}</p>
+          <Skeleton v-if="(registries.loading || images.loading) && !registry" class="mt-1 h-7 w-16" />
           <p v-else class="mt-1 font-mono text-2xl font-semibold tabular-nums">
             {{ relatedImages.length }}
           </p>
@@ -381,47 +303,40 @@ async function confirmDelete(): Promise<void> {
       </Card>
       <Card>
         <CardContent class="pt-5">
-          <p class="text-xs text-muted-foreground">{{ t('repositories.type') }}</p>
-          <Skeleton v-if="repositories.loading && !repo" class="mt-1 h-6 w-24" />
+          <p class="text-xs text-muted-foreground">{{ t('registries.type') }}</p>
+          <Skeleton v-if="registries.loading && !registry" class="mt-1 h-6 w-24" />
           <p v-else class="mt-1 text-sm font-medium text-foreground">
-            {{ repo ? t(`repositories.types.${repo.repositoryType}`) : t('common.noValue') }}
+            {{ registry ? t(`registries.types.${registry.registryType}`) : t('common.noValue') }}
           </p>
         </CardContent>
       </Card>
       <Card>
         <CardContent class="pt-5">
-          <p class="text-xs text-muted-foreground">{{ t('repositories.url') }}</p>
-          <Skeleton v-if="repositories.loading && !repo" class="mt-1 h-5 w-32" />
-          <p v-else class="mt-1 truncate font-mono text-xs text-foreground" :title="repo?.url">
-            {{ repo?.url ?? t('common.noValue') }}
+          <p class="text-xs text-muted-foreground">{{ t('registries.url') }}</p>
+          <Skeleton v-if="registries.loading && !registry" class="mt-1 h-5 w-32" />
+          <p v-else class="mt-1 truncate font-mono text-xs text-foreground" :title="registry?.url">
+            {{ registry?.url ?? t('common.noValue') }}
           </p>
         </CardContent>
       </Card>
       <Card>
         <CardContent class="pt-5">
-          <p class="text-xs text-muted-foreground">{{ t('repositories.credentialColumn') }}</p>
-          <Skeleton v-if="repositories.loading && !repo" class="mt-1 h-5 w-20" />
+          <p class="text-xs text-muted-foreground">{{ t('registries.credentialColumn') }}</p>
+          <Skeleton v-if="registries.loading && !registry" class="mt-1 h-5 w-20" />
           <p v-else class="mt-1 font-mono text-xs text-foreground">
             {{
-              repo?.credentialFingerprint
-                ? repo.credentialFingerprint.slice(0, 12)
-                : t('repositories.anonymous')
+              registry?.credentialFingerprint
+                ? registry.credentialFingerprint.slice(0, 12)
+                : t('registries.anonymous')
             }}
           </p>
         </CardContent>
       </Card>
     </div>
 
-    <CodeSourceSettingsCard
-      v-if="repo"
-      :source="repo"
-      :saving="codeSourceSaving"
-      @save="saveCodeSource"
-    />
-
     <section class="flex flex-col gap-3">
-      <h2 id="repo-images-heading" class="text-base font-semibold text-foreground">
-        {{ t('repositories.associatedImages') }} ({{ relatedImages.length }})
+      <h2 id="registry-images-heading" class="text-base font-semibold text-foreground">
+        {{ t('registries.associatedImages') }} ({{ relatedImages.length }})
       </h2>
 
       <div
@@ -449,11 +364,11 @@ async function confirmDelete(): Promise<void> {
         </div>
       </div>
 
-      <Card v-if="(repositories.loading || images.loading) && !relatedImages.length">
+      <Card v-if="(registries.loading || images.loading) && !relatedImages.length">
         <TableSkeleton :rows="5" :columns="7" />
       </Card>
 
-      <DataTableContainer v-else-if="relatedImages.length" label-id="repo-images-heading">
+      <DataTableContainer v-else-if="relatedImages.length" label-id="registry-images-heading">
         <Table>
           <TableHeader>
             <TableRow>
@@ -494,10 +409,7 @@ async function confirmDelete(): Promise<void> {
             </TableRow>
           </TableHeader>
           <TableBody>
-            <TableRow
-              v-for="image in paginatedItems"
-              :key="image.id"
-            >
+            <TableRow v-for="image in paginatedItems" :key="image.id">
               <TableCell @click.stop>
                 <Checkbox
                   :model-value="selectedIds.has(image.id)"
@@ -602,19 +514,13 @@ async function confirmDelete(): Promise<void> {
           <EmptyMedia variant="icon">
             <Container aria-hidden="true" />
           </EmptyMedia>
-          <EmptyTitle>{{ t('repositories.associatedImages') }}</EmptyTitle>
-          <EmptyDescription>{{ t('repositories.associatedImagesEmpty') }}</EmptyDescription>
+          <EmptyTitle>{{ t('registries.associatedImages') }}</EmptyTitle>
+          <EmptyDescription>{{ t('registries.associatedImagesEmpty') }}</EmptyDescription>
         </EmptyHeader>
       </Empty>
     </section>
 
-    <RepositoryCatalogSheet v-model:open="catalogOpen" :repository="repo" />
-    <CodeAnalysisHistorySheet
-      v-if="repo"
-      v-model:open="analysisHistoryOpen"
-      :repository-id="repo.id"
-      :finding-id="analysisFindingId"
-    />
+    <RegistryCatalogSheet v-model:open="catalogOpen" :registry="registry" />
     <TriggerScanSheet
       v-model:open="scanSheetOpen"
       :image="scanTarget"

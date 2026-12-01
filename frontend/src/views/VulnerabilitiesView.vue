@@ -824,7 +824,7 @@ function onScanQueued(): void {
                     </RouterLink>
                   </div>
                 </TableCell>
-                <TableCell class="text-sm">{{ finding.repositoryName }}</TableCell>
+                <TableCell class="text-sm">{{ finding.codeRepositoryName }}</TableCell>
                 <TableCell class="font-mono text-xs text-muted-foreground">
                   {{ finding.filePath }}:{{ finding.startLine }}<template v-if="finding.endLine !== finding.startLine">–{{ finding.endLine }}</template>
                 </TableCell>

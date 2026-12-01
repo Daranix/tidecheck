@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { Translate } from '@/i18n'
-import { REPOSITORY_TYPES } from './constants'
+import { REGISTRY_TYPES } from './constants'
 
 function isHttpUrl(value: string): boolean {
   try {
@@ -11,23 +11,23 @@ function isHttpUrl(value: string): boolean {
   }
 }
 
-export function createRepositorySchema(t: Translate) {
+export function createRegistrySchema(t: Translate) {
   return z.object({
     name: z
       .string()
       .trim()
-      .min(1, t('validation.repositoryNameRequired'))
-      .min(2, t('validation.repositoryNameTooShort'))
+      .min(1, t('validation.registryNameRequired'))
+      .min(2, t('validation.registryNameTooShort'))
       .max(120),
     url: z
       .string()
       .trim()
-      .min(1, t('validation.repositoryUrlRequired'))
-      .refine(isHttpUrl, t('validation.repositoryUrlInvalid')),
-    repositoryType: z.enum(REPOSITORY_TYPES),
+      .min(1, t('validation.registryUrlRequired'))
+      .refine(isHttpUrl, t('validation.registryUrlInvalid')),
+    registryType: z.enum(REGISTRY_TYPES),
     credential: z.string(),
     clearCredential: z.boolean(),
   })
 }
 
-export type RepositoryFormValues = z.infer<ReturnType<typeof createRepositorySchema>>
+export type RegistryFormValues = z.infer<ReturnType<typeof createRegistrySchema>>

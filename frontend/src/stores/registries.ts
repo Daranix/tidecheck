@@ -3,15 +3,12 @@ import { computed, ref, shallowRef } from 'vue'
 import { apiFetch } from '@/api/client'
 import {
   normalizePageView,
-  type CodeAnalysisDetailView,
-  type CodeAnalysisJobView,
-  type CodeSourceUpdateInput,
+  type ContainerRegistryInput,
+  type ContainerRegistryView,
   type PageView,
-  type RepositoryCatalogView,
-  type RepositoryInput,
-  type RepositorySyncView,
-  type RepositoryType,
-  type RepositoryView,
+  type RegistryCatalogView,
+  type RegistrySyncView,
+  type RegistryType,
 } from '@/api/types'
 import { useAsyncData } from '@/composables/useAsyncData'
 import { buildListQueryString, type ListQueryParams } from '@/lib/imageSort'
@@ -22,18 +19,21 @@ export interface ValidationResult {
   credentialFingerprint: string | null
 }
 
-export const useRepositoriesStore = defineStore('repositories', () => {
+export const useRegistriesStore = defineStore('registries', () => {
   const validationResults = ref<Record<number, ValidationResult>>({})
   const queryParams = shallowRef<ListQueryParams>({})
 
-  const list = useAsyncData<PageView<RepositoryView> | RepositoryView[], PageView<RepositoryView>>(
+  const list = useAsyncData<
+    PageView<ContainerRegistryView> | ContainerRegistryView[],
+    PageView<ContainerRegistryView>
+  >(
     ({ signal }) =>
-      apiFetch<PageView<RepositoryView> | RepositoryView[]>(
-        `/repositories${buildListQueryString(queryParams.value)}`,
+      apiFetch<PageView<ContainerRegistryView> | ContainerRegistryView[]>(
+        `/registries${buildListQueryString(queryParams.value)}`,
         { signal },
       ),
     {
-      default: () => normalizePageView<RepositoryView>(null),
+      default: () => normalizePageView<ContainerRegistryView>(null),
       transform: (raw) => normalizePageView(raw),
       immediate: false,
     },
@@ -51,23 +51,23 @@ export const useRepositoriesStore = defineStore('repositories', () => {
   }
 
   const typesResource = useAsyncData(
-    ({ signal }) => apiFetch<RepositoryType[]>('/repositories/types', { signal }),
+    ({ signal }) => apiFetch<RegistryType[]>('/registries/types', { signal }),
     {
-      default: () => [] as RepositoryType[],
+      default: () => [] as RegistryType[],
       immediate: false,
     },
   )
 
-  async function create(input: RepositoryInput): Promise<void> {
-    await apiFetch<RepositoryView>('/repositories', {
+  async function create(input: ContainerRegistryInput): Promise<void> {
+    await apiFetch<ContainerRegistryView>('/registries', {
       method: 'POST',
       body: JSON.stringify(input),
     })
     await list.refresh()
   }
 
-  async function update(id: number, input: RepositoryInput): Promise<void> {
-    await apiFetch<RepositoryView>(`/repositories/${id}`, {
+  async function update(id: number, input: ContainerRegistryInput): Promise<void> {
+    await apiFetch<ContainerRegistryView>(`/registries/${id}`, {
       method: 'PUT',
       body: JSON.stringify(input),
     })
@@ -75,50 +75,14 @@ export const useRepositoriesStore = defineStore('repositories', () => {
     await list.refresh()
   }
 
-  async function updateCodeSource(
-    id: number,
-    input: CodeSourceUpdateInput,
-  ): Promise<RepositoryView> {
-    const result = await apiFetch<RepositoryView>(`/repositories/${id}/code-source`, {
-      method: 'PUT',
-      body: JSON.stringify(input),
-    })
-    await list.refresh()
-    return result
-  }
-
-  async function runCodeAnalysis(id: number): Promise<CodeAnalysisJobView> {
-    return apiFetch<CodeAnalysisJobView>(`/repositories/${id}/code-analysis`, {
-      method: 'POST',
-    })
-  }
-
-  async function loadCodeAnalysisHistory(
-    id: number,
-    page = 1,
-    size = 100,
-  ): Promise<PageView<CodeAnalysisJobView>> {
-    const params = new URLSearchParams({ page: String(page), size: String(size) })
-    return apiFetch<PageView<CodeAnalysisJobView>>(
-      `/repositories/${id}/code-analysis?${params.toString()}`,
-    )
-  }
-
-  async function loadCodeAnalysisDetail(
-    id: number,
-    jobId: number,
-  ): Promise<CodeAnalysisDetailView> {
-    return apiFetch<CodeAnalysisDetailView>(`/repositories/${id}/code-analysis/${jobId}`)
-  }
-
   async function remove(id: number): Promise<void> {
-    await apiFetch<void>(`/repositories/${id}`, { method: 'DELETE' })
+    await apiFetch<void>(`/registries/${id}`, { method: 'DELETE' })
     delete validationResults.value[id]
     await list.refresh()
   }
 
   async function validate(id: number): Promise<ValidationResult> {
-    const result = await apiFetch<ValidationResult>(`/repositories/${id}/validate`, {
+    const result = await apiFetch<ValidationResult>(`/registries/${id}/validate`, {
       method: 'POST',
     })
     validationResults.value = {
@@ -128,20 +92,20 @@ export const useRepositoriesStore = defineStore('repositories', () => {
     return result
   }
 
-  async function discoverCatalog(id: number): Promise<RepositoryCatalogView> {
-    return apiFetch<RepositoryCatalogView>(`/repositories/${id}/catalog`)
+  async function discoverCatalog(id: number): Promise<RegistryCatalogView> {
+    return apiFetch<RegistryCatalogView>(`/registries/${id}/catalog`)
   }
 
   async function fetchImageTags(id: number, image: string): Promise<string[]> {
     const params = new URLSearchParams({ image })
     const res = await apiFetch<{ image: string; tags: string[] }>(
-      `/repositories/${id}/catalog/tags?${params.toString()}`,
+      `/registries/${id}/catalog/tags?${params.toString()}`,
     )
     return res.tags ?? []
   }
 
-  async function sync(id: number): Promise<RepositorySyncView> {
-    return apiFetch<RepositorySyncView>(`/repositories/${id}/sync`, { method: 'POST' })
+  async function sync(id: number): Promise<RegistrySyncView> {
+    return apiFetch<RegistrySyncView>(`/registries/${id}/sync`, { method: 'POST' })
   }
 
   function clear(): void {
@@ -172,10 +136,6 @@ export const useRepositoriesStore = defineStore('repositories', () => {
     clear,
     create,
     update,
-    updateCodeSource,
-    runCodeAnalysis,
-    loadCodeAnalysisHistory,
-    loadCodeAnalysisDetail,
     remove,
     validate,
     discoverCatalog,
