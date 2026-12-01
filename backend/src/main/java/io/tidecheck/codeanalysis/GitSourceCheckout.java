@@ -19,6 +19,9 @@ import java.util.Map;
 @ApplicationScoped
 public class GitSourceCheckout {
 
+    /** Keeps the stored job message informative but bounded once the stage prefix is added. */
+    private static final int MAX_DIAGNOSTIC_DETAIL = 400;
+
     private final ScannerProcess process;
     private final Duration timeout;
 
@@ -49,7 +52,7 @@ public class GitSourceCheckout {
                     null,
                     timeout);
             if (clone.exitCode() != 0) {
-                throw new IllegalStateException("git clone exited with code " + clone.exitCode());
+                throw new IllegalStateException(describeFailure("git clone", clone));
             }
             ProcessResult revision = process.run(
                     "git",
@@ -58,7 +61,7 @@ public class GitSourceCheckout {
                     null,
                     timeout);
             if (revision.exitCode() != 0) {
-                throw new IllegalStateException("git rev-parse exited with code " + revision.exitCode());
+                throw new IllegalStateException(describeFailure("git rev-parse", revision));
             }
             String commit = revision.stdoutUtf8().trim();
             if (commit.isBlank() || commit.length() > 128) {
@@ -96,6 +99,25 @@ public class GitSourceCheckout {
         environment.put("GIT_CONFIG_KEY_0", "http." + url + ".extraHeader");
         environment.put("GIT_CONFIG_VALUE_0", "Authorization: Basic " + basic);
         return Map.copyOf(environment);
+    }
+
+    /**
+     * Builds the failure diagnostic from git's own output. Git reports the real cause on stderr
+     * (missing branch, unreachable host, rejected authentication), so it must reach the job
+     * message instead of being dropped.
+     */
+    private static String describeFailure(String command, ProcessResult result) {
+        String detail = result.stderrUtf8().strip();
+        if (detail.isEmpty()) {
+            detail = result.stdoutUtf8().strip();
+        }
+        if (detail.isEmpty()) {
+            return command + " exited with code " + result.exitCode();
+        }
+        if (detail.length() > MAX_DIAGNOSTIC_DETAIL) {
+            detail = detail.substring(0, MAX_DIAGNOSTIC_DETAIL).strip() + "...";
+        }
+        return command + " exited with code " + result.exitCode() + ": " + detail;
     }
 
     private static void deleteDirectory(Path directory) {
