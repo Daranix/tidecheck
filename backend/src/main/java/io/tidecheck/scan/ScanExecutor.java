@@ -6,7 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.tidecheck.crypto.CredentialCipher;
 import io.tidecheck.domain.Image;
-import io.tidecheck.domain.Repository;
+import io.tidecheck.domain.ContainerRegistry;
 import io.tidecheck.domain.ScanJob;
 import io.tidecheck.image.ImageService;
 import io.tidecheck.scanner.NormalizedFinding;
@@ -211,16 +211,16 @@ public class ScanExecutor {
         if (registryHost == null) {
             return Map.of();
         }
-        List<Repository> repositories = QuarkusTransaction.requiringNew().call(() -> Repository.listAll());
-        for (Repository repository : repositories) {
-            if (repository.credentialsEncrypted == null) {
+        List<ContainerRegistry> registries = QuarkusTransaction.requiringNew().call(() -> ContainerRegistry.listAll());
+        for (ContainerRegistry registry : registries) {
+            if (registry.credentialsEncrypted == null) {
                 continue;
             }
-            String repoHost = extractHostFromUrl(repository.url);
+            String repoHost = extractHostFromUrl(registry.url);
             if (!registryHost.equalsIgnoreCase(repoHost)) {
                 continue;
             }
-            String raw = new String(cipher.decrypt(repository.credentialsEncrypted), StandardCharsets.UTF_8);
+            String raw = new String(cipher.decrypt(registry.credentialsEncrypted), StandardCharsets.UTF_8);
             if (raw.isBlank()) {
                 continue;
             }

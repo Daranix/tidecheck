@@ -1,11 +1,11 @@
 package io.tidecheck.registry;
 
-import io.tidecheck.domain.Repository;
+import io.tidecheck.domain.ContainerRegistry;
 
 /** Strategy for one container registry provider. Validation is local: no network calls. */
 public interface RegistryAdapter {
 
-    Repository.RepositoryType type();
+    ContainerRegistry.RegistryType type();
 
     Validation validate(String url, String credential);
 

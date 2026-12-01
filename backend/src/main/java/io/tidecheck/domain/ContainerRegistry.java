@@ -8,8 +8,8 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 
 @Entity
-@Table(name = "repositories")
-public class Repository extends IdentityEntity {
+@Table(name = "container_registries")
+public class ContainerRegistry extends IdentityEntity {
 
     @Column(nullable = false, updatable = false)
     public String name;
@@ -19,18 +19,9 @@ public class Repository extends IdentityEntity {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    public RepositoryType repositoryType = RepositoryType.GENERIC;
+    public RegistryType registryType = RegistryType.GENERIC;
 
     public byte[] credentialsEncrypted;
-
-    @Column(name = "code_source_url")
-    public String codeSourceUrl;
-
-    @Column(name = "code_source_branch", nullable = false)
-    public String codeSourceBranch = "main";
-
-    @Column(name = "code_source_credentials_encrypted")
-    public byte[] codeSourceCredentialsEncrypted;
 
     @Column(nullable = false, updatable = false)
     public Instant createdAt = Instant.now();
@@ -38,7 +29,7 @@ public class Repository extends IdentityEntity {
     @Column(nullable = false)
     public Instant updatedAt = Instant.now();
 
-    public enum RepositoryType {
+    public enum RegistryType {
         DOCKER_HUB, GHCR, GITLAB, GITEA, GENERIC, NEXUS3, AZURE, GAR
     }
 }

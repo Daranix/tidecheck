@@ -1,6 +1,6 @@
 package io.tidecheck.registry;
 
-import io.tidecheck.domain.Repository;
+import io.tidecheck.domain.ContainerRegistry;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Any;
 import jakarta.enterprise.inject.Instance;
@@ -16,7 +16,7 @@ import java.util.Optional;
 @ApplicationScoped
 public class RegistryAdapters {
 
-    private final Map<Repository.RepositoryType, RegistryAdapter> adapters;
+    private final Map<ContainerRegistry.RegistryType, RegistryAdapter> adapters;
 
     @Inject
     public RegistryAdapters(@Any Instance<RegistryAdapter> adapters) {
@@ -24,20 +24,20 @@ public class RegistryAdapters {
     }
 
     RegistryAdapters(Collection<RegistryAdapter> adapters) {
-        Map<Repository.RepositoryType, RegistryAdapter> resolved =
-                new EnumMap<>(Repository.RepositoryType.class);
+        Map<ContainerRegistry.RegistryType, RegistryAdapter> resolved =
+                new EnumMap<>(ContainerRegistry.RegistryType.class);
         for (RegistryAdapter adapter : adapters) {
             resolved.put(adapter.type(), adapter);
         }
         this.adapters = Map.copyOf(resolved);
     }
 
-    public Optional<RegistryAdapter> get(Repository.RepositoryType type) {
+    public Optional<RegistryAdapter> get(ContainerRegistry.RegistryType type) {
         return Optional.ofNullable(adapters.get(type));
     }
 
-    public List<Repository.RepositoryType> types() {
-        return Arrays.stream(Repository.RepositoryType.values())
+    public List<ContainerRegistry.RegistryType> types() {
+        return Arrays.stream(ContainerRegistry.RegistryType.values())
                 .filter(adapters::containsKey)
                 .toList();
     }

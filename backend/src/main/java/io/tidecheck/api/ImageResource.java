@@ -44,9 +44,9 @@ public class ImageResource {
     @Operation(summary = "List tracked container images", description = "Returns paginated active tracked container images.")
     public PageView<ImageView> list(
             @BeanParam @Valid PageQueryParams query,
-            @QueryParam("repositoryId") Long repositoryId) {
+            @QueryParam("registryId") Long registryId) {
         return imageService.listPage(
-                query.sortBy(), query.sortDir(), query.page(), query.size(), repositoryId);
+                query.sortBy(), query.sortDir(), query.page(), query.size(), registryId);
     }
 
     @POST

@@ -11,7 +11,7 @@ class SpaRoutingFilterTest {
     void allowsSpaHistoryRoutes() {
         assertTrue(SpaRoutingFilter.shouldFallbackToSpa("/images"));
         assertTrue(SpaRoutingFilter.shouldFallbackToSpa("/vulnerabilities"));
-        assertTrue(SpaRoutingFilter.shouldFallbackToSpa("/repositories"));
+        assertTrue(SpaRoutingFilter.shouldFallbackToSpa("/registries"));
         assertTrue(SpaRoutingFilter.shouldFallbackToSpa("/scheduled-scans"));
         assertTrue(SpaRoutingFilter.shouldFallbackToSpa("/api-docs"));
         assertTrue(SpaRoutingFilter.shouldFallbackToSpa("/login"));

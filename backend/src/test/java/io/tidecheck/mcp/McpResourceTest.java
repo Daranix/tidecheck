@@ -15,7 +15,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import io.tidecheck.dashboard.DashboardService;
 import io.tidecheck.image.ImageService;
 import io.tidecheck.mapper.EntityMapperImpl;
-import io.tidecheck.repository.RepositoryService;
+import io.tidecheck.registry.ContainerRegistryService;
 import io.tidecheck.scan.ScanJobService;
 import io.tidecheck.scan.ScanLogService;
 import io.tidecheck.scan.ScheduleService;
@@ -85,7 +85,7 @@ class McpResourceTest {
                 mock(ScanLogService.class),
                 mock(TriageService.class),
                 mock(ScheduleService.class),
-                mock(RepositoryService.class),
+                mock(ContainerRegistryService.class),
                 mock(DashboardService.class),
                 new EntityMapperImpl(),
                 mapper);

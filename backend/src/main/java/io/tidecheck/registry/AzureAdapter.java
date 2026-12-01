@@ -1,14 +1,14 @@
 package io.tidecheck.registry;
 
-import io.tidecheck.domain.Repository;
+import io.tidecheck.domain.ContainerRegistry;
 import jakarta.inject.Singleton;
 
 @Singleton
 public class AzureAdapter extends AbstractRegistryAdapter {
 
     @Override
-    public Repository.RepositoryType type() {
-        return Repository.RepositoryType.AZURE;
+    public ContainerRegistry.RegistryType type() {
+        return ContainerRegistry.RegistryType.AZURE;
     }
 
     @Override

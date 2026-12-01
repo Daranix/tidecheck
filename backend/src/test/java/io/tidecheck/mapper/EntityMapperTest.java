@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import io.tidecheck.crypto.CredentialCipher;
 import io.tidecheck.domain.Finding;
 import io.tidecheck.domain.Image;
-import io.tidecheck.domain.Repository;
+import io.tidecheck.domain.ContainerRegistry;
 import io.tidecheck.domain.Schedule;
 import io.tidecheck.domain.ScanJob;
 import java.nio.charset.StandardCharsets;
@@ -129,35 +129,35 @@ class EntityMapperTest {
     }
 
     @Test
-    void mapsRepositoryFingerprintWithoutExposingCredential() {
+    void mapsRegistryFingerprintWithoutExposingCredential() {
         CredentialCipher cipher =
                 new CredentialCipher("0123456789012345678901234567890123456789");
-        Repository repository = new Repository();
+        ContainerRegistry repository = new ContainerRegistry();
         repository.id = 5L;
         repository.name = "internal";
         repository.url = "https://registry.example.com";
-        repository.repositoryType = Repository.RepositoryType.DOCKER_HUB;
+        repository.registryType = ContainerRegistry.RegistryType.DOCKER_HUB;
         repository.credentialsEncrypted =
                 cipher.encrypt("secret".getBytes(StandardCharsets.UTF_8));
 
-        var view = mapper.toRepositoryView(repository, cipher);
+        var view = mapper.toContainerRegistryView(repository, cipher);
 
         assertEquals(5L, view.id());
         assertEquals("internal", view.name());
-        assertEquals(Repository.RepositoryType.DOCKER_HUB, view.repositoryType());
+        assertEquals(ContainerRegistry.RegistryType.DOCKER_HUB, view.registryType());
         assertEquals(cipher.fingerprint(repository.credentialsEncrypted),
                 view.credentialFingerprint());
     }
 
     @Test
-    void mapsAnonymousRepositoryToNullFingerprint() {
+    void mapsAnonymousRegistryToNullFingerprint() {
         CredentialCipher cipher =
                 new CredentialCipher("0123456789012345678901234567890123456789");
-        Repository repository = new Repository();
+        ContainerRegistry repository = new ContainerRegistry();
         repository.name = "public";
         repository.url = "https://registry.example.com";
 
-        var view = mapper.toRepositoryView(repository, cipher);
+        var view = mapper.toContainerRegistryView(repository, cipher);
 
         assertNull(view.credentialFingerprint());
     }
@@ -168,6 +168,6 @@ class EntityMapperTest {
         assertNull(mapper.toFindingView(null));
         assertNull(mapper.toJobView(null));
         assertNull(mapper.toScheduleView(null));
-        assertNull(mapper.toRepositoryView(null, null));
+        assertNull(mapper.toContainerRegistryView(null, null));
     }
 }

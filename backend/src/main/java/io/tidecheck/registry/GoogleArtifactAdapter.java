@@ -1,14 +1,14 @@
 package io.tidecheck.registry;
 
-import io.tidecheck.domain.Repository;
+import io.tidecheck.domain.ContainerRegistry;
 import jakarta.inject.Singleton;
 
 @Singleton
 public class GoogleArtifactAdapter extends AbstractRegistryAdapter {
 
     @Override
-    public Repository.RepositoryType type() {
-        return Repository.RepositoryType.GAR;
+    public ContainerRegistry.RegistryType type() {
+        return ContainerRegistry.RegistryType.GAR;
     }
 
     @Override

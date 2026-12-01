@@ -12,7 +12,7 @@ import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
-/** AES-GCM encryption for repository credentials. The key is derived from a configured secret. */
+/** AES-GCM encryption for registry and code repository credentials. The key is derived from a configured secret. */
 @ApplicationScoped
 public class CredentialCipher {
 

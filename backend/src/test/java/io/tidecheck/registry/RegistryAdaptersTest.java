@@ -3,7 +3,7 @@ package io.tidecheck.registry;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.tidecheck.domain.Repository.RepositoryType;
+import io.tidecheck.domain.ContainerRegistry.RegistryType;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -14,14 +14,14 @@ class RegistryAdaptersTest {
     void exposesEveryProviderInEnumOrder() {
         RegistryAdapters registry = new RegistryAdapters(RegistryAdapterTest.ADAPTERS);
 
-        assertEquals(Arrays.asList(RepositoryType.values()), registry.types());
+        assertEquals(Arrays.asList(RegistryType.values()), registry.types());
     }
 
     @Test
     void resolvesEachProvider() {
         RegistryAdapters registry = new RegistryAdapters(RegistryAdapterTest.ADAPTERS);
 
-        for (RepositoryType type : RepositoryType.values()) {
+        for (RegistryType type : RegistryType.values()) {
             assertTrue(registry.get(type).isPresent(), type.name());
             assertEquals(type, registry.get(type).orElseThrow().type());
         }
@@ -32,6 +32,6 @@ class RegistryAdaptersTest {
         RegistryAdapters registry = new RegistryAdapters(List.of());
 
         assertTrue(registry.types().isEmpty());
-        assertTrue(registry.get(RepositoryType.GENERIC).isEmpty());
+        assertTrue(registry.get(RegistryType.GENERIC).isEmpty());
     }
 }

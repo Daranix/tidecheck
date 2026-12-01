@@ -32,18 +32,18 @@ public class CodeFindingResource {
     private final CodeFindingService codeFindingService;
 
     @GET
-    @Operation(summary = "Search repository code findings")
-    @APIResponse(responseCode = "200", description = "Paginated repository code findings", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = PageView.class)))
+    @Operation(summary = "Search code repository findings")
+    @APIResponse(responseCode = "200", description = "Paginated code repository findings", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = PageView.class)))
     public PageView<CodeFindingView> search(
             @QueryParam("severity") String severity,
             @QueryParam("status") String status,
-            @QueryParam("repositoryId") Long repositoryId,
+            @QueryParam("codeRepositoryId") Long codeRepositoryId,
             @QueryParam("q") String query,
             @BeanParam @Valid PageQueryParams page) {
         return codeFindingService.search(
                 parseSeverity(severity),
                 parseStatus(status),
-                repositoryId,
+                codeRepositoryId,
                 query,
                 page.page(),
                 page.size());
@@ -52,7 +52,7 @@ public class CodeFindingResource {
     @PATCH
     @Path("/{id}/status")
     @Consumes(MediaType.APPLICATION_JSON)
-    @Operation(summary = "Update repository code finding triage status")
+    @Operation(summary = "Update code repository finding triage status")
     @APIResponse(responseCode = "204", description = "Triage status updated")
     @APIResponse(responseCode = "404", description = "Code finding not found", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ErrorResponse.class)))
     public Response setStatus(

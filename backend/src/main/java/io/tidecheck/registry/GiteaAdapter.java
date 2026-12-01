@@ -1,14 +1,14 @@
 package io.tidecheck.registry;
 
-import io.tidecheck.domain.Repository;
+import io.tidecheck.domain.ContainerRegistry;
 import jakarta.inject.Singleton;
 
 @Singleton
 public class GiteaAdapter extends AbstractRegistryAdapter {
 
     @Override
-    public Repository.RepositoryType type() {
-        return Repository.RepositoryType.GITEA;
+    public ContainerRegistry.RegistryType type() {
+        return ContainerRegistry.RegistryType.GITEA;
     }
 
     /** Gitea and Forgejo are self-hosted, so any HTTP(S) host is accepted. */

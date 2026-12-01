@@ -38,7 +38,7 @@ import org.eclipse.microprofile.openapi.annotations.tags.Tag;
             @Tag(name = "Images", description = "Tracked container image inventory and OCI archive imports"),
             @Tag(name = "Scans", description = "Vulnerability scan triggering, status polling, and live logs"),
             @Tag(name = "Findings", description = "Normalized CVE/finding search, status triage, and AI explanation"),
-            @Tag(name = "Repositories", description = "Container registry connections, validation, and discovery"),
+            @Tag(name = "Container Registries", description = "Container registry connections, validation, and discovery"),
             @Tag(name = "Schedules", description = "Recurring UTC cron scan schedules and execution runs"),
             @Tag(name = "Settings", description = "Default scanners and AI provider configuration"),
             @Tag(name = "AI Proxy", description = "Server-side OpenAI-compatible SSE proxy for AI Chat"),

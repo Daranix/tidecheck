@@ -1,14 +1,14 @@
 package io.tidecheck.registry;
 
-import io.tidecheck.domain.Repository;
+import io.tidecheck.domain.ContainerRegistry;
 import jakarta.inject.Singleton;
 
 @Singleton
 public class Nexus3Adapter extends AbstractRegistryAdapter {
 
     @Override
-    public Repository.RepositoryType type() {
-        return Repository.RepositoryType.NEXUS3;
+    public ContainerRegistry.RegistryType type() {
+        return ContainerRegistry.RegistryType.NEXUS3;
     }
 
     /** Nexus3 exposes Docker repositories below /repository/<name>. */

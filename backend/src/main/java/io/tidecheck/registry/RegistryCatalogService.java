@@ -3,7 +3,7 @@ package io.tidecheck.registry;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.tidecheck.crypto.CredentialCipher;
-import io.tidecheck.domain.Repository;
+import io.tidecheck.domain.ContainerRegistry;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.io.IOException;
@@ -22,7 +22,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Discovers container image references from a configured {@link Repository}.
+ * Discovers container image references from a configured {@link ContainerRegistry}.
  * Supports OCI Distribution v2 ({@code /v2/_catalog} + {@code /v2/<repo>/tags/list})
  * as well as Docker Hub, GHCR, and GitLab REST APIs.
  */
@@ -48,14 +48,14 @@ public class RegistryCatalogService {
                 .build();
     }
 
-    public CatalogResult discover(Repository repository) {
-        String credential = decryptCredential(repository);
+    public CatalogResult discover(ContainerRegistry registry) {
+        String credential = decryptCredential(registry);
         try {
-            return switch (repository.repositoryType) {
-                case DOCKER_HUB -> discoverDockerHub(repository.url, credential);
-                case GHCR -> discoverGhcr(repository.url, credential);
-                case GITLAB -> discoverGitLab(repository.url, credential);
-                default -> discoverOciV2(repository.url, credential);
+            return switch (registry.registryType) {
+                case DOCKER_HUB -> discoverDockerHub(registry.url, credential);
+                case GHCR -> discoverGhcr(registry.url, credential);
+                case GITLAB -> discoverGitLab(registry.url, credential);
+                default -> discoverOciV2(registry.url, credential);
             };
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -66,11 +66,11 @@ public class RegistryCatalogService {
         }
     }
 
-    public List<String> listTags(Repository repository, String image) {
-        if (repository == null || image == null || image.isBlank()) {
+    public List<String> listTags(ContainerRegistry registry, String image) {
+        if (registry == null || image == null || image.isBlank()) {
             return List.of();
         }
-        String credential = decryptCredential(repository);
+        String credential = decryptCredential(registry);
         String trimmed = image.trim();
         int colon = trimmed.lastIndexOf(':');
         int slash = trimmed.indexOf('/');
@@ -83,7 +83,7 @@ public class RegistryCatalogService {
             host = withoutTag.substring(0, slash).toLowerCase(Locale.ROOT);
             repoPath = withoutTag.substring(slash + 1).toLowerCase(Locale.ROOT);
         } else {
-            URI base = normalizeBaseUri(repository.url);
+            URI base = normalizeBaseUri(registry.url);
             host = base.getAuthority().toLowerCase(Locale.ROOT);
             repoPath = withoutTag.toLowerCase(Locale.ROOT);
         }
@@ -91,7 +91,7 @@ public class RegistryCatalogService {
             return List.of();
         }
         try {
-            String scheme = repository.url != null && repository.url.startsWith("http://") ? "http" : "https";
+            String scheme = registry.url != null && registry.url.startsWith("http://") ? "http" : "https";
             HttpResponse<String> res = sendWithOciAuth(
                     scheme + "://" + host + "/v2/" + repoPath + "/tags/list?n=" + MAX_TAGS_PER_REPO,
                     credential);
@@ -405,12 +405,12 @@ public class RegistryCatalogService {
         return URI.create(trimmed);
     }
 
-    private String decryptCredential(Repository repository) {
-        if (repository.credentialsEncrypted == null) {
+    private String decryptCredential(ContainerRegistry registry) {
+        if (registry.credentialsEncrypted == null) {
             return null;
         }
         try {
-            return new String(cipher.decrypt(repository.credentialsEncrypted), StandardCharsets.UTF_8);
+            return new String(cipher.decrypt(registry.credentialsEncrypted), StandardCharsets.UTF_8);
         } catch (RuntimeException e) {
             return null;
         }

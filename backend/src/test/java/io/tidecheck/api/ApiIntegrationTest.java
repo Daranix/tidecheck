@@ -21,9 +21,9 @@ import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
 import io.tidecheck.domain.CodeAnalysisFinding;
 import io.tidecheck.domain.CodeAnalysisJob;
+import io.tidecheck.domain.CodeRepository;
 import io.tidecheck.domain.Finding;
 import io.tidecheck.domain.Image;
-import io.tidecheck.domain.Repository;
 import io.tidecheck.domain.ScanJob;
 import io.tidecheck.scan.ScanJobService;
 import io.tidecheck.scan.ScheduledScanTrigger;
@@ -109,16 +109,16 @@ class ApiIntegrationTest {
 
         Map<String, Object> components = (Map<String, Object>) openApi.get("components");
         Map<String, Object> schemas = (Map<String, Object>) components.get("schemas");
-        Map<String, Object> codeSourceResponses =
-                operationResponses(paths, "/api/repositories/{id}/code-source", "put");
+        Map<String, Object> codeRepositoryUpdate =
+                operationResponses(paths, "/api/code-repositories/{id}", "put");
         assertResponseProperties(
-                codeSourceResponses, "200", schemas,
-                Set.of("codeSourceUrl", "codeSourceBranch", "codeSourceConfigured"));
-        assertResponseProperties(codeSourceResponses, "400", schemas, Set.of("error"));
-        assertResponseProperties(codeSourceResponses, "404", schemas, Set.of("error"));
+                codeRepositoryUpdate, "200", schemas,
+                Set.of("id", "name", "gitUrl", "branch", "credentialFingerprint"));
+        assertResponseProperties(codeRepositoryUpdate, "400", schemas, Set.of("error"));
+        assertResponseProperties(codeRepositoryUpdate, "404", schemas, Set.of("error"));
 
         Map<String, Object> codeAnalysisStart =
-                operationResponses(paths, "/api/repositories/{id}/code-analysis", "post");
+                operationResponses(paths, "/api/code-repositories/{id}/code-analysis", "post");
         assertResponseProperties(
                 codeAnalysisStart, "202", schemas,
                 Set.of("id", "status", "branch", "errorMessage", "findingCounts"));
@@ -126,7 +126,7 @@ class ApiIntegrationTest {
         assertResponseProperties(codeAnalysisStart, "404", schemas, Set.of("error"));
 
         Map<String, Object> codeAnalysisHistory =
-                operationResponses(paths, "/api/repositories/{id}/code-analysis", "get");
+                operationResponses(paths, "/api/code-repositories/{id}/code-analysis", "get");
         Map<String, Object> historySchema = assertResponseProperties(
                 codeAnalysisHistory, "200", schemas,
                 Set.of("items", "totalItems", "totalPages", "page", "size"));
@@ -139,7 +139,7 @@ class ApiIntegrationTest {
         assertResponseProperties(codeAnalysisHistory, "404", schemas, Set.of("error"));
 
         Map<String, Object> codeAnalysisDetail =
-                operationResponses(paths, "/api/repositories/{id}/code-analysis/{jobId}", "get");
+                operationResponses(paths, "/api/code-repositories/{id}/code-analysis/{jobId}", "get");
         Map<String, Object> detailSchema = assertResponseProperties(
                 codeAnalysisDetail, "200", schemas, Set.of("job", "findings"));
         Map<String, Object> detailProperties = schemaProperties(detailSchema, schemas);
@@ -562,7 +562,7 @@ class ApiIntegrationTest {
     void registryTypesAreExposed() {
         given()
                 .cookie("tidecheck_session", loginCookie())
-                .when().get("/api/repositories/types")
+                .when().get("/api/registries/types")
                 .then()
                 .statusCode(200)
                 .body("$", hasSize(8))
@@ -571,45 +571,33 @@ class ApiIntegrationTest {
     }
 
     @Test
-    void repositoryCodeSourceContract() {
+    void codeRepositoryContract() {
         String cookie = loginCookie();
         Integer id = given()
                 .cookie("tidecheck_session", cookie)
                 .contentType("application/json")
                 .body(Map.of(
-                        "name", "Acme Registry",
-                        "url", "https://registry.acme.test",
-                        "repositoryType", "GENERIC"))
-                .when().post("/api/repositories")
-                .then().statusCode(201)
+                        "name", "Acme Source",
+                        "gitUrl", "https://github.com/acme/source.git",
+                        "branch", "main",
+                        "credential", "token"))
+                .when().post("/api/code-repositories")
+                .then()
+                .statusCode(201)
+                .body("gitUrl", equalTo("https://github.com/acme/source.git"))
+                .body("branch", equalTo("main"))
+                .body("$", not(hasKey("credential")))
                 .extract().path("id");
 
         given()
                 .cookie("tidecheck_session", cookie)
                 .contentType("application/json")
                 .body(Map.of(
-                        "name", "Acme Registry",
-                        "url", "https://registry.acme.test",
-                        "repositoryType", "GENERIC",
-                        "codeSourceUrl", "https://github.com/acme/source.git",
-                        "codeSourceBranch", "main",
-                        "codeCredential", "token"))
-                .when().put("/api/repositories/" + id)
-                .then()
-                .statusCode(200)
-                .body("codeSourceUrl", equalTo("https://github.com/acme/source.git"))
-                .body("codeSourceBranch", equalTo("main"))
-                .body("codeSourceConfigured", equalTo(true))
-                .body("$", not(hasKey("codeCredential")));
-
-        given()
-                .cookie("tidecheck_session", cookie)
-                .contentType("application/json")
-                .body(Map.of(
-                        "codeSourceUrl", "not-a-git-url",
-                        "codeSourceBranch", "main",
-                        "codeCredential", "token"))
-                .when().put("/api/repositories/" + id + "/code-source")
+                        "name", "Acme Source",
+                        "gitUrl", "not-a-git-url",
+                        "branch", "main",
+                        "credential", "token"))
+                .when().put("/api/code-repositories/" + id)
                 .then()
                 .statusCode(400)
                 .body("error", containsString("Git"));
@@ -622,42 +610,28 @@ class ApiIntegrationTest {
                 .cookie("tidecheck_session", cookie)
                 .contentType("application/json")
                 .body(Map.of(
-                        "name", "Code Analysis Registry",
-                        "url", "https://registry.code-analysis.test",
-                        "repositoryType", "GENERIC"))
-                .when().post("/api/repositories")
+                        "name", "Code Analysis Source",
+                        "gitUrl", "http://127.0.0.1:0/private.git",
+                        "branch", "main",
+                        "credential", "never-return-this-secret"))
+                .when().post("/api/code-repositories")
                 .then().statusCode(201)
                 .extract().path("id");
 
         given()
                 .cookie("tidecheck_session", cookie)
-                .when().post("/api/repositories/" + id + "/code-analysis")
-                .then()
-                .statusCode(400)
-                .body("error", containsString("Git"));
-
-        given()
-                .cookie("tidecheck_session", cookie)
                 .contentType("application/json")
                 .body(Map.of(
-                        "codeSourceUrl", "http://127.0.0.1:0/private.git",
-                        "codeSourceBranch", "main",
-                        "codeCredential", "never-return-this-secret"))
-                .when().put("/api/repositories/" + id + "/code-source")
-                .then().statusCode(200);
+                        "name", "Code Analysis Source",
+                        "gitUrl", "http://127.0.0.1:0/private.git",
+                        "branch", "invalid branch"))
+                .when().put("/api/code-repositories/" + id)
+                .then().statusCode(400)
+                .body("error", containsString("Branch"));
 
         given()
                 .cookie("tidecheck_session", cookie)
-                .contentType("application/json")
-                .body(Map.of(
-                        "codeSourceUrl", "http://127.0.0.1:0/private.git",
-                        "codeSourceBranch", "invalid branch"))
-                .when().put("/api/repositories/" + id + "/code-source")
-                .then().statusCode(200);
-
-        given()
-                .cookie("tidecheck_session", cookie)
-                .when().post("/api/repositories/" + id + "/code-analysis")
+                .when().post("/api/code-repositories/" + id + "/code-analysis")
                 .then()
                 .statusCode(400)
                 .body("error", containsString("branch"));
@@ -666,14 +640,15 @@ class ApiIntegrationTest {
                 .cookie("tidecheck_session", cookie)
                 .contentType("application/json")
                 .body(Map.of(
-                        "codeSourceUrl", "http://127.0.0.1:0/private.git",
-                        "codeSourceBranch", "main"))
-                .when().put("/api/repositories/" + id + "/code-source")
+                        "name", "Code Analysis Source",
+                        "gitUrl", "http://127.0.0.1:0/private.git",
+                        "branch", "main"))
+                .when().put("/api/code-repositories/" + id)
                 .then().statusCode(200);
 
         Integer jobId = given()
                 .cookie("tidecheck_session", cookie)
-                .when().post("/api/repositories/" + id + "/code-analysis")
+                .when().post("/api/code-repositories/" + id + "/code-analysis")
                 .then()
                 .statusCode(202)
                 .body("branch", equalTo("main"))
@@ -686,7 +661,7 @@ class ApiIntegrationTest {
                 && ("QUEUED".equals(finalStatus) || "RUNNING".equals(finalStatus)); attempt++) {
             finalStatus = given()
                     .cookie("tidecheck_session", cookie)
-                    .when().get("/api/repositories/" + id + "/code-analysis/" + jobId)
+                    .when().get("/api/code-repositories/" + id + "/code-analysis/" + jobId)
                     .then().statusCode(200)
                     .extract().path("job.status");
             if ("QUEUED".equals(finalStatus) || "RUNNING".equals(finalStatus)) {
@@ -698,7 +673,7 @@ class ApiIntegrationTest {
 
         given()
                 .cookie("tidecheck_session", cookie)
-                .when().get("/api/repositories/" + id + "/code-analysis")
+                .when().get("/api/code-repositories/" + id + "/code-analysis")
                 .then()
                 .statusCode(200)
                 .body("items", hasSize(1))
@@ -707,7 +682,7 @@ class ApiIntegrationTest {
 
         given()
                 .cookie("tidecheck_session", cookie)
-                .when().get("/api/repositories/" + id + "/code-analysis/" + jobId)
+                .when().get("/api/code-repositories/" + id + "/code-analysis/" + jobId)
                 .then()
                 .statusCode(200)
                 .body("job.id", equalTo(jobId))
@@ -728,8 +703,8 @@ class ApiIntegrationTest {
                 .statusCode(200)
                 .body("items", hasSize(1))
                 .body("items[0].source", equalTo("CODE"))
-                .body("items[0].repositoryId", equalTo(fixture.repositoryId().intValue()))
-                .body("items[0].repositoryName", equalTo("Code Findings Repository"))
+                .body("items[0].codeRepositoryId", equalTo(fixture.codeRepositoryId().intValue()))
+                .body("items[0].codeRepositoryName", equalTo("Code Findings Repository"))
                 .body("items[0].analysisJobId", equalTo(fixture.jobId().intValue()))
                 .body("items[0].filePath", equalTo("src/auth.ts"))
                 .body("items[0].startLine", equalTo(12))
@@ -768,7 +743,7 @@ class ApiIntegrationTest {
     }
 
     @Test
-    void repositoryCrudAndValidationWorkEndToEnd() {
+    void registryCrudAndValidationWorkEndToEnd() {
         String cookie = loginCookie();
         Integer id = given()
                 .cookie("tidecheck_session", cookie)
@@ -776,15 +751,15 @@ class ApiIntegrationTest {
                 .body(Map.of(
                         "name", "wrong-docker-hub",
                         "url", "https://wrong.example.com",
-                        "repositoryType", "DOCKER_HUB",
+                        "registryType", "DOCKER_HUB",
                         "credential", "user:token"))
-                .when().post("/api/repositories")
+                .when().post("/api/registries")
                 .then().statusCode(201)
                 .extract().path("id");
 
         given()
                 .cookie("tidecheck_session", cookie)
-                .when().post("/api/repositories/" + id + "/validate")
+                .when().post("/api/registries/" + id + "/validate")
                 .then()
                 .statusCode(200)
                 .body("valid", equalTo(false))
@@ -796,10 +771,10 @@ class ApiIntegrationTest {
                 .body(Map.of(
                         "name", "wrong-docker-hub",
                         "url", "https://registry-1.docker.io",
-                        "repositoryType", "DOCKER_HUB",
+                        "registryType", "DOCKER_HUB",
                         "credential", "",
                         "clearCredential", true))
-                .when().put("/api/repositories/" + id)
+                .when().put("/api/registries/" + id)
                 .then()
                 .statusCode(200)
                 .body("url", equalTo("https://registry-1.docker.io"))
@@ -807,14 +782,14 @@ class ApiIntegrationTest {
 
         given()
                 .cookie("tidecheck_session", cookie)
-                .when().get("/api/repositories/" + id + "/catalog")
+                .when().get("/api/registries/" + id + "/catalog")
                 .then()
                 .statusCode(200)
                 .body("images", hasSize(0));
 
         given()
                 .cookie("tidecheck_session", cookie)
-                .when().post("/api/repositories/" + id + "/sync")
+                .when().post("/api/registries/" + id + "/sync")
                 .then()
                 .statusCode(200)
                 .body("discovered", equalTo(0))
@@ -822,7 +797,7 @@ class ApiIntegrationTest {
 
         given()
                 .cookie("tidecheck_session", cookie)
-                .when().delete("/api/repositories/" + id)
+                .when().delete("/api/registries/" + id)
                 .then()
                 .statusCode(204);
     }
@@ -1275,13 +1250,13 @@ class ApiIntegrationTest {
 
     @Transactional
     CodeFindingFixture persistCodeFindingFixture() {
-        Repository repository = new Repository();
+        CodeRepository repository = new CodeRepository();
         repository.name = "Code Findings Repository";
-        repository.url = "https://registry.code-findings.test";
+        repository.gitUrl = "https://github.com/code-findings/repository.git";
         repository.persist();
 
         CodeAnalysisJob job = new CodeAnalysisJob();
-        job.repositoryId = repository.id;
+        job.codeRepositoryId = repository.id;
         job.status = CodeAnalysisJob.Status.COMPLETED;
         job.branch = "main";
         job.persist();
@@ -1351,7 +1326,7 @@ class ApiIntegrationTest {
     }
 
     private record CodeFindingFixture(
-            Long repositoryId, Long jobId, Long firstFindingId, Long secondFindingId) {
+            Long codeRepositoryId, Long jobId, Long firstFindingId, Long secondFindingId) {
     }
 
     private record OverviewFixture(Long imageId, Long olderJobId, Long latestJobId) {

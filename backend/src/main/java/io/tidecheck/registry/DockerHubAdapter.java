@@ -1,6 +1,6 @@
 package io.tidecheck.registry;
 
-import io.tidecheck.domain.Repository;
+import io.tidecheck.domain.ContainerRegistry;
 import jakarta.inject.Singleton;
 import java.util.Set;
 
@@ -11,8 +11,8 @@ public class DockerHubAdapter extends AbstractRegistryAdapter {
             "docker.io", "index.docker.io", "registry-1.docker.io");
 
     @Override
-    public Repository.RepositoryType type() {
-        return Repository.RepositoryType.DOCKER_HUB;
+    public ContainerRegistry.RegistryType type() {
+        return ContainerRegistry.RegistryType.DOCKER_HUB;
     }
 
     @Override

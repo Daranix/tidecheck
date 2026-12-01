@@ -11,8 +11,8 @@ import java.time.Instant;
 @Table(name = "code_analysis_jobs")
 public class CodeAnalysisJob extends IdentityEntity {
 
-    @Column(name = "repository_id", nullable = false)
-    public Long repositoryId;
+    @Column(name = "code_repository_id", nullable = false)
+    public Long codeRepositoryId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)

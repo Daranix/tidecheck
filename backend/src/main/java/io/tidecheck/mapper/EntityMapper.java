@@ -1,13 +1,13 @@
 package io.tidecheck.mapper;
 
 import io.tidecheck.crypto.CredentialCipher;
+import io.tidecheck.domain.ContainerRegistry;
 import io.tidecheck.domain.Finding;
 import io.tidecheck.domain.Image;
-import io.tidecheck.domain.Repository;
 import io.tidecheck.domain.Schedule;
 import io.tidecheck.domain.ScanJob;
 import io.tidecheck.image.ImageService.ImageView;
-import io.tidecheck.repository.RepositoryService;
+import io.tidecheck.registry.ContainerRegistryService;
 import io.tidecheck.scan.ScheduleService.ScheduleView;
 import io.tidecheck.scan.ScanJobService.JobView;
 import io.tidecheck.triage.TriageService.FindingView;
@@ -48,14 +48,13 @@ public interface EntityMapper {
 
     ScheduleView toScheduleView(Schedule schedule);
 
-    @Mapping(target = "credentialFingerprint", expression = "java(fingerprint(repository, cipher))")
-    @Mapping(target = "codeSourceConfigured", expression = "java(repository.codeSourceUrl != null && !repository.codeSourceUrl.isBlank())")
-    RepositoryService.RepositoryView toRepositoryView(
-            Repository repository, @Context CredentialCipher cipher);
+    @Mapping(target = "credentialFingerprint", expression = "java(fingerprint(registry, cipher))")
+    ContainerRegistryService.ContainerRegistryView toContainerRegistryView(
+            ContainerRegistry registry, @Context CredentialCipher cipher);
 
-    default String fingerprint(Repository repository, CredentialCipher cipher) {
-        return repository.credentialsEncrypted == null
+    default String fingerprint(ContainerRegistry registry, CredentialCipher cipher) {
+        return registry.credentialsEncrypted == null
                 ? null
-                : cipher.fingerprint(repository.credentialsEncrypted);
+                : cipher.fingerprint(registry.credentialsEncrypted);
     }
 }

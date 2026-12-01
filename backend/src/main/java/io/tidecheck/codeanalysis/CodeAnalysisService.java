@@ -3,15 +3,12 @@ package io.tidecheck.codeanalysis;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.panache.common.Page;
 import io.tidecheck.api.PageView;
-import io.tidecheck.crypto.CredentialCipher;
 import io.tidecheck.domain.CodeAnalysisFinding;
 import io.tidecheck.domain.CodeAnalysisJob;
+import io.tidecheck.domain.CodeRepository;
 import io.tidecheck.domain.Finding;
-import io.tidecheck.domain.Repository;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -31,9 +28,9 @@ public class CodeAnalysisService {
     private static final int MAX_DIAGNOSTIC_LENGTH = 500;
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
 
-    private final CredentialCipher cipher;
     private final GitSourceCheckout checkout;
     private final SemgrepAdapter semgrep;
+    private final CodeRepositoryService codeRepositoryService;
 
     public record CodeAnalysisJobView(
             Long id,
@@ -62,37 +59,37 @@ public class CodeAnalysisService {
             List<CodeAnalysisFindingView> findings) {
     }
 
-    public CodeAnalysisJobView start(Long repositoryId) {
+    public CodeAnalysisJobView start(Long codeRepositoryId) {
         Queued queued = QuarkusTransaction.requiringNew()
-                .call(() -> createQueued(repositoryId));
+                .call(() -> createQueued(codeRepositoryId));
         WORKERS.execute(() -> execute(queued));
         return queued.job();
     }
 
     public PageView<CodeAnalysisJobView> list(
-            Long repositoryId, Integer page, Integer size) {
+            Long codeRepositoryId, Integer page, Integer size) {
         return QuarkusTransaction.requiringNew().call(() -> {
             int resolvedPage = PageView.normalizePage(page);
             int resolvedSize = PageView.normalizeSize(size);
-            String order = "repositoryId = ?1 order by createdAt desc, id desc";
-            var query = CodeAnalysisJob.find(order, repositoryId)
+            String order = "codeRepositoryId = ?1 order by createdAt desc, id desc";
+            var query = CodeAnalysisJob.find(order, codeRepositoryId)
                     .page(Page.of(resolvedPage - 1, resolvedSize));
-            long totalItems = CodeAnalysisJob.count("repositoryId", repositoryId);
+            long totalItems = CodeAnalysisJob.count("codeRepositoryId", codeRepositoryId);
             int totalPages = Math.max(1, (int) Math.ceil((double) totalItems / resolvedSize));
             int effectivePage = Math.min(resolvedPage, totalPages);
             List<CodeAnalysisJob> jobs = effectivePage == resolvedPage
                     ? query.list()
-                    : CodeAnalysisJob.find(order, repositoryId)
+                    : CodeAnalysisJob.find(order, codeRepositoryId)
                             .page(Page.of(effectivePage - 1, resolvedSize))
                             .list();
             return PageView.of(jobViews(jobs), totalItems, effectivePage, resolvedSize);
         });
     }
 
-    public CodeAnalysisDetailView find(Long repositoryId, Long jobId) {
+    public CodeAnalysisDetailView find(Long codeRepositoryId, Long jobId) {
         return QuarkusTransaction.requiringNew().call(() -> {
             CodeAnalysisJob job = CodeAnalysisJob.find(
-                    "id = ?1 and repositoryId = ?2", jobId, repositoryId).firstResult();
+                    "id = ?1 and codeRepositoryId = ?2", jobId, codeRepositoryId).firstResult();
             if (job == null) {
                 return null;
             }
@@ -104,23 +101,21 @@ public class CodeAnalysisService {
         });
     }
 
-    private Queued createQueued(Long repositoryId) {
-        Repository repository = Repository.findById(repositoryId);
+    private Queued createQueued(Long codeRepositoryId) {
+        CodeRepository repository = CodeRepository.findById(codeRepositoryId);
         if (repository == null) {
-            throw new IllegalArgumentException("Repository not found");
+            throw new IllegalArgumentException("Code repository not found");
         }
-        String url = repository.codeSourceUrl;
-        String branch = repository.codeSourceBranch == null || repository.codeSourceBranch.isBlank()
+        String url = repository.gitUrl;
+        String branch = repository.branch == null || repository.branch.isBlank()
                 ? "main"
-                : repository.codeSourceBranch.trim();
-        validateGitUrl(url);
-        validateBranch(branch);
+                : repository.branch.trim();
+        CodeRepositoryService.validateGitUrl(url);
+        CodeRepositoryService.validateBranch(branch);
 
-        String credential = repository.codeSourceCredentialsEncrypted == null
-                ? null
-                : new String(cipher.decrypt(repository.codeSourceCredentialsEncrypted), StandardCharsets.UTF_8);
+        String credential = codeRepositoryService.decryptedCredential(repository);
         CodeAnalysisJob job = new CodeAnalysisJob();
-        job.repositoryId = repositoryId;
+        job.codeRepositoryId = codeRepositoryId;
         job.branch = branch;
         job.status = CodeAnalysisJob.Status.QUEUED;
         job.createdAt = Instant.now();
@@ -231,60 +226,6 @@ public class CodeAnalysisService {
                 finding.endLine,
                 finding.message,
                 finding.codeSnippet);
-    }
-
-    private static void validateGitUrl(String rawUrl) {
-        if (rawUrl == null || rawUrl.isBlank()) {
-            throw new IllegalArgumentException("Code source Git URL is required");
-        }
-        String url = rawUrl.trim();
-        if (url.matches("^[^\\s@]+@[^\\s:]+:.+$")) {
-            return;
-        }
-        try {
-            URI parsed = URI.create(url);
-            String scheme = parsed.getScheme();
-            if (("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme))
-                    && parsed.getHost() != null
-                    && !parsed.getHost().isBlank()
-                    && parsed.getUserInfo() == null) {
-                return;
-            }
-            if ("ssh".equalsIgnoreCase(scheme)
-                    && parsed.getHost() != null && !parsed.getHost().isBlank()
-                    && parsed.getPath() != null && !parsed.getPath().isBlank()) {
-                return;
-            }
-        } catch (IllegalArgumentException ignored) {
-            throw new IllegalArgumentException("Code source must be a valid HTTP(S) or SSH Git URL");
-        }
-        throw new IllegalArgumentException("Code source must be a valid HTTP(S) or SSH Git URL");
-    }
-
-    private static void validateBranch(String branch) {
-        boolean invalid = branch.isBlank()
-                || branch.length() > 255
-                || branch.startsWith("-")
-                || branch.startsWith("/")
-                || branch.endsWith("/")
-                || branch.endsWith(".")
-                || branch.equals("@")
-                || branch.contains("..")
-                || branch.contains("@{")
-                || branch.contains("//");
-        for (int index = 0; index < branch.length() && !invalid; index++) {
-            char character = branch.charAt(index);
-            invalid = character <= 32 || character == 127
-                    || "~^:?*[\\".indexOf(character) >= 0;
-        }
-        for (String segment : branch.split("/", -1)) {
-            if (segment.startsWith(".") || segment.endsWith(".lock")) {
-                invalid = true;
-            }
-        }
-        if (invalid) {
-            throw new IllegalArgumentException("Code source branch is invalid");
-        }
     }
 
     private static String diagnostic(String scope, RuntimeException exception) {

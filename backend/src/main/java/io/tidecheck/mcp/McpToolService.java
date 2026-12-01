@@ -13,7 +13,7 @@ import io.tidecheck.image.ImageService;
 import io.tidecheck.image.ImageService.ImageView;
 import io.tidecheck.image.ImageService.RegisterImage;
 import io.tidecheck.mapper.EntityMapper;
-import io.tidecheck.repository.RepositoryService;
+import io.tidecheck.registry.ContainerRegistryService;
 import io.tidecheck.scan.ScanJobService;
 import io.tidecheck.scan.ScanJobService.JobView;
 import io.tidecheck.scan.ScanLogService;
@@ -52,7 +52,7 @@ public class McpToolService {
     private final ScanLogService logService;
     private final TriageService triageService;
     private final ScheduleService scheduleService;
-    private final RepositoryService repositoryService;
+    private final ContainerRegistryService registryService;
     private final DashboardService dashboardService;
     private final EntityMapper mapper;
     private final ObjectMapper objectMapper;
@@ -157,7 +157,7 @@ public class McpToolService {
                         "scheduleId", prop("integer", "Schedule ID")
                 ), List.of("scheduleId"))));
 
-        tools.add(toolDef("list_repositories",
+        tools.add(toolDef("list_registries",
                 "List configured container registry connections (never exposes stored secrets).",
                 objectSchema(Map.of(), List.of())));
 
@@ -202,7 +202,7 @@ public class McpToolService {
                 case "create_scan_schedule" -> createScanSchedule(args);
                 case "toggle_scan_schedule" -> toggleScanSchedule(args);
                 case "delete_scan_schedule" -> deleteScanSchedule(args);
-                case "list_repositories" -> listRepositories();
+                case "list_registries" -> listRegistries();
                 case "get_dashboard_summary" -> getDashboardSummary();
                 default -> throw new IllegalArgumentException("Unknown MCP tool: " + rawName);
             };
@@ -234,7 +234,7 @@ public class McpToolService {
             case "createScanSchedule" -> "create_scan_schedule";
             case "toggleScanSchedule" -> "toggle_scan_schedule";
             case "deleteScanSchedule" -> "delete_scan_schedule";
-            case "listRepositories" -> "list_repositories";
+            case "listRegistries" -> "list_registries";
             case "getDashboardSummary" -> "get_dashboard_summary";
             default -> rawName.trim();
         };
@@ -517,9 +517,9 @@ public class McpToolService {
         return Map.of("id", scheduleId, "deleted", true);
     }
 
-    private Map<String, Object> listRepositories() {
-        var repos = QuarkusTransaction.requiringNew().call(repositoryService::list);
-        return Map.of("repositories", repos);
+    private Map<String, Object> listRegistries() {
+        var registries = QuarkusTransaction.requiringNew().call(registryService::list);
+        return Map.of("registries", registries);
     }
 
     private Map<String, Object> getDashboardSummary() {

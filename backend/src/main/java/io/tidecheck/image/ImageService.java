@@ -6,7 +6,7 @@ import io.quarkus.panache.common.Page;
 import io.quarkus.panache.common.Sort;
 import io.tidecheck.api.PageView;
 import io.tidecheck.domain.Image;
-import io.tidecheck.domain.Repository;
+import io.tidecheck.domain.ContainerRegistry;
 import io.tidecheck.mapper.EntityMapper;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -77,13 +77,13 @@ public class ImageService {
             String sortDir,
             Integer page,
             Integer size,
-            Long repositoryId) {
+            Long registryId) {
         int resolvedPage = PageView.normalizePage(page);
         int resolvedSize = PageView.normalizeSize(size);
         PanacheQuery<Image> query;
-        if (repositoryId != null && repositoryId > 0) {
-            Repository repository = Repository.findById(repositoryId);
-            String prefix = repositoryPrefix(repository);
+        if (registryId != null && registryId > 0) {
+            ContainerRegistry registry = ContainerRegistry.findById(registryId);
+            String prefix = registryPrefix(registry);
             query = prefix == null
                     ? Image.find("id < 0")
                     : Image.find(
@@ -106,12 +106,12 @@ public class ImageService {
         return PageView.of(items, totalItems, effectivePage, resolvedSize);
     }
 
-    private static String repositoryPrefix(Repository repository) {
-        if (repository == null || repository.url == null) return null;
-        String raw = repository.url.trim()
+    private static String registryPrefix(ContainerRegistry registry) {
+        if (registry == null || registry.url == null) return null;
+        String raw = registry.url.trim()
                 .replaceFirst("^https?://", "")
                 .replaceAll("/+$", "");
-        if (repository.repositoryType == Repository.RepositoryType.DOCKER_HUB) {
+        if (registry.registryType == ContainerRegistry.RegistryType.DOCKER_HUB) {
             String[] parts = raw.split("/");
             return parts.length > 1 ? parts[parts.length - 1] + "/" : "";
         }

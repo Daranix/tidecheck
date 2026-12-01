@@ -3,8 +3,8 @@ package io.tidecheck.codeanalysis;
 import io.tidecheck.api.PageView;
 import io.tidecheck.domain.CodeAnalysisFinding;
 import io.tidecheck.domain.CodeAnalysisJob;
+import io.tidecheck.domain.CodeRepository;
 import io.tidecheck.domain.Finding;
-import io.tidecheck.domain.Repository;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
@@ -27,8 +27,8 @@ public class CodeFindingService {
     public record CodeFindingView(
             String source,
             Long id,
-            Long repositoryId,
-            String repositoryName,
+            Long codeRepositoryId,
+            String codeRepositoryName,
             Long analysisJobId,
             String ruleId,
             Finding.Severity severity,
@@ -44,13 +44,13 @@ public class CodeFindingService {
     public PageView<CodeFindingView> search(
             Finding.Severity severity,
             Finding.Status status,
-            Long repositoryId,
+            Long codeRepositoryId,
             String query,
             Integer page,
             Integer size) {
         int resolvedPage = PageView.normalizePage(page);
         int resolvedSize = PageView.normalizeSize(size);
-        QueryParts parts = queryParts(severity, status, repositoryId, query);
+        QueryParts parts = queryParts(severity, status, codeRepositoryId, query);
 
         TypedQuery<Long> countQuery = entityManager.createQuery(
                 "select count(f) from CodeAnalysisFinding f where " + parts.where(), Long.class);
@@ -97,23 +97,25 @@ public class CodeFindingService {
             jobsById.put(job.id, job);
         }
         List<Long> repositoryIds = jobs.stream()
-                .map(job -> job.repositoryId)
+                .map(job -> job.codeRepositoryId)
                 .distinct()
                 .toList();
-        Map<Long, Repository> repositoriesById = new HashMap<>();
+        Map<Long, CodeRepository> repositoriesById = new HashMap<>();
         if (!repositoryIds.isEmpty()) {
-            for (Repository repository : Repository.<Repository>list("id in ?1", repositoryIds)) {
+            for (CodeRepository repository
+                    : CodeRepository.<CodeRepository>list("id in ?1", repositoryIds)) {
                 repositoriesById.put(repository.id, repository);
             }
         }
 
         return findings.stream().map(finding -> {
             CodeAnalysisJob job = jobsById.get(finding.jobId);
-            Repository repository = job == null ? null : repositoriesById.get(job.repositoryId);
+            CodeRepository repository =
+                    job == null ? null : repositoriesById.get(job.codeRepositoryId);
             return new CodeFindingView(
                     "CODE",
                     finding.id,
-                    job == null ? null : job.repositoryId,
+                    job == null ? null : job.codeRepositoryId,
                     repository == null ? null : repository.name,
                     finding.jobId,
                     finding.ruleId,
@@ -131,7 +133,7 @@ public class CodeFindingService {
     private static QueryParts queryParts(
             Finding.Severity severity,
             Finding.Status status,
-            Long repositoryId,
+            Long codeRepositoryId,
             String query) {
         List<String> filters = new ArrayList<>();
         Map<String, Object> parameters = new HashMap<>();
@@ -144,9 +146,10 @@ public class CodeFindingService {
             filters.add("f.status = :status");
             parameters.put("status", status);
         }
-        if (repositoryId != null) {
-            filters.add("f.jobId in (select j.id from CodeAnalysisJob j where j.repositoryId = :repositoryId)");
-            parameters.put("repositoryId", repositoryId);
+        if (codeRepositoryId != null) {
+            filters.add("f.jobId in (select j.id from CodeAnalysisJob j"
+                    + " where j.codeRepositoryId = :codeRepositoryId)");
+            parameters.put("codeRepositoryId", codeRepositoryId);
         }
         if (query != null && !query.isBlank()) {
             filters.add("""
@@ -156,8 +159,8 @@ public class CodeFindingService {
                         or lower(f.message) like :query
                         or f.jobId in (
                             select j.id from CodeAnalysisJob j
-                            where j.repositoryId in (
-                                select r.id from Repository r where lower(r.name) like :query
+                            where j.codeRepositoryId in (
+                                select r.id from CodeRepository r where lower(r.name) like :query
                             )
                         )
                     )
