@@ -41,7 +41,7 @@ Operator accounts live in the `users` table and hold one of two roles (`users.ro
 | Role | Access |
 |---|---|
 | `ADMIN` | Full access to all operational areas, account management at `/users` (`/api/users`), and write access to application settings at `/settings` (`PUT /api/settings/general`, `PUT /api/settings/ai`, `POST /api/settings/ai/test`). |
-| `MEMBER` | Access to Dashboard, Images, Vulnerabilities, Repositories, Scheduled Scans, AI Chat and finding explanations (when configured), `/account`, and read-only `/settings` (`GET /api/settings`). Requests to `/api/users` or settings write endpoints return `403 {"error":"forbidden"}`. |
+| `MEMBER` | Access to Dashboard, Images, Vulnerabilities, Container Registries, Code Repositories, Scheduled Scans, AI Chat and finding explanations (when configured), `/account`, and read-only `/settings` (`GET /api/settings`). Requests to `/api/users` or settings write endpoints return `403 {"error":"forbidden"}`. |
 
 - **Role seeding and defaults**: The bootstrap operator (`TIDECHECK_ADMIN_USERNAME` / `TIDECHECK_ADMIN_PASSWORD`) is seeded as `ADMIN`, and operators that existed prior to the role migration are backfilled as `ADMIN`. New local accounts created via `/users` default to `MEMBER` unless created as `ADMIN`; accounts provisioned just-in-time via OIDC start as `MEMBER`.
 - **Live enforcement**: `SessionFilter` resolves `role`, `status`, and `session_epoch` from the database on every authenticated request, so demotions, promotions, and account disables take effect immediately without waiting for JWT expiry.
@@ -101,7 +101,7 @@ Every change made through the API is applied to Quartz after the database transa
 
 ## Registry providers
 
-Repositories are typed as one of `DOCKER_HUB`, `GHCR`, `GITLAB`, `GITEA`, `GENERIC`, `NEXUS3`, `AZURE` or `GAR`. `GET /api/repositories/types` returns the supported list and the UI renders it from that endpoint with translated labels.
+Container registries are typed as one of `DOCKER_HUB`, `GHCR`, `GITLAB`, `GITEA`, `GENERIC`, `NEXUS3`, `AZURE` or `GAR`. `GET /api/registries/types` returns the supported list and the UI renders it from that endpoint with translated labels.
 
 Each type has a `RegistryAdapter` that validates the URL host/path and the credential shape locally:
 
@@ -118,17 +118,17 @@ Each type has a `RegistryAdapter` that validates the URL host/path and the crede
 
 Validation never contacts the registry and never returns the stored secret; only a fingerprint is exposed. Credentials remain AES-GCM encrypted at rest.
 
-## Repository code analysis
+## Code repository analysis
 
-Code analysis uses a Git source configured independently from the registry URL. In **Repositories → repository details**, set the source URL and branch, then save and use **Analyze code**. The branch defaults to `main`. Git source URLs must use HTTP(S) or SSH and are validated locally; the API does not contact the remote until a job runs.
+Code analysis belongs to code repositories, which are separate from container registries: a code repository holds a Git URL and branch and is served at `/api/code-repositories`. In **Code Repositories → code repository details**, set the source URL and branch, then save and use **Analyze code**. The branch defaults to `main`. Git source URLs must use HTTP(S) or SSH and are validated locally; the API does not contact the remote until a job runs.
 
-An optional Git credential supports private HTTP(S) sources. Credentials are encrypted at rest with the application credential key, are write-only (never returned by API responses), and are not placed in the clone command line. SSH URLs do not use the HTTP credential field; configure any required SSH access in the runtime environment. Removing the source or clearing its credential is available from the repository settings.
+An optional Git credential supports private HTTP(S) sources. Credentials are encrypted at rest with the application credential key, are write-only (never returned by API responses), and are not placed in the clone command line. SSH URLs do not use the HTTP credential field; configure any required SSH access in the runtime environment. Editing or removing the code repository is available from its detail page.
 
 Jobs run asynchronously with the bundled Git CLI and Semgrep CLI (`1.144.0` by default). They record the selected branch, checked-out commit, status, timestamps, finding counts, and normalized findings. Findings include the Semgrep rule, severity, repository-relative path, line range, message, and code snippet; displayed text fields are capped at 500 characters. They are stored separately from image scan findings.
 
 Each Git or Semgrep process is limited to 10 minutes by default (`TIDECHECK_CODE_ANALYSIS_TIMEOUT`). Semgrep skips individual files larger than 500 MiB by default (`TIDECHECK_CODE_ANALYSIS_MAX_FILE_BYTES`). Adjust these values in the Compose environment for workload needs; Semgrep and Git must be present on `PATH` when running outside the bundled image. `SEMGREP_VERSION` changes the Semgrep version at image build time, not runtime.
 
-Failed jobs retain a concise `errorMessage` diagnostic prefixed with the stage (`git:`, `semgrep:`, or `interrupted:`). For example, a missing branch or an inaccessible remote fails during checkout; malformed Semgrep JSON or a non-zero run with no findings fails during analysis. Review the job history on the repository detail page for status and diagnostics. Job and finding history is deleted with its repository.
+Failed jobs retain a concise `errorMessage` diagnostic prefixed with the stage (`git:`, `semgrep:`, or `interrupted:`). For example, a missing branch or an inaccessible remote fails during checkout; malformed Semgrep JSON or a non-zero run with no findings fails during analysis. Review the job history on the code repository detail page for status and diagnostics. Job and finding history is deleted with its code repository.
 
 ## Scanners
 
