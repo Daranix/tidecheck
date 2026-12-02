@@ -7,6 +7,7 @@ import io.tidecheck.domain.CodeAnalysisFinding;
 import io.tidecheck.domain.CodeAnalysisJob;
 import io.tidecheck.domain.CodeRepository;
 import io.tidecheck.domain.Finding;
+import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.time.Instant;
@@ -24,9 +25,15 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(onConstructor_ = @Inject)
 public class CodeAnalysisService {
 
-    private static final ExecutorService WORKERS = Executors.newVirtualThreadPerTaskExecutor();
     private static final int MAX_DIAGNOSTIC_LENGTH = 500;
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
+
+    /**
+     * Runs analyses off the request thread. Instance-scoped on purpose: the bean owns the executor
+     * so CDI destroys it exactly once, and a shutdown interrupts in-flight work instead of leaving
+     * it running against a stale classloader (dev-mode reload) or leaving jobs stuck in RUNNING.
+     */
+    private final ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
 
     private final GitSourceCheckout checkout;
     private final SemgrepAdapter semgrep;
@@ -62,8 +69,17 @@ public class CodeAnalysisService {
     public CodeAnalysisJobView start(Long codeRepositoryId) {
         Queued queued = QuarkusTransaction.requiringNew()
                 .call(() -> createQueued(codeRepositoryId));
-        WORKERS.execute(() -> execute(queued));
+        workers.execute(() -> execute(queued));
         return queued.job();
+    }
+
+    /**
+     * Stops accepting work and interrupts in-flight analyses. {@link #execute} maps the interrupt to
+     * a FAILED job with an "interrupted" stage, so a deploy does not leave jobs in RUNNING.
+     */
+    @PreDestroy
+    void shutdown() {
+        workers.shutdownNow();
     }
 
     public PageView<CodeAnalysisJobView> list(
