@@ -54,6 +54,8 @@ export interface MessageSchema {
     clear: string
     refresh: string
     actions: string
+    previous: string
+    next: string
     copy: string
     copied: string
     showPassword: string
@@ -584,9 +586,18 @@ export interface MessageSchema {
     title: string
     description: string
     name: string
+    nameHint: string
     gitUrl: string
     gitUrlHint: string
     branch: string
+    branchPlaceholder: string
+    branchDefaultSuffix: string
+    checkConnection: string
+    checkingConnection: string
+    connectionReachable: string
+    connectionUnreachable: string
+    connectionDefaultBranch: string
+    connectionBranchesLoaded: string
     credential: string
     credentialHint: string
     credentialEditPlaceholder: string
@@ -617,6 +628,28 @@ export interface MessageSchema {
     codeAnalysisFindingsEmpty: string
     codeAnalysisFileLocation: string
     codeAnalysisOpenFinding: string
+    vulnerabilities: string
+    latestAnalysisTitle: string
+    filesCount: string
+    linesCount: string
+    languagesTitle: string
+    filesTitle: string
+    filesDescription: string
+    filterFiles: string
+    filesEmpty: string
+    filePath: string
+    fileLanguage: string
+    fileLines: string
+    fileFindings: string
+    analysesTitle: string
+    analysesDescription: string
+    analysesEmpty: string
+    analysisStatus: string
+    analysisDuration: string
+    analysisRunning: string
+    inventoryTruncated: string
+    showingFiles: string
+    viewFindings: string
     deleteTitle: string
     deleteDescription: string
   }

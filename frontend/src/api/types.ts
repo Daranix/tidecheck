@@ -201,6 +201,7 @@ export interface CodeRepositoryView {
   branch: string
   credentialFingerprint: string | null
   createdAt: string
+  latestAnalysis: LatestAnalysisView | null
 }
 
 export interface CodeRepositoryInput {
@@ -209,6 +210,20 @@ export interface CodeRepositoryInput {
   branch: string
   credential: string
   clearCredential?: boolean
+}
+
+export interface CodeRepositoryConnectivityInput {
+  gitUrl: string
+  credential?: string
+  codeRepositoryId?: number
+}
+
+export interface CodeRepositoryConnectivity {
+  gitUrl: string
+  reachable: boolean
+  defaultBranch: string | null
+  branches: string[]
+  message: string | null
 }
 
 export interface CodeAnalysisJobView {
@@ -236,6 +251,42 @@ export interface CodeAnalysisFindingView {
 export interface CodeAnalysisDetailView {
   job: CodeAnalysisJobView
   findings: CodeAnalysisFindingView[]
+}
+
+/** Vulnerability summary of a repository's newest completed analysis. */
+export interface LatestAnalysisView {
+  jobId: number
+  status: JobStatus
+  finishedAt: string | null
+  totalFindings: number
+  severityCounts: Partial<Record<Severity, number>>
+}
+
+export interface CodeAnalysisFileInsight {
+  path: string
+  language: string
+  lines: number
+  findingCounts: Partial<Record<Severity, number>>
+}
+
+export interface CodeAnalysisLanguageInsight {
+  language: string
+  files: number
+  lines: number
+}
+
+export interface CodeAnalysisInventory {
+  fileCount: number
+  lineCount: number
+  truncated: boolean
+  languages: CodeAnalysisLanguageInsight[]
+  files: CodeAnalysisFileInsight[]
+}
+
+export interface CodeAnalysisSummary {
+  latestJob: CodeAnalysisJobView | null
+  job: CodeAnalysisJobView | null
+  inventory: CodeAnalysisInventory | null
 }
 
 export interface RegistryCatalogView {

@@ -86,6 +86,17 @@ public class CodeRepositoryResource {
     }
 
     @POST
+    @Path("/connectivity")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Check Git connectivity and list the remote branches")
+    @APIResponse(responseCode = "200", description = "Connectivity result with the advertised branches", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = CodeRepositoryService.GitConnectivity.class)))
+    @APIResponse(responseCode = "400", description = "Invalid Git URL", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ErrorResponse.class)))
+    public CodeRepositoryService.GitConnectivity checkConnectivity(
+            @Valid CodeRepositoryService.GitConnectivityRequest request) {
+        return codeRepositoryService.checkConnectivity(request);
+    }
+
+    @POST
     @Path("/{id}/code-analysis")
     @APIResponse(responseCode = "202", description = "Code analysis queued", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = CodeAnalysisJobView.class)))
     @APIResponse(responseCode = "400", description = "Invalid code repository configuration", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ErrorResponse.class)))

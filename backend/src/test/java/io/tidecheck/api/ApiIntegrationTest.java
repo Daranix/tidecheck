@@ -117,6 +117,13 @@ class ApiIntegrationTest {
         assertResponseProperties(codeRepositoryUpdate, "400", schemas, Set.of("error"));
         assertResponseProperties(codeRepositoryUpdate, "404", schemas, Set.of("error"));
 
+        Map<String, Object> connectivityCheck =
+                operationResponses(paths, "/api/code-repositories/connectivity", "post");
+        assertResponseProperties(
+                connectivityCheck, "200", schemas,
+                Set.of("gitUrl", "reachable", "defaultBranch", "branches", "message"));
+        assertResponseProperties(connectivityCheck, "400", schemas, Set.of("error"));
+
         Map<String, Object> codeAnalysisStart =
                 operationResponses(paths, "/api/code-repositories/{id}/code-analysis", "post");
         assertResponseProperties(

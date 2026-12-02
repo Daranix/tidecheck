@@ -5,6 +5,9 @@ import {
   normalizePageView,
   type CodeAnalysisDetailView,
   type CodeAnalysisJobView,
+  type CodeAnalysisSummary,
+  type CodeRepositoryConnectivity,
+  type CodeRepositoryConnectivityInput,
   type CodeRepositoryInput,
   type CodeRepositoryView,
   type PageView,
@@ -63,6 +66,15 @@ export const useCodeRepositoriesStore = defineStore('codeRepositories', () => {
     await list.refresh()
   }
 
+  async function checkConnectivity(
+    input: CodeRepositoryConnectivityInput,
+  ): Promise<CodeRepositoryConnectivity> {
+    return apiFetch<CodeRepositoryConnectivity>('/code-repositories/connectivity', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
+  }
+
   async function runCodeAnalysis(id: number): Promise<CodeAnalysisJobView> {
     return apiFetch<CodeAnalysisJobView>(`/code-repositories/${id}/code-analysis`, {
       method: 'POST',
@@ -85,6 +97,10 @@ export const useCodeRepositoriesStore = defineStore('codeRepositories', () => {
     jobId: number,
   ): Promise<CodeAnalysisDetailView> {
     return apiFetch<CodeAnalysisDetailView>(`/code-repositories/${id}/code-analysis/${jobId}`)
+  }
+
+  async function loadCodeAnalysisSummary(id: number): Promise<CodeAnalysisSummary> {
+    return apiFetch<CodeAnalysisSummary>(`/code-repositories/${id}/code-analysis/summary`)
   }
 
   function clear(): void {
@@ -111,8 +127,10 @@ export const useCodeRepositoriesStore = defineStore('codeRepositories', () => {
     create,
     update,
     remove,
+    checkConnectivity,
     runCodeAnalysis,
     loadCodeAnalysisHistory,
     loadCodeAnalysisDetail,
+    loadCodeAnalysisSummary,
   }
 })

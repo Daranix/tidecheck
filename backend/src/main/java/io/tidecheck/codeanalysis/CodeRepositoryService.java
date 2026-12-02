@@ -23,6 +23,7 @@ import lombok.RequiredArgsConstructor;
 public class CodeRepositoryService {
 
     private final CredentialCipher cipher;
+    private final GitRemoteInspector gitRemoteInspector;
 
     public record CodeRepositoryView(
             Long id,
@@ -31,6 +32,25 @@ public class CodeRepositoryService {
             String branch,
             String credentialFingerprint,
             Instant createdAt) {
+    }
+
+    /**
+     * Payload for the pre-save connectivity check. {@code credential} is the value typed in the
+     * form; when it is empty and {@code codeRepositoryId} is given, the stored secret is reused.
+     */
+    public record GitConnectivityRequest(
+            @NotBlank(message = "Git URL is required") @Size(max = 2048) String gitUrl,
+            @Size(max = 2048) String credential,
+            Long codeRepositoryId) {
+    }
+
+    /** Result of the connectivity check: an unreachable remote is reported, not thrown. */
+    public record GitConnectivity(
+            String gitUrl,
+            boolean reachable,
+            String defaultBranch,
+            List<String> branches,
+            String message) {
     }
 
     public record CreateCodeRepository(
@@ -134,6 +154,43 @@ public class CodeRepositoryService {
         }
         repository.updatedAt = Instant.now();
         return Optional.of(view(repository));
+    }
+
+    /**
+     * Proves the remote is reachable with the given (or stored) credential and reports its
+     * branches, so a repository is never saved against a branch that does not exist.
+     */
+    public GitConnectivity checkConnectivity(GitConnectivityRequest request) {
+        if (request == null) {
+            throw new IllegalArgumentException("Connectivity payload is required");
+        }
+        String gitUrl = validateGitUrl(request.gitUrl());
+        try {
+            GitRemoteInspector.RemoteRefs refs =
+                    gitRemoteInspector.inspect(gitUrl, resolveProbeCredential(request, gitUrl));
+            return new GitConnectivity(gitUrl, true, refs.defaultBranch(), refs.branches(), null);
+        } catch (IllegalStateException failure) {
+            return new GitConnectivity(gitUrl, false, null, List.of(), failure.getMessage());
+        }
+    }
+
+    private String resolveProbeCredential(GitConnectivityRequest request, String gitUrl) {
+        if (request.credential() != null && !request.credential().isBlank()) {
+            return request.credential();
+        }
+        if (request.codeRepositoryId() == null) {
+            return null;
+        }
+        CodeRepository repository = CodeRepository.<CodeRepository>findById(request.codeRepositoryId());
+        if (repository == null) {
+            return null;
+        }
+        // Reuse the stored secret only for the exact remote it belongs to: sending it to a
+        // different host would leak the token as an HTTP basic header.
+        if (!gitUrl.equals(repository.gitUrl)) {
+            return null;
+        }
+        return decryptedCredential(repository);
     }
 
     /** Decrypts the stored git credential; never exposed through the API. */
