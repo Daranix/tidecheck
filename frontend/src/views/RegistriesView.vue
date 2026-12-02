@@ -53,13 +53,12 @@ import { filterRegistryImages } from '@/lib/registryImages'
 import { useImagesStore } from '@/stores/images'
 import { useRegistriesStore } from '@/stores/registries'
 
-type RepoSort = 'name' | 'type' | 'url' | 'images' | 'credential' | 'validation' | 'created'
+type RepoSort = 'name' | 'type' | 'url' | 'images' | 'validation' | 'created'
 const REPO_SORTS: readonly RepoSort[] = [
   'name',
   'type',
   'url',
   'images',
-  'credential',
   'validation',
   'created',
 ]
@@ -126,8 +125,6 @@ function compareRegistries(a: ContainerRegistryView, b: ContainerRegistryView, c
       return a.url.localeCompare(b.url)
     case 'images':
       return relatedImageCount(a) - relatedImageCount(b)
-    case 'credential':
-      return (a.credentialFingerprint ?? '').localeCompare(b.credentialFingerprint ?? '')
     case 'validation':
       return validationRank(a) - validationRank(b)
     case 'created':
@@ -250,7 +247,7 @@ async function confirmDelete(): Promise<void> {
     </Alert>
 
     <Card v-if="pending && !data.items.length">
-      <TableSkeleton :rows="4" :columns="6" />
+      <TableSkeleton :rows="4" :columns="5" />
     </Card>
 
     <DataTableContainer
@@ -283,12 +280,6 @@ async function confirmDelete(): Promise<void> {
               :active="sortBy === 'images'"
               :direction="sortDir"
               @sort="toggleSort('images')"
-            />
-            <SortableTableHead
-              :label="t('registries.credentialColumn')"
-              :active="sortBy === 'credential'"
-              :direction="sortDir"
-              @sort="toggleSort('credential')"
             />
             <SortableTableHead
               :label="t('registries.validationStatus')"
@@ -331,19 +322,6 @@ async function confirmDelete(): Promise<void> {
               <Badge variant="outline" class="font-mono tabular-nums">
                 {{ relatedImageCount(repo) }}
               </Badge>
-            </TableCell>
-            <TableCell>
-              <Badge
-                v-if="repo.credentialFingerprint"
-                variant="outline"
-                :title="repo.credentialFingerprint"
-                class="font-mono text-xs"
-              >
-                {{ repo.credentialFingerprint.slice(0, 12) }}
-              </Badge>
-              <span v-else class="text-xs text-muted-foreground">
-                {{ t('registries.anonymous') }}
-              </span>
             </TableCell>
             <TableCell>
               <template v-if="registries.validationResults[repo.id]">
