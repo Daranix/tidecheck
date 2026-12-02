@@ -31,6 +31,7 @@
 | `TIDECHECK_SCHEDULER_CHECKIN_INTERVAL` | `15000` | Quartz cluster check-in interval in milliseconds. |
 | `TIDECHECK_SCHEDULER_INSTANCE_ID` | `AUTO` | Quartz node identity; `AUTO` derives a unique id per node. |
 | `TIDECHECK_CODE_ANALYSIS_TIMEOUT` | `PT10M` | Maximum runtime for each Git or Semgrep process used by repository code analysis (ISO-8601 duration). |
+| `TIDECHECK_CODE_ANALYSIS_REMOTE_TIMEOUT` | `PT30S` | Maximum runtime of the pre-save connectivity probe that lists the remote's branches (ISO-8601 duration). |
 | `TIDECHECK_CODE_ANALYSIS_MAX_FILE_BYTES` | `524288000` (500 MiB) | Maximum size of an individual file Semgrep analyzes; larger files are skipped. |
 | `SEMGREP_VERSION` | `1.144.0` | Semgrep CLI version installed when building the unified Docker image. |
 
@@ -124,11 +125,15 @@ Code analysis belongs to code repositories, which are separate from container re
 
 An optional Git credential supports private HTTP(S) sources. Credentials are encrypted at rest with the application credential key, are write-only (never returned by API responses), and are not placed in the clone command line. SSH URLs do not use the HTTP credential field; configure any required SSH access in the runtime environment. Editing or removing the code repository is available from its detail page.
 
+Before saving, the form offers **Check connection**. It calls `POST /api/code-repositories/connectivity` with the entered Git URL (plus the typed credential, or the stored one when the URL matches an existing code repository) and runs `git ls-remote --symref --heads`. A reachable remote returns `reachable: true` along with its default branch and advertised branches, which the form uses to prefill the repository name and to offer the branch as a selector, so a repository is never saved against a branch that does not exist. An unreachable remote returns `reachable: false` with git's own diagnostic in `message` instead of failing the request. The probe never prompts for credentials (`GIT_TERMINAL_PROMPT=0`) and is limited to 30 seconds by default (`TIDECHECK_CODE_ANALYSIS_REMOTE_TIMEOUT`).
+
 Jobs run asynchronously with the bundled Git CLI and Semgrep CLI (`1.144.0` by default). They record the selected branch, checked-out commit, status, timestamps, finding counts, and normalized findings. Findings include the Semgrep rule, severity, repository-relative path, line range, message, and code snippet; displayed text fields are capped at 500 characters. They are stored separately from image scan findings.
+
+Each run also inventories the checked-out source: known text files (dependency and build directories such as `node_modules`, `target`, or `.git` are skipped, and the listing stops at 5000 files) with their language and line count. The inventory is exposed by `GET /api/code-repositories/{id}/code-analysis/summary` together with the newest run (any status) and the newest completed run, and the repository detail page renders the summary, the language breakdown, the file listing with per-file finding counts, and the analyses inline. `GET /api/code-repositories` includes `latestAnalysis` (job id, status, finish time, total findings, and counts per severity) for each repository's newest completed analysis, which the list page shows as vulnerability badges; repositories without a completed analysis show a dash. The container registry list no longer shows a credential column.
 
 Each Git or Semgrep process is limited to 10 minutes by default (`TIDECHECK_CODE_ANALYSIS_TIMEOUT`). Semgrep skips individual files larger than 500 MiB by default (`TIDECHECK_CODE_ANALYSIS_MAX_FILE_BYTES`). Adjust these values in the Compose environment for workload needs; Semgrep and Git must be present on `PATH` when running outside the bundled image. `SEMGREP_VERSION` changes the Semgrep version at image build time, not runtime.
 
-Failed jobs retain a concise `errorMessage` diagnostic prefixed with the stage (`git:`, `semgrep:`, or `interrupted:`). For example, a missing branch or an inaccessible remote fails during checkout; malformed Semgrep JSON or a non-zero run with no findings fails during analysis. Review the job history on the code repository detail page for status and diagnostics. Job and finding history is deleted with its code repository.
+Failed jobs retain a concise `errorMessage` diagnostic prefixed with the stage (`git:`, `inventory:`, `semgrep:`, or `interrupted:`). For example, a missing branch or an inaccessible remote fails during checkout; malformed Semgrep JSON or a non-zero run with no findings fails during analysis. Review the job history on the code repository detail page for status and diagnostics. Job and finding history is deleted with its code repository.
 
 ## Scanners
 
