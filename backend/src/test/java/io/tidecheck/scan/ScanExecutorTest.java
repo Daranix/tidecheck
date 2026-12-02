@@ -56,7 +56,7 @@ class ScanExecutorTest {
     @Test
     void partialFailureKeepsSuccessfulFindingsAndRecordsWarning() throws Exception {
         when(imageService.findEntity(7L)).thenReturn(Optional.of(image()));
-        when(jobService.claimQueued(5)).thenReturn(List.of(job(List.of("trivy", "grype"))));
+        when(jobService.claimQueued(5)).thenReturn(List.of(job(List.of("trivy", "grype"))), List.of());
         when(registry.get("trivy")).thenReturn(Optional.of(successfulScanner()));
         when(registry.get("grype")).thenReturn(Optional.of(failingScanner("grype")));
 
@@ -81,7 +81,7 @@ class ScanExecutorTest {
     @Test
     void allScannersFailingMarksJobFailed() {
         when(imageService.findEntity(7L)).thenReturn(Optional.of(image()));
-        when(jobService.claimQueued(5)).thenReturn(List.of(job(List.of("grype"))));
+        when(jobService.claimQueued(5)).thenReturn(List.of(job(List.of("grype"))), List.of());
         when(registry.get("grype")).thenReturn(Optional.of(failingScanner("grype")));
 
         executor.processQueuedJobs();
@@ -96,7 +96,7 @@ class ScanExecutorTest {
     @Test
     void failureDiagnosticsAreSanitizedAndCapped() throws Exception {
         when(imageService.findEntity(7L)).thenReturn(Optional.of(image()));
-        when(jobService.claimQueued(5)).thenReturn(List.of(job(List.of("grype"))));
+        when(jobService.claimQueued(5)).thenReturn(List.of(job(List.of("grype"))), List.of());
         String noisy = "\u001B[31m" + "x".repeat(2_000) + "\u001B[0m";
         when(registry.get("grype")).thenReturn(Optional.of(failingScanner("grype", noisy)));
 
@@ -120,7 +120,7 @@ class ScanExecutorTest {
     @Test
     void unknownScannerIsRecordedWithoutAbortingTheJob() {
         when(imageService.findEntity(7L)).thenReturn(Optional.of(image()));
-        when(jobService.claimQueued(5)).thenReturn(List.of(job(List.of("missing"))));
+        when(jobService.claimQueued(5)).thenReturn(List.of(job(List.of("missing"))), List.of());
         when(registry.get("missing")).thenReturn(Optional.empty());
 
         executor.processQueuedJobs();
@@ -133,7 +133,7 @@ class ScanExecutorTest {
     @Test
     void missingImageFailsWithoutPersistingFindings() {
         when(imageService.findEntity(7L)).thenReturn(Optional.empty());
-        when(jobService.claimQueued(5)).thenReturn(List.of(job(List.of("trivy"))));
+        when(jobService.claimQueued(5)).thenReturn(List.of(job(List.of("trivy"))), List.of());
 
         executor.processQueuedJobs();
 
