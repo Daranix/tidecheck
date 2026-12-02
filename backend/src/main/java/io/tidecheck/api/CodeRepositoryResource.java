@@ -3,6 +3,7 @@ package io.tidecheck.api;
 import io.tidecheck.codeanalysis.CodeAnalysisService;
 import io.tidecheck.codeanalysis.CodeAnalysisService.CodeAnalysisDetailView;
 import io.tidecheck.codeanalysis.CodeAnalysisService.CodeAnalysisJobView;
+import io.tidecheck.codeanalysis.CodeAnalysisService.CodeAnalysisSummaryView;
 import io.tidecheck.codeanalysis.CodeRepositoryService;
 import io.tidecheck.codeanalysis.CodeRepositoryService.CodeRepositoryView;
 import io.tidecheck.codeanalysis.CodeRepositoryService.CreateCodeRepository;
@@ -128,6 +129,18 @@ public class CodeRepositoryResource {
                 history.totalPages(),
                 history.page(),
                 history.size())).build();
+    }
+
+    @GET
+    @Path("/{id}/code-analysis/summary")
+    @Operation(summary = "Latest analysis and source inventory of a code repository")
+    @APIResponse(responseCode = "200", description = "Latest analysis, last completed analysis, and the analysed source inventory", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = CodeAnalysisSummaryView.class)))
+    @APIResponse(responseCode = "404", description = "Code repository not found", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ErrorResponse.class)))
+    public Response codeAnalysisSummary(@PathParam("id") Long id) {
+        if (CodeRepository.findById(id) == null) {
+            return notFound("code repository").build();
+        }
+        return Response.ok(codeAnalysisService.summary(id)).build();
     }
 
     @GET

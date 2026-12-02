@@ -34,6 +34,14 @@ public class CodeAnalysisJob extends IdentityEntity {
 
     public Instant finishedAt;
 
+    /** Source files listed by this run; zero while queued or when the inventory was empty. */
+    @Column(name = "file_count", nullable = false)
+    public Integer fileCount = 0;
+
+    /** Total lines across the listed files. */
+    @Column(name = "line_count", nullable = false)
+    public Long lineCount = 0L;
+
     public enum Status {
         QUEUED, RUNNING, COMPLETED, FAILED
     }

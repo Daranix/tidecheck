@@ -147,6 +147,10 @@ class ApiIntegrationTest {
 
         Map<String, Object> codeAnalysisDetail =
                 operationResponses(paths, "/api/code-repositories/{id}/code-analysis/{jobId}", "get");
+        Map<String, Object> codeAnalysisSummary =
+                operationResponses(paths, "/api/code-repositories/{id}/code-analysis/summary", "get");
+        assertResponseProperties(codeAnalysisSummary, "404", schemas, Set.of("error"));
+        assertResponseProperties(codeAnalysisSummary, "200", schemas, Set.of());
         Map<String, Object> detailSchema = assertResponseProperties(
                 codeAnalysisDetail, "200", schemas, Set.of("job", "findings"));
         Map<String, Object> detailProperties = schemaProperties(detailSchema, schemas);
@@ -695,6 +699,21 @@ class ApiIntegrationTest {
                 .body("job.id", equalTo(jobId))
                 .body("job.findingCounts", notNullValue())
                 .body("findings", notNullValue());
+
+        given()
+                .cookie("tidecheck_session", cookie)
+                .when().get("/api/code-repositories/" + id + "/code-analysis/summary")
+                .then()
+                .statusCode(200)
+                .body("latestJob.id", equalTo(jobId))
+                .body("latestJob.status", equalTo("FAILED"))
+                .body("job", nullValue())
+                .body("inventory", nullValue());
+
+        given()
+                .cookie("tidecheck_session", cookie)
+                .when().get("/api/code-repositories/999999/code-analysis/summary")
+                .then().statusCode(404);
     }
 
     @Test

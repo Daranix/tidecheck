@@ -5,6 +5,7 @@ import io.quarkus.panache.common.Page;
 import io.quarkus.panache.common.Sort;
 import io.tidecheck.api.PageView;
 import io.tidecheck.crypto.CredentialCipher;
+import io.tidecheck.domain.CodeAnalysisJob;
 import io.tidecheck.domain.CodeRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -15,6 +16,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 
@@ -24,6 +26,16 @@ public class CodeRepositoryService {
 
     private final CredentialCipher cipher;
     private final GitRemoteInspector gitRemoteInspector;
+    private final CodeAnalysisInsights insights;
+
+    /** Vulnerability summary of the newest completed analysis, absent until one succeeds. */
+    public record LatestAnalysisView(
+            Long jobId,
+            CodeAnalysisJob.Status status,
+            Instant finishedAt,
+            int totalFindings,
+            Map<String, Integer> severityCounts) {
+    }
 
     public record CodeRepositoryView(
             Long id,
@@ -31,7 +43,8 @@ public class CodeRepositoryService {
             String gitUrl,
             String branch,
             String credentialFingerprint,
-            Instant createdAt) {
+            Instant createdAt,
+            LatestAnalysisView latestAnalysis) {
     }
 
     /**
@@ -80,10 +93,7 @@ public class CodeRepositoryService {
     }
 
     public List<CodeRepositoryView> list(String sortBy, String sortDir) {
-        return CodeRepository.<CodeRepository>findAll(resolveSort(sortBy, sortDir)).list()
-                .stream()
-                .map(repository -> view(repository))
-                .toList();
+        return views(CodeRepository.<CodeRepository>findAll(resolveSort(sortBy, sortDir)).list());
     }
 
     public PageView<CodeRepositoryView> listPage(
@@ -94,17 +104,15 @@ public class CodeRepositoryService {
         long totalItems = query.count();
         int totalPages = Math.max(1, (int) Math.ceil((double) totalItems / resolvedSize));
         int effectivePage = Math.min(resolvedPage, totalPages);
-        List<CodeRepositoryView> items = query.page(Page.of(effectivePage - 1, resolvedSize))
-                .list()
-                .stream()
-                .map(repository -> view(repository))
-                .toList();
+        List<CodeRepositoryView> items = views(
+                query.page(Page.of(effectivePage - 1, resolvedSize)).list());
         return PageView.of(items, totalItems, effectivePage, resolvedSize);
     }
 
     public Optional<CodeRepositoryView> find(Long id) {
         return Optional.ofNullable(CodeRepository.<CodeRepository>findById(id))
-                .map(repository -> view(repository));
+                .map(repository -> view(repository,
+                        insights.completedSummaries(List.of(repository.id)).get(repository.id)));
     }
 
     @Transactional
@@ -201,7 +209,23 @@ public class CodeRepositoryService {
         return new String(cipher.decrypt(repository.credentialsEncrypted), StandardCharsets.UTF_8);
     }
 
+    private List<CodeRepositoryView> views(List<CodeRepository> repositories) {
+        if (repositories.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, CodeAnalysisInsights.Snapshot> summaries = insights.completedSummaries(
+                repositories.stream().map(repository -> repository.id).toList());
+        return repositories.stream()
+                .map(repository -> view(repository, summaries.get(repository.id)))
+                .toList();
+    }
+
     private CodeRepositoryView view(CodeRepository repository) {
+        return view(repository, null);
+    }
+
+    private CodeRepositoryView view(
+            CodeRepository repository, CodeAnalysisInsights.Snapshot latestAnalysis) {
         return new CodeRepositoryView(
                 repository.id,
                 repository.name,
@@ -210,7 +234,15 @@ public class CodeRepositoryService {
                 repository.credentialsEncrypted == null
                         ? null
                         : cipher.fingerprint(repository.credentialsEncrypted),
-                repository.createdAt);
+                repository.createdAt,
+                latestAnalysis == null
+                        ? null
+                        : new LatestAnalysisView(
+                                latestAnalysis.job().id,
+                                latestAnalysis.job().status,
+                                latestAnalysis.job().finishedAt,
+                                latestAnalysis.tally().total(),
+                                latestAnalysis.tally().bySeverity()));
     }
 
     private static String normalizeBranch(String requested, String current) {

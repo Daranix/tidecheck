@@ -3,6 +3,7 @@ package io.tidecheck.codeanalysis;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.panache.common.Page;
 import io.tidecheck.api.PageView;
+import io.tidecheck.domain.CodeAnalysisFile;
 import io.tidecheck.domain.CodeAnalysisFinding;
 import io.tidecheck.domain.CodeAnalysisJob;
 import io.tidecheck.domain.CodeRepository;
@@ -38,6 +39,7 @@ public class CodeAnalysisService {
     private final GitSourceCheckout checkout;
     private final SemgrepAdapter semgrep;
     private final CodeRepositoryService codeRepositoryService;
+    private final CodeAnalysisInsights insights;
 
     public record CodeAnalysisJobView(
             Long id,
@@ -64,6 +66,29 @@ public class CodeAnalysisService {
     public record CodeAnalysisDetailView(
             CodeAnalysisJobView job,
             List<CodeAnalysisFindingView> findings) {
+    }
+
+    /**
+     * Everything the repository page shows about the analysed source: the newest run regardless of
+     * status, the newest completed run that produced the inventory, and that inventory itself.
+     */
+    public record CodeAnalysisSummaryView(
+            CodeAnalysisJobView latestJob,
+            CodeAnalysisJobView job,
+            CodeAnalysisInsights.Inventory inventory) {
+    }
+
+    public CodeAnalysisSummaryView summary(Long codeRepositoryId) {
+        CodeAnalysisJob latest = insights.latest(codeRepositoryId);
+        CodeAnalysisInsights.Snapshot completed = insights.completedSummary(codeRepositoryId);
+        return new CodeAnalysisSummaryView(
+                latest == null
+                        ? null
+                        : jobView(latest, insights.tally(latest.id).bySeverity()),
+                completed == null
+                        ? null
+                        : jobView(completed.job(), completed.tally().bySeverity()),
+                completed == null ? null : completed.inventory());
     }
 
     public CodeAnalysisJobView start(Long codeRepositoryId) {
@@ -154,11 +179,23 @@ public class CodeAnalysisService {
         String stage = "git";
         try (GitSourceCheckout.Checkout source =
                 checkout.checkout(queued.url(), queued.branch(), queued.credential())) {
+            stage = "inventory";
+            CodeInventory.Inventory inventory = CodeInventory.scan(source.directory());
             stage = "semgrep";
             List<SemgrepAdapter.Finding> results = semgrep.run(source.directory());
             String commit = source.commit();
             updateJob(queued.jobId(), job -> {
                 job.commit = commit;
+                job.fileCount = inventory.fileCount();
+                job.lineCount = inventory.lineCount();
+                for (CodeInventory.FileStats file : inventory.files()) {
+                    CodeAnalysisFile entity = new CodeAnalysisFile();
+                    entity.jobId = job.id;
+                    entity.filePath = file.path();
+                    entity.language = file.language();
+                    entity.lineCount = file.lines();
+                    entity.persist();
+                }
                 for (SemgrepAdapter.Finding result : results) {
                     CodeAnalysisFinding finding = new CodeAnalysisFinding();
                     finding.jobId = job.id;
