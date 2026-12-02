@@ -29,6 +29,7 @@ const open = defineModel<boolean>('open', { default: false })
 const props = defineProps<{
   codeRepositoryId: number
   findingId: string | null
+  jobId?: number | null
 }>()
 
 const codeRepositories = useCodeRepositoriesStore()
@@ -108,7 +109,8 @@ async function loadHistory(findingId: string | null): Promise<void> {
   try {
     const result = await codeRepositories.loadCodeAnalysisHistory(props.codeRepositoryId)
     jobs.value = result.items
-    if (findingId) await revealFinding(findingId)
+    if (props.jobId) await showFindings(props.jobId)
+    else if (findingId) await revealFinding(findingId)
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : String(cause)
   } finally {
@@ -118,7 +120,7 @@ async function loadHistory(findingId: string | null): Promise<void> {
 }
 
 watch(
-  () => [open.value, props.codeRepositoryId, props.findingId] as const,
+  () => [open.value, props.codeRepositoryId, props.findingId, props.jobId] as const,
   async ([isOpen, _codeRepositoryId, findingId]) => {
     if (!isOpen) {
       stopPolling()
@@ -134,7 +136,7 @@ onBeforeUnmount(stopPolling)
 
 <template>
   <Sheet v-model:open="open">
-    <SheetContent class="sm:max-w-6xl">
+    <SheetContent class="sm:max-w-6xl" data-testid="analysis-sheet">
       <SheetHeader>
         <SheetTitle class="flex items-center gap-2">
           <History class="size-4 text-muted-foreground" aria-hidden="true" />
@@ -171,7 +173,7 @@ onBeforeUnmount(stopPolling)
               <CardHeader class="flex-row items-start justify-between gap-3 space-y-0">
                 <div class="flex min-w-0 flex-col gap-2">
                   <CardTitle class="text-sm">#{{ job.id }} · {{ job.branch }}</CardTitle>
-                  <JobStatusBadge :status="job.status" />
+                  <JobStatusBadge :status="job.status" :data-testid="`analysis-status-${job.id}`" />
                 </div>
                 <Badge variant="outline">
                   {{ t('codeRepositories.codeAnalysisFindingsCount', { count: findingCount(job) }) }}
@@ -207,6 +209,7 @@ onBeforeUnmount(stopPolling)
           <section
             v-if="selectedDetail"
             class="flex min-w-0 flex-col gap-3"
+            data-testid="analysis-findings"
             :aria-label="t('codeRepositories.codeAnalysisFindingsTitle')"
           >
             <h3 class="text-sm font-semibold text-foreground">
@@ -236,6 +239,7 @@ onBeforeUnmount(stopPolling)
                       query: { ...route.query, analysisFindingId: String(finding.id) },
                     }"
                     class="font-mono text-xs font-medium text-primary underline-offset-4 hover:underline"
+                    :data-testid="`finding-link-${finding.id}`"
                     :aria-label="
                       t('codeRepositories.codeAnalysisOpenFinding', { ruleId: finding.ruleId })
                     "
@@ -256,6 +260,7 @@ onBeforeUnmount(stopPolling)
                 <pre
                   v-if="finding.codeSnippet"
                   class="overflow-x-auto border border-border bg-muted p-3 font-mono text-xs"
+                  :data-testid="`finding-snippet-${finding.id}`"
                 ><code>{{ finding.codeSnippet }}</code></pre>
               </CardContent>
             </Card>

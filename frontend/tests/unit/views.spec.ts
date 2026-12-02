@@ -795,6 +795,13 @@ describe('Views and AppShell', () => {
       branch: 'main',
       credentialFingerprint: null,
       createdAt: '2026-11-18T10:00:00Z',
+      latestAnalysis: {
+        jobId: 44,
+        status: 'COMPLETED',
+        finishedAt: '2026-11-18T10:05:00Z',
+        totalFindings: 1,
+        severityCounts: { HIGH: 1 },
+      },
     }
     const queuedJob = {
       id: 44,
@@ -814,6 +821,26 @@ describe('Views and AppShell', () => {
     mockedApiFetch.mockImplementation(async (path: string, init?: RequestInit) => {
       if (path === '/code-repositories' || path.startsWith('/code-repositories?')) return [repository]
       if (path === '/code-repositories/1/code-analysis' && init?.method === 'POST') return queuedJob
+      if (path === '/code-repositories/1/code-analysis/summary') {
+        return {
+          latestJob: completedJob,
+          job: completedJob,
+          inventory: {
+            fileCount: 1,
+            lineCount: 120,
+            truncated: false,
+            languages: [{ language: 'TypeScript', files: 1, lines: 120 }],
+            files: [
+              {
+                path: 'src/server.ts',
+                language: 'TypeScript',
+                lines: 120,
+                findingCounts: { HIGH: 1 },
+              },
+            ],
+          },
+        }
+      }
       if (path.startsWith('/code-repositories/1/code-analysis?')) {
         return {
           items: [completedJob],
@@ -857,13 +884,9 @@ describe('Views and AppShell', () => {
     expect(mockedApiFetch).toHaveBeenCalledWith('/code-repositories/1/code-analysis', {
       method: 'POST',
     })
-    expect(document.body.textContent).toContain('Code analysis history')
+    expect(wrapper.text()).toContain('src/server.ts')
 
-    const viewFindingsButton = document.body.querySelector(
-      'button[aria-label="View findings for analysis 44"]',
-    ) as HTMLButtonElement | null
-    expect(viewFindingsButton).toBeTruthy()
-    viewFindingsButton!.click()
+    await wrapper.get('button[aria-label="View findings for analysis 44"]').trigger('click')
     await flushPromises()
     const findingLink = document.body.querySelector(
       'a[href="/code-repositories/1?analysisFindingId=77"]',

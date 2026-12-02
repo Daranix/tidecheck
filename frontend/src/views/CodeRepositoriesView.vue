@@ -45,6 +45,8 @@ import { useListData } from '@/composables/useListData'
 import { useListQuery } from '@/composables/useListQuery'
 import { usePagination } from '@/composables/usePagination'
 import { useTidecheckI18n } from '@/i18n'
+import { severityBadgeClass, severityBreakdown } from '@/lib/analysisInsights'
+import { cn } from '@/lib/utils'
 import { useCodeRepositoriesStore } from '@/stores/codeRepositories'
 
 type CodeRepositorySort = 'name' | 'branch' | 'url' | 'credential' | 'created'
@@ -188,7 +190,7 @@ async function confirmDelete(): Promise<void> {
   <div class="flex flex-col gap-6 p-6 lg:p-8">
     <PageHeader :title="t('codeRepositories.title')" :description="t('codeRepositories.description')">
       <template #actions>
-        <Button type="button" @click="openCreate">
+        <Button type="button" data-testid="add-code-repository" @click="openCreate">
           <Plus data-icon="inline-start" aria-hidden="true" />
           {{ t('codeRepositories.add') }}
         </Button>
@@ -202,7 +204,7 @@ async function confirmDelete(): Promise<void> {
     </Alert>
 
     <Card v-if="pending && !data.items.length">
-      <TableSkeleton :rows="4" :columns="6" />
+      <TableSkeleton :rows="4" :columns="7" />
     </Card>
 
     <DataTableContainer v-else-if="data.items.length" :aria-label="t('codeRepositories.title')">
@@ -233,6 +235,7 @@ async function confirmDelete(): Promise<void> {
               :direction="sortDir"
               @sort="toggleSort('credential')"
             />
+            <TableHead>{{ t('codeRepositories.vulnerabilities') }}</TableHead>
             <SortableTableHead
               :label="t('codeRepositories.created')"
               :active="sortBy === 'created'"
@@ -247,6 +250,7 @@ async function confirmDelete(): Promise<void> {
             <TableCell class="font-medium text-foreground">
               <RouterLink
                 :to="{ name: 'code-repository-detail', params: { id: repository.id } }"
+                :data-testid="`code-repository-${repository.id}`"
                 class="cursor-pointer text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {{ repository.name }}
@@ -273,6 +277,26 @@ async function confirmDelete(): Promise<void> {
               <span v-else class="text-xs text-muted-foreground">
                 {{ t('registries.anonymous') }}
               </span>
+            </TableCell>
+            <TableCell :data-testid="`code-repository-vulnerabilities-${repository.id}`">
+              <div v-if="repository.latestAnalysis" class="flex flex-wrap items-center gap-1">
+                <Badge
+                  v-for="slice in severityBreakdown(repository.latestAnalysis.severityCounts)"
+                  :key="slice.severity"
+                  variant="outline"
+                  :class="cn('text-xs', severityBadgeClass(slice.severity))"
+                  :title="t(`severity.${slice.severity}`)"
+                >
+                  {{ slice.count }}
+                </Badge>
+                <span
+                  v-if="repository.latestAnalysis.totalFindings === 0"
+                  class="text-xs text-muted-foreground"
+                >
+                  0
+                </span>
+              </div>
+              <span v-else class="text-xs text-muted-foreground">{{ t('common.noValue') }}</span>
             </TableCell>
             <TableCell class="text-xs">
               <TimestampCell :value="repository.createdAt" mode="relative" />
