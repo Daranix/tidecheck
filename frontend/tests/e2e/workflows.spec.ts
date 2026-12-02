@@ -297,6 +297,16 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
       codeRepositories.push(created)
       return route.fulfill(json(created))
     }
+    if (path === '/code-repositories/connectivity' && method === 'POST') {
+      const body = request.postDataJSON() as { gitUrl: string }
+      return route.fulfill(json({
+        gitUrl: body.gitUrl,
+        reachable: true,
+        defaultBranch: 'trunk',
+        branches: ['release/2.0', 'trunk'],
+        message: null,
+      }))
+    }
     if (path.endsWith('/code-analysis') && method === 'POST') {
       const queued = {
         id: 44,
@@ -310,6 +320,28 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
       }
       codeAnalysisJobs.unshift(queued)
       return route.fulfill(json(queued, 202))
+    }
+    if (/^\/code-repositories\/\d+\/code-analysis\/summary$/.test(path) && method === 'GET') {
+      const latest = codeAnalysisJobs[0] ?? null
+      const completed = codeAnalysisJobs.find((job) => job.status === 'COMPLETED') ?? null
+      return route.fulfill(json({
+        latestJob: latest,
+        job: completed,
+        inventory: completed
+          ? {
+              fileCount: 1,
+              lineCount: 12,
+              truncated: false,
+              languages: [{ language: 'TypeScript', files: 1, lines: 12 }],
+              files: [{
+                path: 'src/server.ts',
+                language: 'TypeScript',
+                lines: 12,
+                findingCounts: { HIGH: 1 },
+              }],
+            }
+          : null,
+      }))
     }
     if (/^\/code-repositories\/\d+\/code-analysis\/\d+$/.test(path) && method === 'GET') {
       return route.fulfill(json({
@@ -547,7 +579,8 @@ test('registry creation, edit, validation, and removal work', async ({ page }) =
 
   await expect(page.getByRole('cell', { name: 'internal' })).toBeVisible()
   await expect(page.getByRole('cell', { name: 'Docker Hub' })).toBeVisible()
-  await expect(page.getByText('fp-e2e-12345')).toBeVisible()
+  // The credential fingerprint is never listed; the column was removed on purpose.
+  await expect(page.getByText('fp-e2e-12345')).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Validate' }).click()
   await expect(page.getByText('Valid', { exact: true })).toBeVisible()
@@ -563,7 +596,26 @@ test('registry creation, edit, validation, and removal work', async ({ page }) =
   await expect(page.getByText('No container registries configured yet.')).toBeVisible()
 })
 
-test('code analysis can be queued and opened from a code repository history', async ({ page }) => {
+test('code repository form suggests a name and offers the remote branches after checking connectivity', async ({ page }) => {
+  await stubApi(page)
+  await page.goto('/code-repositories')
+
+  await page.getByTestId('add-code-repository').click()
+  const sheet = page.getByTestId('code-repository-form')
+  await sheet.getByLabel('Git URL').fill('https://github.com/acme/payments-api.git')
+  await expect(sheet.getByLabel('Name')).toHaveValue('payments-api')
+
+  await sheet.getByTestId('check-connectivity').click()
+  await expect(sheet.getByTestId('connectivity-status')).toContainText('Reachable')
+  await expect(sheet.getByTestId('connectivity-branches')).toContainText('Default branch: trunk')
+  // The free-text branch becomes a selector seeded with the remote's default branch.
+  await expect(sheet.getByRole('combobox', { name: 'Branch' })).toContainText('trunk')
+
+  await sheet.getByTestId('submit-code-repository').click()
+  await expect(page.getByTestId('code-repository-1')).toBeVisible()
+})
+
+test('code analysis is queued and listed inline with its findings', async ({ page }) => {
   await stubApi(page, {
     codeRepositories: [{
       id: 1,
@@ -576,34 +628,34 @@ test('code analysis can be queued and opened from a code repository history', as
   })
 
   await page.goto('/code-repositories/1')
-  await expect(page.getByRole('heading', { name: 'checkout-service' })).toBeVisible()
-  await expect(page.getByText('https://github.com/acme/service.git')).toBeVisible()
+  await expect(page.getByTestId('code-repository-title')).toContainText('checkout-service')
+  await expect(page.getByTestId('code-repository-git-url')).toContainText(
+    'https://github.com/acme/service.git',
+  )
 
   const queuedResponse = page.waitForResponse(
     (response) =>
       response.url().includes('/api/code-repositories/1/code-analysis')
       && response.request().method() === 'POST',
   )
-  await page.getByRole('button', { name: 'Analyze code' }).click()
+  await page.getByTestId('analyze-code').click()
   const response = await queuedResponse
   expect(response.status()).toBe(202)
   expect((await response.json()).status).toBe('QUEUED')
 
-  const history = page.getByRole('dialog')
-  await expect(history.getByText('Code analysis history')).toBeVisible()
-  await expect(history.getByText('Queued')).toBeVisible()
-  await expect(history.getByText('Completed')).toBeVisible({ timeout: 8000 })
-  await history.getByRole('button', { name: 'View findings for analysis 44' }).click()
-  const findingLink = history.getByRole('link', {
-    name: 'javascript.lang.security.audit.eval-detected',
+  const findingsButton = page.getByTestId('analysis-findings-44')
+  await expect(findingsButton).toBeVisible()
+  await findingsButton.click()
+
+  const history = page.getByTestId('analysis-sheet')
+  await expect(history.getByTestId('analysis-status-44')).toContainText('Completed', {
+    timeout: 8000,
   })
-  await expect(findingLink).toHaveAttribute(
-    'href',
-    '/code-repositories/1?analysisFindingId=77',
-  )
+  const findingLink = history.getByTestId('finding-link-77')
+  await expect(findingLink).toHaveAttribute('href', '/code-repositories/1?analysisFindingId=77')
   await findingLink.click()
   await expect(page).toHaveURL('/code-repositories/1?analysisFindingId=77')
-  await expect(history.getByText('eval(input)')).toBeVisible()
+  await expect(history.getByTestId('finding-snippet-77')).toBeVisible()
 })
 
 test('triage opens finding details and changes status', async ({ page }) => {
