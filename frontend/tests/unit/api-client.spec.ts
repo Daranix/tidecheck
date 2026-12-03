@@ -1,70 +1,77 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { faker } from '@faker-js/faker'
+import { http, HttpResponse } from 'msw'
+import { setupServer } from 'msw/node'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { ApiError, apiFetch, setUnauthorizedHandler } from '@/api/client'
 
+const BASE_URL = 'http://localhost:3000'
+const server = setupServer()
+let lastInit: RequestInit | undefined
+
+beforeAll(() => {
+  server.listen()
+  // apiFetch builds relative URLs; Node's fetch needs an absolute one before MSW can match it.
+  const interceptedFetch = globalThis.fetch
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+    lastInit = init
+    return interceptedFetch(
+      typeof input === 'string' ? new URL(input, BASE_URL).toString() : input,
+      init,
+    )
+  })
+})
+
+afterEach(() => {
+  server.resetHandlers()
+  setUnauthorizedHandler(null)
+})
+
+afterAll(() => {
+  server.close()
+  vi.unstubAllGlobals()
+})
+
 describe('apiFetch', () => {
-  beforeEach(() => {
-    vi.restoreAllMocks()
-    setUnauthorizedHandler(null)
-  })
-
-  afterEach(() => {
-    setUnauthorizedHandler(null)
-  })
-
   it('includes credentials and parses JSON', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ username: 'admin' }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-      ),
+    const username = faker.internet.username()
+    server.use(
+      http.get(`${BASE_URL}/api/auth/me`, () => HttpResponse.json({ username })),
     )
 
     const result = await apiFetch<{ username: string }>('/auth/me')
-    expect(result).toEqual({ username: 'admin' })
-    expect(fetch).toHaveBeenCalledWith(
-      '/api/auth/me',
-      expect.objectContaining({ credentials: 'include' }),
-    )
+    const capturedInit = lastInit
+    expect(result).toEqual({ username })
+    expect(capturedInit?.credentials).toBe('include')
   })
 
   it('omits automatic JSON Content-Type for FormData and Blob bodies', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockImplementation(() =>
-        Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 })),
-      ),
+    const contentTypeByCall: Array<string | null> = []
+    server.use(
+      http.post(`${BASE_URL}/api/images/import`, ({ request }) => {
+        contentTypeByCall.push(request.headers.get('content-type'))
+        return HttpResponse.json({ ok: true })
+      }),
     )
 
     const blob = new Blob(['tar-bytes'])
     await apiFetch('/images/import', { method: 'POST', body: blob })
-    expect(fetch).toHaveBeenCalledWith(
-      '/api/images/import',
-      expect.objectContaining({
-        headers: {},
-      }),
-    )
-
     const form = new FormData()
     form.append('file', blob, 'archive.tar')
     await apiFetch('/images/import', { method: 'POST', body: form })
-    expect(fetch).toHaveBeenLastCalledWith(
-      '/api/images/import',
-      expect.objectContaining({
-        headers: {},
-      }),
-    )
+
+    expect(contentTypeByCall[0] ?? '').not.toContain('application/json')
+    expect(contentTypeByCall[1] ?? '').not.toContain('application/json')
   })
 
   it('throws ApiError and notifies unauthorized handler except on auth endpoints', async () => {
     const handler = vi.fn()
     setUnauthorizedHandler(handler)
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockImplementation(() => Promise.resolve(new Response('', { status: 401 }))),
+    server.use(
+      http.get(`${BASE_URL}/api/auth/me`, () => new HttpResponse(null, { status: 401 })),
+      http.post(`${BASE_URL}/api/auth/login`, () => new HttpResponse(null, { status: 401 })),
+      http.post(`${BASE_URL}/api/auth/password`, () => new HttpResponse(null, { status: 401 })),
+      http.get(`${BASE_URL}/api/images`, () => new HttpResponse(null, { status: 401 })),
     )
 
     await expect(apiFetch('/auth/me')).rejects.toBeInstanceOf(ApiError)
@@ -81,15 +88,12 @@ describe('apiFetch', () => {
   })
 
   it('captures structured fields on ApiError when provided', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(
-        new Response(
-          JSON.stringify({
-            error: 'validation failed',
-            fields: { endpoint: 'must be http or https' },
-          }),
-          { status: 400, headers: { 'Content-Type': 'application/json' } },
+    const message = faker.lorem.sentence()
+    server.use(
+      http.put(`${BASE_URL}/api/settings/ai`, () =>
+        HttpResponse.json(
+          { error: message, fields: { endpoint: 'must be http or https' } },
+          { status: 400 },
         ),
       ),
     )
@@ -101,7 +105,7 @@ describe('apiFetch', () => {
       expect(err).toBeInstanceOf(ApiError)
       const apiErr = err as ApiError
       expect(apiErr.status).toBe(400)
-      expect(apiErr.message).toBe('validation failed')
+      expect(apiErr.message).toBe(message)
       expect(apiErr.fields).toEqual({ endpoint: 'must be http or https' })
     }
   })
