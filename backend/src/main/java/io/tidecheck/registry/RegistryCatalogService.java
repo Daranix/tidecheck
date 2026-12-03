@@ -10,7 +10,6 @@ import jakarta.inject.Inject;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
@@ -37,16 +36,13 @@ public class RegistryCatalogService {
 
     private final CredentialCipher cipher;
     private final ObjectMapper mapper;
-    private final HttpClient http;
+    private final RegistryHttpClient http;
 
     @Inject
-    public RegistryCatalogService(CredentialCipher cipher, ObjectMapper mapper) {
+    public RegistryCatalogService(CredentialCipher cipher, ObjectMapper mapper, RegistryHttpClient http) {
         this.cipher = cipher;
         this.mapper = mapper;
-        this.http = HttpClient.newBuilder()
-                .connectTimeout(TIMEOUT)
-                .followRedirects(HttpClient.Redirect.NORMAL)
-                .build();
+        this.http = http;
     }
 
     public CatalogResult discover(ContainerRegistry registry) {
@@ -170,7 +166,7 @@ public class RegistryCatalogService {
                 + URLEncoder.encode(namespace, StandardCharsets.UTF_8) + "?page_size=25";
         HttpRequest.Builder req = HttpRequest.newBuilder(URI.create(listUrl)).timeout(TIMEOUT).GET();
         applyCredentialHeader(req, credential, false);
-        HttpResponse<String> res = http.send(req.build(), HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> res = http.send(req.build());
         if (res.statusCode() < 200 || res.statusCode() >= 300) {
             return new CatalogResult(List.of(), "Docker Hub returned HTTP " + res.statusCode());
         }
@@ -184,7 +180,7 @@ public class RegistryCatalogService {
                     + URLEncoder.encode(name, StandardCharsets.UTF_8) + "/tags?page_size=10";
             HttpRequest.Builder tagReq = HttpRequest.newBuilder(URI.create(tagsUrl)).timeout(TIMEOUT).GET();
             applyCredentialHeader(tagReq, credential, false);
-            HttpResponse<String> tagRes = http.send(tagReq.build(), HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> tagRes = http.send(tagReq.build());
             if (tagRes.statusCode() >= 200 && tagRes.statusCode() < 300) {
                 for (JsonNode tag : mapper.readTree(tagRes.body()).path("results")) {
                     discovered.add(namespace + "/" + name + ":" + tag.path("name").asText());
@@ -237,7 +233,7 @@ public class RegistryCatalogService {
                     .header("User-Agent", "tidecheck")
                     .GET();
             applyCredentialHeader(req, credential, true);
-            HttpResponse<String> res = http.send(req.build(), HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> res = http.send(req.build());
             lastStatus = res.statusCode();
             if (lastStatus >= 200 && lastStatus < 300) {
                 okResponse = res;
@@ -301,7 +297,7 @@ public class RegistryCatalogService {
             String token = credential.contains(":") ? credential.substring(credential.indexOf(':') + 1) : credential;
             req.header("PRIVATE-TOKEN", token);
         }
-        HttpResponse<String> res = http.send(req.build(), HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> res = http.send(req.build());
         if (res.statusCode() < 200 || res.statusCode() >= 300) {
             return new CatalogResult(List.of(), "GitLab API returned HTTP " + res.statusCode());
         }
@@ -322,7 +318,7 @@ public class RegistryCatalogService {
             throws IOException, InterruptedException {
         HttpRequest.Builder req = HttpRequest.newBuilder(URI.create(url)).timeout(TIMEOUT).GET();
         applyCredentialHeader(req, credential, false);
-        HttpResponse<String> res = http.send(req.build(), HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> res = http.send(req.build());
         if (res.statusCode() != 401) {
             return res;
         }
@@ -339,7 +335,7 @@ public class RegistryCatalogService {
                 .header("Authorization", "Bearer " + token)
                 .GET()
                 .build();
-        return http.send(authReq, HttpResponse.BodyHandlers.ofString());
+        return http.send(authReq);
     }
 
     private String fetchBearerToken(String challenge, String credential)
@@ -368,7 +364,7 @@ public class RegistryCatalogService {
         }
         HttpRequest.Builder req = HttpRequest.newBuilder(URI.create(url.toString())).timeout(TIMEOUT).GET();
         applyCredentialHeader(req, credential, false);
-        HttpResponse<String> res = http.send(req.build(), HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> res = http.send(req.build());
         if (res.statusCode() < 200 || res.statusCode() >= 300) {
             return null;
         }
