@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.tidecheck.crypto.CredentialCipher;
 import io.tidecheck.domain.ContainerRegistry;
+import io.tidecheck.image.ImageReference;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.io.IOException;
@@ -71,21 +72,14 @@ public class RegistryCatalogService {
             return List.of();
         }
         String credential = decryptCredential(registry);
-        String trimmed = image.trim();
-        int colon = trimmed.lastIndexOf(':');
-        int slash = trimmed.indexOf('/');
-        String withoutTag = (colon > slash) ? trimmed.substring(0, colon) : trimmed;
+        ImageReference reference = ImageReference.parse(image.trim());
+        String repoPath = reference.repository();
         String host;
-        String repoPath;
-        if (slash > 0 && (withoutTag.substring(0, slash).contains(".")
-                || withoutTag.substring(0, slash).contains(":")
-                || "localhost".equalsIgnoreCase(withoutTag.substring(0, slash)))) {
-            host = withoutTag.substring(0, slash).toLowerCase(Locale.ROOT);
-            repoPath = withoutTag.substring(slash + 1).toLowerCase(Locale.ROOT);
+        if (reference.host() != null) {
+            host = reference.host();
         } else {
             URI base = normalizeBaseUri(registry.url);
             host = base.getAuthority().toLowerCase(Locale.ROOT);
-            repoPath = withoutTag.toLowerCase(Locale.ROOT);
         }
         if (repoPath.isBlank()) {
             return List.of();

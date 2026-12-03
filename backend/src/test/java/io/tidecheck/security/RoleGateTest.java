@@ -191,18 +191,17 @@ class RoleGateTest {
         Response loginResp = resource.login(
                 new AuthResource.LoginRequest("admin", "admin-password-123".toCharArray()));
         assertEquals(200, loginResp.getStatus());
-        assertEquals(Map.of("username", "admin", "role", User.Role.ADMIN), loginResp.getEntity());
+        assertEquals(new AuthResource.LoginView("admin", User.Role.ADMIN), loginResp.getEntity());
         assertTrue(loginResp.getCookies().containsKey("tidecheck_session"));
 
         SecurityContext secCtx = securityContext("admin", "ADMIN", "LOCAL");
         Response meResp = resource.me(secCtx);
         assertEquals(200, meResp.getStatus());
-        @SuppressWarnings("unchecked")
-        Map<String, Object> meBody = (Map<String, Object>) meResp.getEntity();
-        assertEquals("admin", meBody.get("username"));
-        assertEquals(User.Role.ADMIN, meBody.get("role"));
-        assertEquals("LOCAL", meBody.get("authSource"));
-        assertEquals(true, meBody.get("hasPassword"));
+        AuthResource.SessionView meBody = (AuthResource.SessionView) meResp.getEntity();
+        assertEquals("admin", meBody.username());
+        assertEquals(User.Role.ADMIN, meBody.role());
+        assertEquals("LOCAL", meBody.authSource());
+        assertTrue(meBody.hasPassword());
 
         Response pwResp = resource.changePassword(
                 new AuthResource.ChangePasswordRequest(
@@ -210,7 +209,7 @@ class RoleGateTest {
                         "new-admin-password-123".toCharArray()),
                 secCtx);
         assertEquals(200, pwResp.getStatus());
-        assertEquals(Map.of("username", "admin", "role", User.Role.ADMIN), pwResp.getEntity());
+        assertEquals(new AuthResource.LoginView("admin", User.Role.ADMIN), pwResp.getEntity());
         assertTrue(pwResp.getCookies().containsKey("tidecheck_session"));
     }
 

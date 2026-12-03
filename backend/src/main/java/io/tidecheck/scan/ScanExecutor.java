@@ -8,6 +8,7 @@ import io.tidecheck.crypto.CredentialCipher;
 import io.tidecheck.domain.Image;
 import io.tidecheck.domain.ContainerRegistry;
 import io.tidecheck.domain.ScanJob;
+import io.tidecheck.image.ImageReference;
 import io.tidecheck.image.ImageService;
 import io.tidecheck.scanner.NormalizedFinding;
 import io.tidecheck.scanner.ScanReport;
@@ -17,13 +18,11 @@ import io.tidecheck.scanner.ScannerRegistry;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -106,7 +105,7 @@ public class ScanExecutor {
         logService.append(job.id, "Starting scan for " + image.get().reference
                 + " (" + image.get().architecture + ") with scanners: " + String.join(", ", job.scanners));
 
-        String normalizedReference = normalizeImageReference(image.get().reference);
+        String normalizedReference = ImageReference.normalize(image.get().reference);
         ScanTarget target = new ScanTarget(
                 normalizedReference,
                 image.get().architecture,
@@ -207,7 +206,7 @@ public class ScanExecutor {
     }
 
     private Map<String, String> resolveRegistryEnvironment(String reference) {
-        String registryHost = extractRegistryHost(reference);
+        String registryHost = ImageReference.parse(reference).host();
         if (registryHost == null) {
             return Map.of();
         }
@@ -216,7 +215,7 @@ public class ScanExecutor {
             if (registry.credentialsEncrypted == null) {
                 continue;
             }
-            String repoHost = extractHostFromUrl(registry.url);
+            String repoHost = ImageReference.hostFromUrl(registry.url);
             if (!registryHost.equalsIgnoreCase(repoHost)) {
                 continue;
             }
@@ -243,51 +242,5 @@ public class ScanExecutor {
             return env;
         }
         return Map.of();
-    }
-
-    private static String normalizeImageReference(String reference) {
-        if (reference == null || reference.isBlank()) {
-            return reference;
-        }
-        int at = reference.indexOf('@');
-        int colon = reference.indexOf(':');
-        // A colon before the first slash is a port (e.g. localhost:5000/repo), not a tag separator.
-        int firstSlash = reference.indexOf('/');
-        int tagColon = (colon > firstSlash) ? colon : -1;
-        int split = (at >= 0 && tagColon >= 0)
-                ? Math.min(at, tagColon)
-                : Math.max(at, tagColon);
-        if (split < 0) {
-            return reference.toLowerCase(Locale.ROOT);
-        }
-        return reference.substring(0, split).toLowerCase(Locale.ROOT) + reference.substring(split);
-    }
-
-    private static String extractRegistryHost(String reference) {
-        if (reference == null || reference.isBlank()) {
-            return null;
-        }
-        int slash = reference.indexOf('/');
-        if (slash <= 0) {
-            return null;
-        }
-        String firstSegment = reference.substring(0, slash);
-        if (firstSegment.contains(".") || firstSegment.contains(":") || "localhost".equals(firstSegment)) {
-            return firstSegment.toLowerCase(Locale.ROOT);
-        }
-        return null;
-    }
-
-    private static String extractHostFromUrl(String url) {
-        if (url == null || url.isBlank()) {
-            return null;
-        }
-        try {
-            String normalized = url.contains("://") ? url : "https://" + url;
-            String host = URI.create(normalized).getHost();
-            return host == null ? null : host.toLowerCase(Locale.ROOT);
-        } catch (IllegalArgumentException exception) {
-            return null;
-        }
     }
 }

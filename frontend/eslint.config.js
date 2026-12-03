@@ -1,4 +1,5 @@
 import globals from 'globals'
+import pluginVue from 'eslint-plugin-vue'
 import tseslint from 'typescript-eslint'
 import vueParser from 'vue-eslint-parser'
 
@@ -6,6 +7,8 @@ export default [
   {
     ignores: ['dist/**', 'coverage/**', 'test-results/**', 'playwright-report/**'],
   },
+  ...pluginVue.configs['flat/essential'],
+  ...tseslint.configs.recommended,
   {
     files: ['**/*.vue'],
     languageOptions: {
@@ -29,9 +32,6 @@ export default [
   },
   {
     files: ['**/*.{ts,tsx,vue}'],
-    plugins: {
-      '@typescript-eslint': tseslint.plugin,
-    },
     languageOptions: {
       globals: {
         ...globals.browser,
@@ -40,6 +40,21 @@ export default [
     },
     rules: {
       '@typescript-eslint/no-explicit-any': 'error',
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_' },
+      ],
+      // Single-word view names (ImagesView, LoginView) are the project convention.
+      'vue/multi-word-component-names': 'off',
+      // shadcn-vue wrappers intentionally forward attributes and slots.
+      'vue/require-default-prop': 'off',
+    },
+  },
+  {
+    // Declaration-merging interfaces are intentional in ambient type files.
+    files: ['**/*.d.ts'],
+    rules: {
+      '@typescript-eslint/no-empty-object-type': 'off',
     },
   },
 ]

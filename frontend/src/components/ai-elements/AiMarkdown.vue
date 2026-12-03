@@ -87,7 +87,7 @@ const HEADING_CLASSES: Record<HeadingLevel, string> = {
           :key="itemIdx"
           :class="cn('pl-0.5', item.task && 'list-none -ml-5')"
         >
-          <template v-for="split in [splitListItem(item)]" :key="itemIdx">
+          <template v-for="(split, splitIdx) in [splitListItem(item)]" :key="splitIdx">
             <span v-if="split.task" class="inline-flex items-baseline gap-1.5">
               <input
                 type="checkbox"
