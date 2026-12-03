@@ -19,6 +19,8 @@ import com.sun.net.httpserver.HttpServer;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
+import io.tidecheck.domain.CodeAnalysisFile;
+import io.tidecheck.domain.CodeAnalysisFileContent;
 import io.tidecheck.domain.CodeAnalysisFinding;
 import io.tidecheck.domain.CodeAnalysisJob;
 import io.tidecheck.domain.CodeRepository;
@@ -717,6 +719,95 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void codeAnalysisFileServesStoredSourceWithItsFindings() {
+        String cookie = loginCookie();
+        CodeAnalysisFileFixture fixture = persistCodeAnalysisFileFixture();
+
+        try {
+            given()
+                    .cookie("tidecheck_session", cookie)
+                    .queryParam("path", "src/auth.ts")
+                    .when().get("/api/code-repositories/" + fixture.codeRepositoryId()
+                            + "/code-analysis/" + fixture.jobId() + "/file")
+                    .then()
+                    .statusCode(200)
+                    .body("path", equalTo("src/auth.ts"))
+                    .body("language", equalTo("TypeScript"))
+                    .body("lineCount", equalTo(3))
+                    .body("truncated", equalTo(false))
+                    .body("content", containsString("eval(userInput)"))
+                    .body("findings", hasSize(1))
+                    .body("findings[0].startLine", equalTo(2))
+                    .body("findings[0].severity", equalTo("HIGH"));
+
+            given()
+                    .cookie("tidecheck_session", cookie)
+                    .queryParam("path", "src/clean.ts")
+                    .when().get("/api/code-repositories/" + fixture.codeRepositoryId()
+                            + "/code-analysis/" + fixture.jobId() + "/file")
+                    .then().statusCode(404);
+
+            given()
+                    .cookie("tidecheck_session", cookie)
+                    .queryParam("path", "src/auth.ts")
+                    .when().get("/api/code-repositories/" + fixture.codeRepositoryId()
+                            + "/code-analysis/999999/file")
+                    .then().statusCode(404);
+        } finally {
+            // The suite shares one SQLite database, and other tests count every code finding.
+            deleteCodeAnalysisFixture(fixture.codeRepositoryId(), fixture.jobId());
+        }
+    }
+
+    @Test
+    void clearOldCodeAnalysesKeepsLatestCompletedRunAndItsFindings() {
+        String cookie = loginCookie();
+        CodeAnalysisFileFixture fixture = persistCodeAnalysisFileFixture();
+        Instant base = Instant.now().minusSeconds(600);
+        CodeAnalysisJob oldCompleted =
+                persistOldCodeAnalysisJob(fixture.codeRepositoryId(), CodeAnalysisJob.Status.COMPLETED, base);
+        CodeAnalysisJob oldFailed =
+                persistOldCodeAnalysisJob(fixture.codeRepositoryId(), CodeAnalysisJob.Status.FAILED, base.plusSeconds(60));
+
+        try {
+            given()
+                    .cookie("tidecheck_session", cookie)
+                    .when().delete("/api/code-repositories/" + fixture.codeRepositoryId() + "/code-analysis/old")
+                    .then()
+                    .statusCode(200)
+                    .body("deleted", equalTo(2));
+
+            given()
+                    .cookie("tidecheck_session", cookie)
+                    .when().get("/api/code-repositories/" + fixture.codeRepositoryId() + "/code-analysis")
+                    .then()
+                    .statusCode(200)
+                    .body("items", hasSize(1))
+                    .body("items[0].id", equalTo(fixture.jobId().intValue()))
+                    .body("items[0].status", equalTo("COMPLETED"));
+
+            assertEquals(0, CodeAnalysisFinding.count("jobId", oldCompleted.id));
+            assertEquals(0, CodeAnalysisFinding.count("jobId", oldFailed.id));
+            assertEquals(0, CodeAnalysisJob.count("id = ?1 or id = ?2", oldCompleted.id, oldFailed.id));
+
+            given()
+                    .cookie("tidecheck_session", cookie)
+                    .when().delete("/api/code-repositories/" + fixture.codeRepositoryId() + "/code-analysis/old")
+                    .then()
+                    .statusCode(200)
+                    .body("deleted", equalTo(0));
+
+            given()
+                    .cookie("tidecheck_session", cookie)
+                    .when().delete("/api/code-repositories/999999/code-analysis/old")
+                    .then().statusCode(404);
+        } finally {
+            deleteCodeAnalysisJobs(oldCompleted.id, oldFailed.id);
+            deleteCodeAnalysisFixture(fixture.codeRepositoryId(), fixture.jobId());
+        }
+    }
+
+    @Test
     void codeFindingsArePaginatedAndTriagedSeparatelyFromContainerFindings() {
         String cookie = loginCookie();
         CodeFindingFixture fixture = persistCodeFindingFixture();
@@ -1311,6 +1402,95 @@ class ApiIntegrationTest {
     }
 
     @Transactional
+    CodeAnalysisFileFixture persistCodeAnalysisFileFixture() {
+        CodeRepository repository = new CodeRepository();
+        repository.name = "File Content Repository";
+        repository.gitUrl = "https://github.com/code-findings/file-content.git";
+        repository.persist();
+
+        CodeAnalysisJob job = new CodeAnalysisJob();
+        job.codeRepositoryId = repository.id;
+        job.status = CodeAnalysisJob.Status.COMPLETED;
+        job.branch = "main";
+        job.commit = "abc123";
+        job.persist();
+
+        CodeAnalysisFile file = new CodeAnalysisFile();
+        file.jobId = job.id;
+        file.filePath = "src/auth.ts";
+        file.language = "TypeScript";
+        file.lineCount = 3;
+        file.persist();
+
+        CodeAnalysisFileContent content = new CodeAnalysisFileContent();
+        content.jobId = job.id;
+        content.filePath = "src/auth.ts";
+        content.content = "const user = input()\neval(userInput)\nreturn user\n";
+        content.truncated = false;
+        content.persist();
+
+        CodeAnalysisFinding finding = new CodeAnalysisFinding();
+        finding.jobId = job.id;
+        finding.ruleId = "javascript.lang.security.audit.eval-detected";
+        finding.severity = "HIGH";
+        finding.filePath = "src/auth.ts";
+        finding.startLine = 2;
+        finding.endLine = 2;
+        finding.message = "Avoid evaluating user input.";
+        finding.persist();
+
+        return new CodeAnalysisFileFixture(repository.id, job.id, finding.id);
+    }
+
+    @Transactional
+    CodeAnalysisJob persistOldCodeAnalysisJob(
+            Long codeRepositoryId, CodeAnalysisJob.Status status, Instant createdAt) {
+        CodeAnalysisJob job = new CodeAnalysisJob();
+        job.codeRepositoryId = codeRepositoryId;
+        job.status = status;
+        job.branch = "main";
+        job.commit = "old-commit";
+        job.createdAt = createdAt;
+        job.finishedAt = createdAt.plusSeconds(10);
+        if (status == CodeAnalysisJob.Status.FAILED) {
+            job.errorMessage = "git clone failed";
+        }
+        job.persist();
+
+        if (status == CodeAnalysisJob.Status.COMPLETED) {
+            CodeAnalysisFinding finding = new CodeAnalysisFinding();
+            finding.jobId = job.id;
+            finding.ruleId = "javascript.lang.security.audit.eval-detected";
+            finding.severity = "LOW";
+            finding.filePath = "src/auth.ts";
+            finding.startLine = 2;
+            finding.endLine = 2;
+            finding.message = "Old run finding.";
+            finding.persist();
+        }
+        return job;
+    }
+
+    @Transactional
+    void deleteCodeAnalysisJobs(Long... jobIds) {
+        for (Long jobId : jobIds) {
+            CodeAnalysisFinding.delete("jobId", jobId);
+            CodeAnalysisFileContent.delete("jobId", jobId);
+            CodeAnalysisFile.delete("jobId", jobId);
+            CodeAnalysisJob.deleteById(jobId);
+        }
+    }
+
+    @Transactional
+    void deleteCodeAnalysisFixture(Long codeRepositoryId, Long jobId) {
+        CodeAnalysisFinding.delete("jobId", jobId);
+        CodeAnalysisFileContent.delete("jobId", jobId);
+        CodeAnalysisFile.delete("jobId", jobId);
+        CodeAnalysisJob.deleteById(jobId);
+        CodeRepository.deleteById(codeRepositoryId);
+    }
+
+    @Transactional
     OverviewFixture persistScanOverviewFixture() {
         Image image = new Image();
         image.reference = "integration/overview-latest:1.0";
@@ -1353,6 +1533,10 @@ class ApiIntegrationTest {
 
     private record CodeFindingFixture(
             Long codeRepositoryId, Long jobId, Long firstFindingId, Long secondFindingId) {
+    }
+
+    private record CodeAnalysisFileFixture(
+            Long codeRepositoryId, Long jobId, Long findingId) {
     }
 
     private record OverviewFixture(Long imageId, Long olderJobId, Long latestJobId) {

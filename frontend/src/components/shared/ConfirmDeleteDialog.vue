@@ -31,14 +31,17 @@ const { t } = useTidecheckI18n()
 
 <template>
   <AlertDialog v-model:open="open">
-    <AlertDialogContent>
+    <AlertDialogContent data-testid="confirm-delete-dialog">
       <AlertDialogHeader>
         <AlertDialogTitle>{{ title }}</AlertDialogTitle>
         <AlertDialogDescription>{{ description }}</AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter>
-        <AlertDialogCancel :disabled="pending">{{ t('common.cancel') }}</AlertDialogCancel>
+        <AlertDialogCancel data-testid="confirm-delete-cancel" :disabled="pending">
+          {{ t('common.cancel') }}
+        </AlertDialogCancel>
         <AlertDialogAction
+          data-testid="confirm-delete-action"
           :class="buttonVariants({ variant: 'destructive' })"
           :disabled="pending"
           @click="emit('confirm')"

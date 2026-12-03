@@ -4,6 +4,7 @@ import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.panache.common.Page;
 import io.tidecheck.api.PageView;
 import io.tidecheck.domain.CodeAnalysisFile;
+import io.tidecheck.domain.CodeAnalysisFileContent;
 import io.tidecheck.domain.CodeAnalysisFinding;
 import io.tidecheck.domain.CodeAnalysisJob;
 import io.tidecheck.domain.CodeRepository;
@@ -11,12 +12,15 @@ import io.tidecheck.domain.Finding;
 import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
@@ -27,6 +31,12 @@ import lombok.RequiredArgsConstructor;
 public class CodeAnalysisService {
 
     private static final int MAX_DIAGNOSTIC_LENGTH = 500;
+
+    /** Upper bound for the source stored per flagged file, and for the whole run. */
+    private static final int MAX_STORED_FILE_CHARS = 256 * 1024;
+
+    private static final int MAX_STORED_CHARS_PER_JOB = 8 * 1024 * 1024;
+    private static final int MAX_PATH_LENGTH = 2048;
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
 
     /**
@@ -66,6 +76,20 @@ public class CodeAnalysisService {
     public record CodeAnalysisDetailView(
             CodeAnalysisJobView job,
             List<CodeAnalysisFindingView> findings) {
+    }
+
+    /** A whole flagged file plus the run's findings for it, so the UI can mark the lines. */
+    public record CodeAnalysisFileView(
+            String path,
+            String language,
+            int lineCount,
+            String content,
+            boolean truncated,
+            List<CodeAnalysisFindingView> findings) {
+    }
+
+    /** How many finished runs a clear operation removed. */
+    public record OldAnalysesView(long deleted) {
     }
 
     /**
@@ -142,6 +166,74 @@ public class CodeAnalysisService {
         });
     }
 
+    /**
+     * The stored source of one flagged file together with the findings that touch it. Returns
+     * {@code null} when the job does not belong to the repository or the file was never stored,
+     * which is the case for files without findings.
+     */
+    public CodeAnalysisFileView fileContent(Long codeRepositoryId, Long jobId, String path) {
+        if (path == null || path.isBlank() || path.length() > MAX_PATH_LENGTH) {
+            return null;
+        }
+        return QuarkusTransaction.requiringNew().call(() -> {
+            CodeAnalysisJob job = CodeAnalysisJob.find(
+                    "id = ?1 and codeRepositoryId = ?2", jobId, codeRepositoryId).firstResult();
+            if (job == null) {
+                return null;
+            }
+            CodeAnalysisFileContent content = CodeAnalysisFileContent.find(
+                    "jobId = ?1 and filePath = ?2", jobId, path).firstResult();
+            if (content == null) {
+                return null;
+            }
+            CodeAnalysisFile file = CodeAnalysisFile.find(
+                    "jobId = ?1 and filePath = ?2", jobId, path).firstResult();
+            List<CodeAnalysisFinding> findings = CodeAnalysisFinding.find(
+                    "jobId = ?1 and filePath = ?2 order by startLine, id", jobId, path).list();
+            String language = file != null && file.language != null
+                    ? file.language
+                    : CodeInventory.languageOf(Path.of(path));
+            return new CodeAnalysisFileView(
+                    path,
+                    language == null ? "Text" : language,
+                    file == null || file.lineCount == null ? 0 : file.lineCount,
+                    content.content,
+                    content.truncated,
+                    findings.stream().map(CodeAnalysisService::findingView).toList());
+        });
+    }
+
+    /**
+     * Removes every finished analysis except the newest completed one, which keeps the report and
+     * inventory the repository page shows. In-flight runs are never touched, and each removed run
+     * takes its findings, inventory listing and stored source with it.
+     */
+    public int deleteOld(Long codeRepositoryId) {
+        return QuarkusTransaction.requiringNew().call(() -> {
+            List<CodeAnalysisJob> jobs = CodeAnalysisJob.find(
+                    "codeRepositoryId = ?1 order by createdAt desc, id desc", codeRepositoryId).list();
+            Long keepId = jobs.stream()
+                    .filter(job -> job.status == CodeAnalysisJob.Status.COMPLETED)
+                    .map(job -> job.id)
+                    .findFirst()
+                    .orElse(null);
+            List<Long> removable = jobs.stream()
+                    .filter(job -> job.status == CodeAnalysisJob.Status.COMPLETED
+                            || job.status == CodeAnalysisJob.Status.FAILED)
+                    .map(job -> job.id)
+                    .filter(id -> !id.equals(keepId))
+                    .toList();
+            if (removable.isEmpty()) {
+                return 0;
+            }
+            CodeAnalysisFinding.delete("jobId in ?1", removable);
+            CodeAnalysisFile.delete("jobId in ?1", removable);
+            CodeAnalysisFileContent.delete("jobId in ?1", removable);
+            CodeAnalysisJob.delete("id in ?1", removable);
+            return removable.size();
+        });
+    }
+
     private Queued createQueued(Long codeRepositoryId) {
         CodeRepository repository = CodeRepository.findById(codeRepositoryId);
         if (repository == null) {
@@ -183,6 +275,7 @@ public class CodeAnalysisService {
             CodeInventory.Inventory inventory = CodeInventory.scan(source.directory());
             stage = "semgrep";
             List<SemgrepAdapter.Finding> results = semgrep.run(source.directory());
+            List<StoredFile> storedFiles = storeSourceFiles(source.directory(), results);
             String commit = source.commit();
             updateJob(queued.jobId(), job -> {
                 job.commit = commit;
@@ -210,6 +303,14 @@ public class CodeAnalysisService {
                     finding.createdAt = Instant.now();
                     finding.persist();
                 }
+                for (StoredFile stored : storedFiles) {
+                    CodeAnalysisFileContent content = new CodeAnalysisFileContent();
+                    content.jobId = job.id;
+                    content.filePath = stored.path();
+                    content.content = stored.content();
+                    content.truncated = stored.truncated();
+                    content.persist();
+                }
                 job.status = CodeAnalysisJob.Status.COMPLETED;
                 job.finishedAt = Instant.now();
             });
@@ -224,8 +325,35 @@ public class CodeAnalysisService {
         }
     }
 
-    private static void updateJob(Long jobId, java.util.function.Consumer<CodeAnalysisJob> update) {
-        QuarkusTransaction.requiringNew().run(() -> {
+    /**
+     * Reads the source of every flagged file while the checkout still exists, so the UI can open a
+     * whole file later. Reads are capped per file and per run; files that cannot be read are simply
+     * absent, and a file without stored source is not offered for opening.
+     */
+    private static List<StoredFile> storeSourceFiles(
+            Path directory, List<SemgrepAdapter.Finding> results) {
+        Set<String> flaggedPaths = new LinkedHashSet<>();
+        for (SemgrepAdapter.Finding result : results) {
+            flaggedPaths.add(result.filePath());
+        }
+        int budget = MAX_STORED_CHARS_PER_JOB;
+        List<StoredFile> stored = new ArrayList<>();
+        for (String path : flaggedPaths) {
+            if (budget <= 0) {
+                break;
+            }
+            CodeSourceFiles.Content content =
+                    CodeSourceFiles.read(directory, path, Math.min(MAX_STORED_FILE_CHARS, budget));
+            if (content == null) {
+                continue;
+            }
+            stored.add(new StoredFile(path, content.text(), content.truncated()));
+            budget -= content.text().length();
+        }
+        return List.copyOf(stored);
+    }
+
+    private static void updateJob(Long jobId, java.util.function.Consumer<CodeAnalysisJob> update) {        QuarkusTransaction.requiringNew().run(() -> {
             CodeAnalysisJob job = CodeAnalysisJob.findById(jobId);
             if (job != null) {
                 update.accept(job);
@@ -301,5 +429,8 @@ public class CodeAnalysisService {
             String url,
             String branch,
             String credential) {
+    }
+
+    private record StoredFile(String path, String content, boolean truncated) {
     }
 }

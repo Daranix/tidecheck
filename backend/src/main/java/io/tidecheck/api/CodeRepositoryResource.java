@@ -19,6 +19,7 @@ import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.util.List;
@@ -143,6 +144,19 @@ public class CodeRepositoryResource {
         return Response.ok(codeAnalysisService.summary(id)).build();
     }
 
+    @DELETE
+    @Path("/{id}/code-analysis/old")
+    @Operation(summary = "Delete old analyses, keeping the latest completed run")
+    @APIResponse(responseCode = "200", description = "Number of removed analyses", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = CodeAnalysisService.OldAnalysesView.class)))
+    @APIResponse(responseCode = "404", description = "Code repository not found", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ErrorResponse.class)))
+    public Response clearOldCodeAnalyses(@PathParam("id") Long id) {
+        if (CodeRepository.findById(id) == null) {
+            return notFound("code repository").build();
+        }
+        return Response.ok(new CodeAnalysisService.OldAnalysesView(
+                codeAnalysisService.deleteOld(id))).build();
+    }
+
     @GET
     @Path("/{id}/code-analysis/{jobId}")
     @APIResponse(responseCode = "200", description = "Code analysis job and findings", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = CodeAnalysisDetailView.class)))
@@ -158,6 +172,25 @@ public class CodeRepositoryResource {
         return detail == null
                 ? notFound("code analysis job").build()
                 : Response.ok(detail).build();
+    }
+
+    @GET
+    @Path("/{id}/code-analysis/{jobId}/file")
+    @Operation(summary = "Whole source of one flagged file with the run's findings")
+    @APIResponse(responseCode = "200", description = "Stored source, language, line count and the findings touching the file", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = CodeAnalysisService.CodeAnalysisFileView.class)))
+    @APIResponse(responseCode = "404", description = "Code repository, analysis job, or stored file not found", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ErrorResponse.class)))
+    public Response codeAnalysisFile(
+            @PathParam("id") Long id,
+            @PathParam("jobId") Long jobId,
+            @QueryParam("path") String path) {
+        if (CodeRepository.findById(id) == null) {
+            return notFound("code repository").build();
+        }
+        CodeAnalysisService.CodeAnalysisFileView file =
+                codeAnalysisService.fileContent(id, jobId, path);
+        return file == null
+                ? notFound("code analysis file").build()
+                : Response.ok(file).build();
     }
 
     private static Response.ResponseBuilder notFound(String entity) {

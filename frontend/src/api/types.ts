@@ -289,6 +289,16 @@ export interface CodeAnalysisSummary {
   inventory: CodeAnalysisInventory | null
 }
 
+/** Stored source of one flagged file together with the run's findings for it. */
+export interface CodeAnalysisFileContent {
+  path: string
+  language: string
+  lineCount: number
+  content: string
+  truncated: boolean
+  findings: CodeAnalysisFindingView[]
+}
+
 export interface RegistryCatalogView {
   images: string[]
   message: string

@@ -1,4 +1,4 @@
-import type { CodeAnalysisInventory, Severity } from '@/api/types'
+import type { CodeAnalysisInventory, CodeAnalysisLanguageInsight, Severity } from '@/api/types'
 
 /** Display order for severity breakdowns: most urgent first. */
 export const SEVERITY_ORDER: readonly Severity[] = [
@@ -36,6 +36,55 @@ export function languageShare(lines: number, total: number): number {
   return Math.min(100, Math.max(0, Math.round((lines / total) * 1000) / 10))
 }
 
+/** Stable palette so a language keeps the same colour between repositories and runs. */
+export const LANGUAGE_PALETTE: readonly string[] = [
+  '#5b8def',
+  '#2fb37c',
+  '#e0932f',
+  '#d95c5c',
+  '#9b7bd4',
+  '#2aa8a8',
+  '#c45fa0',
+  '#7a9c2f',
+  '#4f9ad4',
+  '#b06a3b',
+]
+
+export interface LanguageSegment {
+  language: string
+  files: number
+  lines: number
+  share: number
+  color: string
+}
+
+function languageColor(language: string): string {
+  let hash = 0
+  for (let index = 0; index < language.length; index += 1) {
+    hash = (hash * 31 + language.charCodeAt(index)) >>> 0
+  }
+  return LANGUAGE_PALETTE[hash % LANGUAGE_PALETTE.length]!
+}
+
+/** Largest language first, so the bar leads with what the code mostly is. */
+export function languageSegments(
+  languages: readonly CodeAnalysisLanguageInsight[],
+  totalLines: number,
+): LanguageSegment[] {
+  return languages
+    .filter((language) => language.lines > 0 || language.files > 0)
+    .map((language) => ({
+      language: language.language,
+      files: language.files,
+      lines: language.lines,
+      share: languageShare(language.lines, totalLines),
+      color: languageColor(language.language),
+    }))
+    .sort(
+      (left, right) => right.lines - left.lines || left.language.localeCompare(right.language),
+    )
+}
+
 /** Badge classes matching the severity design tokens. */
 const SEVERITY_CLASSES: Record<Severity, string> = {
   CRITICAL: 'border-severity-critical/30 bg-severity-critical-bg text-severity-critical',
@@ -48,6 +97,20 @@ const SEVERITY_CLASSES: Record<Severity, string> = {
 
 export function severityBadgeClass(severity: Severity): string {
   return SEVERITY_CLASSES[severity] ?? SEVERITY_CLASSES.UNKNOWN
+}
+
+/** Line marking for a finding: severity-tinted background with a matching inline-start rule. */
+const SEVERITY_MARK_CLASSES: Record<Severity, string> = {
+  CRITICAL: 'border-s-severity-critical bg-severity-critical-bg',
+  HIGH: 'border-s-severity-high bg-severity-high-bg',
+  MEDIUM: 'border-s-severity-medium bg-severity-medium-bg',
+  LOW: 'border-s-severity-low bg-severity-low-bg',
+  INFO: 'border-s-severity-info bg-severity-info-bg',
+  UNKNOWN: 'border-s-border bg-muted',
+}
+
+export function severityMarkClass(severity: Severity): string {
+  return SEVERITY_MARK_CLASSES[severity] ?? SEVERITY_MARK_CLASSES.UNKNOWN
 }
 
 export function formatCount(value: number): string {

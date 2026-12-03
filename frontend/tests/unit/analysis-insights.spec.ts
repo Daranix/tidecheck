@@ -4,8 +4,10 @@ import {
   formatCount,
   formatDuration,
   isTruncated,
+  languageSegments,
   languageShare,
   severityBreakdown,
+  severityMarkClass,
 } from '@/lib/analysisInsights'
 
 describe('analysis insights helpers', () => {
@@ -29,6 +31,27 @@ describe('analysis insights helpers', () => {
     expect(languageShare(0, 0)).toBe(0)
     expect(languageShare(5, 0)).toBe(0)
     expect(languageShare(-5, 10)).toBe(0)
+  })
+
+  it('segments the language bar by size and keeps colours stable per language', () => {
+    const segments = languageSegments(
+      [
+        { language: 'CSS', files: 2, lines: 100 },
+        { language: 'TypeScript', files: 10, lines: 900 },
+      ],
+      1000,
+    )
+
+    expect(segments.map((segment) => segment.language)).toEqual(['TypeScript', 'CSS'])
+    expect(segments.map((segment) => segment.share)).toEqual([90, 10])
+    expect(languageSegments([{ language: 'CSS', files: 1, lines: 1 }], 1)[0]!.color).toBe(
+      segments[1]!.color,
+    )
+  })
+
+  it('tints finding lines with the severity token', () => {
+    expect(severityMarkClass('HIGH')).toContain('bg-severity-high-bg')
+    expect(severityMarkClass('UNKNOWN')).toContain('bg-muted')
   })
 
   it('formats durations and rejects incomplete timestamps', () => {

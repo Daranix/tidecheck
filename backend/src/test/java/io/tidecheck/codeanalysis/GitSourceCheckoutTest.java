@@ -1,11 +1,17 @@
 package io.tidecheck.codeanalysis;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.tidecheck.scanner.ScannerProcess.ProcessResult;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
@@ -98,6 +104,43 @@ class GitSourceCheckoutTest {
 
         assertTrue(process.invocation(0).environment().isEmpty(),
                 process.invocation(0).environment().toString());
+    }
+
+    @Test
+    void removesAReadOnlyCheckoutDirectory() throws IOException {
+        ScriptedScannerProcess process = successfulProcess();
+        GitSourceCheckout checkout = new GitSourceCheckout(process, Duration.ofMinutes(1));
+
+        Path directory;
+        try (GitSourceCheckout.Checkout source =
+                checkout.checkout("https://github.com/acme/service.git", "main", null)) {
+            directory = source.directory();
+            Path pack = Files.writeString(directory.resolve("pack.pack"), "objects");
+            markReadOnly(pack);
+            assertTrue(Files.exists(pack));
+        }
+
+        assertFalse(Files.exists(directory), "checkout directory should be removed: " + directory);
+    }
+
+    @Test
+    void toleratesACheckoutDirectoryThatIsAlreadyGone() throws IOException {
+        ScriptedScannerProcess process = successfulProcess();
+        GitSourceCheckout checkout = new GitSourceCheckout(process, Duration.ofMinutes(1));
+
+        GitSourceCheckout.Checkout source =
+                checkout.checkout("https://github.com/acme/service.git", "main", null);
+        Files.delete(source.directory());
+
+        assertDoesNotThrow(source::close);
+    }
+
+    private static void markReadOnly(Path path) throws IOException {
+        try {
+            Files.setAttribute(path, "dos:readonly", true);
+        } catch (UnsupportedOperationException exception) {
+            Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("r--r--r--"));
+        }
     }
 
     private static ScriptedScannerProcess successfulProcess() {

@@ -12,7 +12,6 @@ import { storeToRefs } from 'pinia'
 import { RouterLink } from 'vue-router'
 import { toast } from 'vue-sonner'
 import type { CodeRepositoryView } from '@/api/types'
-import CodeAnalysisHistorySheet from '@/components/codeRepositories/CodeAnalysisHistorySheet.vue'
 import CodeRepositoryFormSheet from '@/components/codeRepositories/CodeRepositoryFormSheet.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ConfirmDeleteDialog from '@/components/shared/ConfirmDeleteDialog.vue'
@@ -23,7 +22,7 @@ import TableSkeleton from '@/components/shared/TableSkeleton.vue'
 import TimestampCell from '@/components/shared/TimestampCell.vue'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import {
   Empty,
@@ -63,8 +62,6 @@ const { t } = useTidecheckI18n()
 
 const formOpen = shallowRef(false)
 const editingRepository = shallowRef<CodeRepositoryView | null>(null)
-const analysisHistoryOpen = shallowRef(false)
-const historyTarget = shallowRef<CodeRepositoryView | null>(null)
 const analysisStartingId = shallowRef<number | null>(null)
 const deleteDialogOpen = shallowRef(false)
 const deleteTarget = shallowRef<CodeRepositoryView | null>(null)
@@ -146,11 +143,6 @@ function openCreate(): void {
 function openEdit(repository: CodeRepositoryView): void {
   editingRepository.value = repository
   formOpen.value = true
-}
-
-function openHistory(repository: CodeRepositoryView): void {
-  historyTarget.value = repository
-  analysisHistoryOpen.value = true
 }
 
 async function analyze(repository: CodeRepositoryView): Promise<void> {
@@ -314,16 +306,16 @@ async function confirmDelete(): Promise<void> {
                   <Code2 v-else data-icon="inline-start" aria-hidden="true" />
                   {{ t('codeRepositories.analyzeCode') }}
                 </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
+                <RouterLink
+                  :to="{ name: 'code-repository-detail', params: { id: repository.id } }"
+                  :class="buttonVariants({ variant: 'ghost', size: 'icon-sm' })"
                   :aria-label="t('codeRepositories.codeAnalysisHistoryTitle')"
                   :title="t('codeRepositories.codeAnalysisHistoryTitle')"
-                  @click.stop="openHistory(repository)"
+                  data-testid="repository-history"
+                  @click.stop
                 >
                   <History aria-hidden="true" />
-                </Button>
+                </RouterLink>
                 <Button
                   type="button"
                   variant="ghost"
@@ -377,12 +369,6 @@ async function confirmDelete(): Promise<void> {
     </Empty>
 
     <CodeRepositoryFormSheet v-model:open="formOpen" :repository="editingRepository" />
-    <CodeAnalysisHistorySheet
-      v-if="historyTarget"
-      v-model:open="analysisHistoryOpen"
-      :code-repository-id="historyTarget.id"
-      :finding-id="null"
-    />
     <ConfirmDeleteDialog
       v-model:open="deleteDialogOpen"
       :title="t('codeRepositories.deleteTitle')"

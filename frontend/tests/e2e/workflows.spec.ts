@@ -14,6 +14,7 @@ interface Fixtures {
   images?: Array<Record<string, unknown>>
   registries?: Array<Record<string, unknown>>
   codeRepositories?: Array<Record<string, unknown>>
+  codeAnalysisJobs?: Array<Record<string, unknown>>
   schedules?: Array<Record<string, unknown>>
   findings?: Array<Record<string, unknown>>
   codeFindings?: Array<Record<string, unknown>>
@@ -62,7 +63,7 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
   const images = [...(fixtures.images ?? [])]
   const registries = [...(fixtures.registries ?? [])]
   const codeRepositories = [...(fixtures.codeRepositories ?? [])]
-  const codeAnalysisJobs: Array<Record<string, unknown>> = []
+  const codeAnalysisJobs: Array<Record<string, unknown>> = [...(fixtures.codeAnalysisJobs ?? [])]
   let codeAnalysisHistoryReads = 0
   const schedules = [...(fixtures.schedules ?? [])]
   const findings = [...(fixtures.findings ?? [])]
@@ -343,6 +344,29 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
           : null,
       }))
     }
+    if (/^\/code-repositories\/\d+\/code-analysis\/\d+\/file$/.test(path) && method === 'GET') {
+      const filePath = url.searchParams.get('path') ?? 'src/server.ts'
+      const lines = Array.from({ length: 160 }, (_, index) =>
+        index === 1 ? 'eval(input)' : `const value${index} = read(${index})`,
+      )
+      return route.fulfill(json({
+        path: filePath,
+        language: 'TypeScript',
+        lineCount: lines.length,
+        content: `${lines.join('\n')}\n`,
+        truncated: false,
+        findings: [{
+          id: 77,
+          ruleId: 'javascript.lang.security.audit.eval-detected',
+          severity: 'HIGH',
+          filePath,
+          startLine: 2,
+          endLine: 2,
+          message: 'Avoid evaluating user input.',
+          codeSnippet: 'eval(input)',
+        }],
+      }))
+    }
     if (/^\/code-repositories\/\d+\/code-analysis\/\d+$/.test(path) && method === 'GET') {
       return route.fulfill(json({
         job: codeAnalysisJobs[0],
@@ -384,6 +408,18 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
         target.branch = body.branch
       }
       return route.fulfill(json(target ?? {}))
+    }
+    if (/^\/code-repositories\/\d+\/code-analysis\/old$/.test(path) && method === 'DELETE') {
+      const keep = codeAnalysisJobs.find((job) => job.status === 'COMPLETED') ?? null
+      const before = codeAnalysisJobs.length
+      for (let index = codeAnalysisJobs.length - 1; index >= 0; index -= 1) {
+        const job = codeAnalysisJobs[index]!
+        const finished = job.status === 'COMPLETED' || job.status === 'FAILED'
+        if (finished && job.id !== keep?.id) {
+          codeAnalysisJobs.splice(index, 1)
+        }
+      }
+      return route.fulfill(json({ deleted: before - codeAnalysisJobs.length }))
     }
     if (path.startsWith('/code-repositories/') && method === 'DELETE') {
       const id = Number(path.split('/')[2])
@@ -643,19 +679,223 @@ test('code analysis is queued and listed inline with its findings', async ({ pag
   expect(response.status()).toBe(202)
   expect((await response.json()).status).toBe('QUEUED')
 
+  await page.getByTestId('detail-tab-analyses').click()
+
   const findingsButton = page.getByTestId('analysis-findings-44')
   await expect(findingsButton).toBeVisible()
+  await expect(findingsButton).toHaveAttribute('href', '/code-repositories/1/scan/44/findings')
   await findingsButton.click()
 
-  const history = page.getByTestId('analysis-sheet')
-  await expect(history.getByTestId('analysis-status-44')).toContainText('Completed', {
-    timeout: 8000,
+  await expect(page).toHaveURL('/code-repositories/1/scan/44/findings')
+  await expect(page.getByTestId('code-findings-title')).toBeVisible()
+  await expect(page.getByTestId('scan-summary')).toBeVisible({ timeout: 8000 })
+  await expect(page.getByTestId('findings-count')).toContainText('1')
+  const fileGroup = page.getByTestId('finding-file-src/server.ts')
+  await expect(fileGroup).toContainText('src/server.ts')
+  const findingCard = page.getByTestId('finding-card-77')
+  await expect(findingCard).toContainText('javascript.lang.security.audit.eval-detected')
+  await expect(findingCard).toContainText('L12–12')
+  await expect(page.getByTestId('finding-snippet-77')).toBeVisible()
+
+  await findingCard.hover()
+  await expect(page.getByTestId('finding-description-77')).toContainText(
+    'Avoid evaluating user input.',
+  )
+
+  await page.getByTestId('findings-search').fill('no-such-rule')
+  await expect(page.getByTestId('findings-filter-empty')).toBeVisible()
+})
+
+test('clearing old scans keeps the latest completed analysis', async ({ page }) => {
+  await stubApi(page, {
+    codeRepositories: [{
+      id: 1,
+      name: 'checkout-service',
+      gitUrl: 'https://github.com/acme/service.git',
+      branch: 'main',
+      credentialFingerprint: null,
+      createdAt: '2026-11-18T10:00:00Z',
+    }],
+    codeAnalysisJobs: [
+      {
+        id: 50,
+        status: 'COMPLETED',
+        branch: 'main',
+        commit: 'newest000000',
+        startedAt: '2026-11-20T10:00:00Z',
+        finishedAt: '2026-11-20T10:00:12Z',
+        errorMessage: null,
+        findingCounts: { HIGH: 1 },
+      },
+      {
+        id: 49,
+        status: 'COMPLETED',
+        branch: 'main',
+        commit: 'older1111111',
+        startedAt: '2026-11-19T10:00:00Z',
+        finishedAt: '2026-11-19T10:00:12Z',
+        errorMessage: null,
+        findingCounts: { LOW: 2 },
+      },
+      {
+        id: 48,
+        status: 'FAILED',
+        branch: 'main',
+        commit: 'broken222222',
+        startedAt: '2026-11-18T10:00:00Z',
+        finishedAt: '2026-11-18T10:00:05Z',
+        errorMessage: 'git clone failed',
+        findingCounts: {},
+      },
+    ],
   })
-  const findingLink = history.getByTestId('finding-link-77')
-  await expect(findingLink).toHaveAttribute('href', '/code-repositories/1?analysisFindingId=77')
-  await findingLink.click()
-  await expect(page).toHaveURL('/code-repositories/1?analysisFindingId=77')
-  await expect(history.getByTestId('finding-snippet-77')).toBeVisible()
+
+  await page.goto('/code-repositories/1')
+  await page.getByTestId('detail-tab-analyses').click()
+
+  const clearButton = page.getByTestId('clear-old-scans')
+  await expect(clearButton).toBeEnabled()
+  await expect(page.getByTestId('analysis-row')).toHaveCount(3)
+
+  await clearButton.click()
+  const dialog = page.getByTestId('confirm-delete-dialog')
+  await expect(dialog).toContainText('2 old analysis run(s)')
+  await dialog.getByTestId('confirm-delete-action').click()
+
+  await expect(clearButton).toBeDisabled()
+  await expect(page.getByTestId('analysis-row')).toHaveCount(1)
+  await expect(page.getByTestId('analysis-row')).toContainText('newest000000')
+})
+
+test('clicking a flagged file previews its source inline in the Files tab', async ({ page }) => {
+  await stubApi(page, {
+    codeRepositories: [{
+      id: 1,
+      name: 'checkout-service',
+      gitUrl: 'https://github.com/acme/service.git',
+      branch: 'main',
+      credentialFingerprint: null,
+      createdAt: '2026-11-18T10:00:00Z',
+    }],
+    codeAnalysisJobs: [{
+      id: 44,
+      status: 'COMPLETED',
+      branch: 'main',
+      commit: 'abc123def456',
+      startedAt: '2026-11-18T10:00:00Z',
+      finishedAt: '2026-11-18T10:00:12Z',
+      errorMessage: null,
+      findingCounts: { HIGH: 1 },
+    }],
+  })
+
+  await page.goto('/code-repositories/1')
+  await expect(page.getByTestId('code-file-preview-empty')).toBeVisible()
+  await expect(page.getByTestId('code-file-tree')).toBeVisible()
+
+  // The top summary and languages blocks collapse from their headers.
+  const summaryToggle = page.getByTestId('summary-block-toggle')
+  await expect(summaryToggle).toHaveAttribute('aria-expanded', 'true')
+  await summaryToggle.click()
+  await expect(summaryToggle).toHaveAttribute('aria-expanded', 'false')
+  await summaryToggle.click()
+  const languagesToggle = page.getByTestId('languages-block-toggle')
+  await languagesToggle.click()
+  await expect(languagesToggle).toHaveAttribute('aria-expanded', 'false')
+  await languagesToggle.click()
+
+  // The divider between the file list and the preview resizes both columns.
+  const filesBlock = page.getByTestId('files-block')
+  const widthBefore = (await filesBlock.boundingBox())!.width
+  const handle = (await page.getByTestId('files-resizer').boundingBox())!
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(handle.x + handle.width / 2 + 80, handle.y + handle.height / 2)
+  await page.mouse.up()
+  expect((await filesBlock.boundingBox())!.width).toBeGreaterThan(widthBefore + 40)
+
+  await page.getByTestId('file-tree-toggle-src').click()
+
+  const openRow = page.getByTestId('file-tree-open-src/server.ts')
+  await expect(openRow).toHaveAttribute('type', 'button')
+  await expect(openRow).toHaveClass(/cursor-pointer/)
+  await openRow.click()
+  await expect(openRow).toHaveAttribute('aria-current', 'true')
+
+  await expect(page).toHaveURL('/code-repositories/1')
+  await expect(page.getByTestId('code-file-preview')).toBeVisible()
+  await expect(page.getByTestId('code-file-preview')).toContainText('src/server.ts')
+  await expect(page.getByTestId('code-file-code')).toContainText('eval(input)')
+
+  await page.getByTestId('file-source-line-2').hover()
+  await expect(page.getByTestId('file-source-finding-77')).toBeVisible()
+  await expect(page.getByTestId('file-source-finding-message-77')).toContainText(
+    'Avoid evaluating user input.',
+  )
+
+  // Clicking the line opens the detail dock at the bottom instead of a floating card.
+  await page.getByTestId('file-source-line-2').click()
+  const dock = page.getByTestId('file-source-dock')
+  await expect(dock).toBeVisible()
+  await expect(page.getByTestId('file-source-hover')).toBeHidden()
+  await page.mouse.move(2, 2)
+  await expect(dock).toBeVisible()
+
+  // Scrolling keeps the dock open and in place.
+  const dockBox = (await dock.boundingBox())!
+  await page.getByTestId('file-source-line-2').evaluate((el) => el.closest('pre')?.scrollBy(0, 120))
+  await expect(dock).toBeVisible()
+  expect((await dock.boundingBox())!.y).toBe(dockBox.y)
+
+  // Dragging its header resizes it.
+  const dockGrip = (await page.getByTestId('file-source-dock-resize').boundingBox())!
+  await page.mouse.move(dockGrip.x + dockGrip.width / 2, dockGrip.y + dockGrip.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(dockGrip.x + dockGrip.width / 2, dockGrip.y + dockGrip.height / 2 - 50)
+  await page.mouse.up()
+  expect((await dock.boundingBox())!.height).toBeGreaterThan(dockBox.height + 20)
+
+  await page.getByTestId('file-source-copy-77').click()
+  await expect(page.getByTestId('file-source-copy-77')).toHaveAttribute('data-copied', 'true')
+  await page.getByTestId('file-source-dock-close').click()
+  await expect(dock).toBeHidden()
+})
+
+test('a numbered file URL renders the scan tree beside the source', async ({ page }) => {
+  await stubApi(page, {
+    codeRepositories: [{
+      id: 1,
+      name: 'checkout-service',
+      gitUrl: 'https://github.com/acme/service.git',
+      branch: 'main',
+      credentialFingerprint: null,
+      createdAt: '2026-11-18T10:00:00Z',
+    }],
+    codeAnalysisJobs: [{
+      id: 44,
+      status: 'COMPLETED',
+      branch: 'main',
+      commit: 'abc123def456',
+      startedAt: '2026-11-18T10:00:00Z',
+      finishedAt: '2026-11-18T10:00:12Z',
+      errorMessage: null,
+      findingCounts: { HIGH: 1 },
+    }],
+  })
+
+  await page.goto('/code-repositories/1/scan/44/file/src/server.ts')
+
+  await expect(page.getByTestId('scan-file-open-src/server.ts')).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
+  await expect(page.getByTestId('code-file-code')).toContainText('eval(input)')
+
+  await page.goto('/code-repositories/1/scan/44/findings')
+  await page.getByTestId('finding-file-open-src/server.ts').click()
+
+  await expect(page).toHaveURL('/code-repositories/1/scan/44/file/src/server.ts')
+  await expect(page.getByTestId('code-file-code')).toContainText('eval(input)')
 })
 
 test('triage opens finding details and changes status', async ({ page }) => {

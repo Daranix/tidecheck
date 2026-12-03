@@ -4,6 +4,7 @@ import { apiFetch } from '@/api/client'
 import {
   normalizePageView,
   type CodeAnalysisDetailView,
+  type CodeAnalysisFileContent,
   type CodeAnalysisJobView,
   type CodeAnalysisSummary,
   type CodeRepositoryConnectivity,
@@ -103,6 +104,25 @@ export const useCodeRepositoriesStore = defineStore('codeRepositories', () => {
     return apiFetch<CodeAnalysisSummary>(`/code-repositories/${id}/code-analysis/summary`)
   }
 
+  async function clearOldCodeAnalyses(id: number): Promise<number> {
+    const result = await apiFetch<{ deleted: number }>(
+      `/code-repositories/${id}/code-analysis/old`,
+      { method: 'DELETE' },
+    )
+    return result.deleted
+  }
+
+  async function loadCodeAnalysisFile(
+    id: number,
+    jobId: number,
+    path: string,
+  ): Promise<CodeAnalysisFileContent> {
+    const params = new URLSearchParams({ path })
+    return apiFetch<CodeAnalysisFileContent>(
+      `/code-repositories/${id}/code-analysis/${jobId}/file?${params.toString()}`,
+    )
+  }
+
   function clear(): void {
     queryParams.value = {}
     list.clear()
@@ -132,5 +152,7 @@ export const useCodeRepositoriesStore = defineStore('codeRepositories', () => {
     loadCodeAnalysisHistory,
     loadCodeAnalysisDetail,
     loadCodeAnalysisSummary,
+    clearOldCodeAnalyses,
+    loadCodeAnalysisFile,
   }
 })

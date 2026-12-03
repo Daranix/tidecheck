@@ -163,12 +163,12 @@ describe('Shared UI components and helpers', () => {
           AlertDialogDescription: { template: '<p><slot /></p>' },
           AlertDialogFooter: { template: '<div><slot /></div>' },
           AlertDialogCancel: { template: '<button type="button"><slot /></button>' },
-          AlertDialogAction: { template: '<button type="button" data-testid="confirm-btn"><slot /></button>' },
+          AlertDialogAction: { template: '<button type="button" data-testid="confirm-delete-action"><slot /></button>' },
         },
       },
     })
 
-    await wrapper.get('[data-testid="confirm-btn"]').trigger('click')
+    await wrapper.get('[data-testid="confirm-delete-action"]').trigger('click')
     expect(wrapper.emitted('confirm')).toHaveLength(1)
   })
 

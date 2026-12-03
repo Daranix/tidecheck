@@ -1,16 +1,20 @@
 package io.tidecheck.codeanalysis;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.tidecheck.scanner.ScannerProcess;
 import io.tidecheck.scanner.ScannerProcess.ProcessResult;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class SemgrepAdapterTest {
 
@@ -108,6 +112,55 @@ class SemgrepAdapterTest {
         assertEquals(500, finding.message().length());
         assertEquals(500, finding.codeSnippet().length());
         assertEquals("MEDIUM", finding.severity());
+    }
+
+    @Test
+    void readsTheCodeSnippetFromTheCheckout(@TempDir Path checkout) throws IOException {
+        Files.createDirectories(checkout.resolve("src"));
+        Files.writeString(checkout.resolve("src/App.java"), "package app;\n\nclass App {\n}\n");
+        String report = """
+                {
+                  "results": [{
+                    "check_id": "rule",
+                    "path": "src/App.java",
+                    "start": {"line": 3},
+                    "end": {"line": 3},
+                    "extra": {
+                      "severity": "WARNING",
+                      "message": "Empty class",
+                      "lines": "requires login"
+                    }
+                  }]
+                }
+                """;
+
+        SemgrepAdapter.Finding finding = SemgrepAdapter.parse(report, checkout).get(0);
+
+        assertEquals("class App {", finding.codeSnippet());
+    }
+
+    @Test
+    void dropsTheLoginPlaceholderWhenTheSnippetCannotBeRead() {
+        String report = """
+                {
+                  "results": [{
+                    "check_id": "rule",
+                    "path": "src/Missing.java",
+                    "start": {"line": 1},
+                    "end": {"line": 1},
+                    "extra": {
+                      "severity": "INFO",
+                      "message": "Unreadable",
+                      "lines": "requires login"
+                    }
+                  }]
+                }
+                """;
+
+        SemgrepAdapter.Finding finding =
+                SemgrepAdapter.parse(report, Path.of("checkout")).get(0);
+
+        assertNull(finding.codeSnippet());
     }
 
     @Test

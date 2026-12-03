@@ -73,6 +73,18 @@ const router = createRouter({
           meta: { titleKey: 'codeRepositories.detailTitle' },
         },
         {
+          path: 'code-repositories/:id/scan/:scanId/findings',
+          name: 'code-findings',
+          component: () => import('@/views/CodeFindingsView.vue'),
+          meta: { titleKey: 'codeRepositories.viewFindings' },
+        },
+        {
+          path: 'code-repositories/:id/scan/:scanId/file/:pathMatch(.*)*',
+          name: 'code-file',
+          component: () => import('@/views/CodeFileView.vue'),
+          meta: { titleKey: 'codeRepositories.fileBrowserTitle' },
+        },
+        {
           path: 'scheduled-scans',
           name: 'scheduled-scans',
           component: () => import('@/views/ScheduledScansView.vue'),

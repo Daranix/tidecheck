@@ -13,6 +13,7 @@ import AccountView from '@/views/AccountView.vue'
 import ApiDocsView from '@/views/ApiDocsView.vue'
 import ImagesView from '@/views/ImagesView.vue'
 import LoginView from '@/views/LoginView.vue'
+import CodeFindingsView from '@/views/CodeFindingsView.vue'
 import CodeRepositoryDetailView from '@/views/CodeRepositoryDetailView.vue'
 import RegistriesView from '@/views/RegistriesView.vue'
 import RegistryDetailView from '@/views/RegistryDetailView.vue'
@@ -46,6 +47,16 @@ function makeRouter() {
       {
         path: '/code-repositories/:id',
         name: 'code-repository-detail',
+        component: { template: '<div />' },
+      },
+      {
+        path: '/code-repositories/:id/scan/:scanId/findings',
+        name: 'code-findings',
+        component: { template: '<div />' },
+      },
+      {
+        path: '/code-repositories/:id/scan/:scanId/file/:pathMatch(.*)*',
+        name: 'code-file',
         component: { template: '<div />' },
       },
       { path: '/scheduled-scans', name: 'scheduled-scans', component: { template: '<div />' } },
@@ -884,20 +895,40 @@ describe('Views and AppShell', () => {
     expect(mockedApiFetch).toHaveBeenCalledWith('/code-repositories/1/code-analysis', {
       method: 'POST',
     })
-    expect(wrapper.text()).toContain('src/server.ts')
 
-    await wrapper.get('button[aria-label="View findings for analysis 44"]').trigger('click')
-    await flushPromises()
-    const findingLink = document.body.querySelector(
-      'a[href="/code-repositories/1?analysisFindingId=77"]',
-    ) as HTMLAnchorElement | null
-    expect(findingLink).toBeTruthy()
-    expect(findingLink!.textContent).toContain('javascript.lang.security.audit.eval-detected')
-    findingLink!.click()
+    await wrapper.get('[data-testid="file-tree-toggle-src"]').trigger('click')
+    expect(wrapper.get('[data-testid="file-tree-file-src/server.ts"]').text()).toContain('server.ts')
+
+    await wrapper.get('[data-testid="detail-tab-analyses"]').trigger('mousedown')
     await flushPromises()
 
-    expect(router.currentRoute.value.query.analysisFindingId).toBe('77')
-    expect(document.body.textContent).toContain('eval(input)')
+    const findingsLink = wrapper.get('[data-testid="analysis-findings-44"]')
+    expect(findingsLink.attributes('href')).toBe('/code-repositories/1/scan/44/findings')
+    await findingsLink.trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.name).toBe('code-findings')
+    expect(router.currentRoute.value.params.scanId).toBe('44')
+
+    const findingsWrapper = mount(CodeFindingsView, {
+      global: { plugins: [i18n, router] },
+    })
+    await flushPromises()
+
+    expect(findingsWrapper.get('[data-testid="code-findings-page"]')).toBeTruthy()
+    expect(findingsWrapper.get('[data-testid="findings-count"]').text()).toContain('1')
+    expect(findingsWrapper.get('[data-testid="finding-card-77"]').text()).toContain(
+      'javascript.lang.security.audit.eval-detected',
+    )
+    expect(findingsWrapper.get('[data-testid="finding-snippet-77"]').text()).toContain('eval(input)')
+
+    await findingsWrapper.get('[data-testid="findings-filter-high"]').trigger('click')
+    expect(findingsWrapper.findAll('[data-testid^="finding-card-"]')).toHaveLength(1)
+
+    await findingsWrapper.get('[data-testid="findings-search"]').setValue('no-such-rule')
+    expect(findingsWrapper.get('[data-testid="findings-filter-empty"]')).toBeTruthy()
+
+    findingsWrapper.unmount()
     wrapper.unmount()
   })
 

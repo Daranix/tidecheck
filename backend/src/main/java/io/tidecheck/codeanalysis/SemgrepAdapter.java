@@ -8,6 +8,10 @@ import io.tidecheck.scanner.ScannerProcess.ProcessResult;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -20,6 +24,9 @@ public class SemgrepAdapter {
 
     private static final int MAX_TEXT_LENGTH = 500;
     private static final ObjectMapper JSON = new ObjectMapper();
+    // Semgrep OSS withholds source snippets and fingerprints from unauthenticated runs
+    // and writes this placeholder instead of the matched lines.
+    private static final String REDACTED_SNIPPET = "requires login";
 
     private final ScannerProcess process;
     private final Duration timeout;
@@ -110,7 +117,54 @@ public class SemgrepAdapter {
                 startLine,
                 Math.max(startLine, endLine),
                 cap(message),
-                cap(text(extra.get("lines"))));
+                codeSnippet(extra, sourceRoot, filePath, startLine, Math.max(startLine, endLine)));
+    }
+
+    /**
+     * Reads the matched lines from the checkout instead of trusting Semgrep's {@code extra.lines}:
+     * recent Semgrep releases replace that field with a login placeholder, so we cannot show the
+     * finding without a Semgrep account. The file is inside the checkout we just scanned, so reading
+     * the range is reliable and keeps working offline.
+     */
+    private static String codeSnippet(
+            JsonNode extra, Path sourceRoot, String filePath, int startLine, int endLine) {
+        String fromSource = readLines(sourceRoot, filePath, startLine, endLine);
+        if (fromSource != null) {
+            return cap(fromSource);
+        }
+        String reported = text(extra.get("lines"));
+        return REDACTED_SNIPPET.equals(reported) ? null : cap(reported);
+    }
+
+    private static String readLines(Path sourceRoot, String filePath, int startLine, int endLine) {
+        if (filePath == null || startLine <= 0) {
+            return null;
+        }
+        Path path = sourceRoot.resolve(filePath).normalize();
+        if (!path.startsWith(sourceRoot)) {
+            return null;
+        }
+        StringBuilder snippet = new StringBuilder();
+        int lineNumber = 0;
+        try (BufferedReader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
+            String line;
+            while (lineNumber < endLine && (line = reader.readLine()) != null) {
+                lineNumber++;
+                if (lineNumber < startLine) {
+                    continue;
+                }
+                if (!snippet.isEmpty()) {
+                    snippet.append('\n');
+                }
+                snippet.append(line);
+                if (snippet.length() >= MAX_TEXT_LENGTH) {
+                    break;
+                }
+            }
+        } catch (IOException | RuntimeException exception) {
+            return null;
+        }
+        return snippet.isEmpty() ? null : snippet.toString();
     }
 
     private static int positiveLine(JsonNode value) {
