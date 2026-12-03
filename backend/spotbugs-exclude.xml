@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  SpotBugs exclusions. Keep this list minimal and justified: every entry hides a
+  real finding, so prefer fixing the code or narrowing the rule.
+-->
+<FindBugsFilter>
+  <!-- MapStruct generates the mapper implementation at build time. -->
+  <Match>
+    <Class name="~io\.tidecheck\.mapper\..*MapperImpl" />
+  </Match>
+  <!-- CDI proxy subclasses are generated and never read as source. -->
+  <Match>
+    <Class name="~.*_\$Proxy\d+" />
+  </Match>
+</FindBugsFilter>
