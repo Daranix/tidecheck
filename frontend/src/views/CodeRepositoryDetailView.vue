@@ -12,6 +12,7 @@ import {
   Trash2,
 } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
+import { useTimeoutFn } from '@vueuse/core'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import type {
@@ -84,7 +85,14 @@ const summaryError = shallowRef<string | null>(null)
 const history = shallowRef<CodeAnalysisJobView[]>([])
 const historyTotal = shallowRef(0)
 const historyLoading = shallowRef(false)
-let pollTimer: ReturnType<typeof setTimeout> | null = null
+const { start: startPolling, stop: stopPolling } = useTimeoutFn(async () => {
+  await Promise.all([loadSummary(), loadHistory()])
+  if (!analysisPending.value) {
+    await codeRepositories.load()
+    return
+  }
+  schedulePolling()
+}, POLL_INTERVAL, { immediate: false })
 
 const inventory = computed(() => summary.value?.inventory ?? null)
 const latestJob = computed(() => summary.value?.latestJob ?? null)
@@ -215,22 +223,10 @@ async function openFileSource(file: FileTreeFile): Promise<void> {
   }
 }
 
-function stopPolling(): void {
-  if (pollTimer) clearTimeout(pollTimer)
-  pollTimer = null
-}
-
 function schedulePolling(): void {
   stopPolling()
   if (!analysisPending.value) return
-  pollTimer = setTimeout(async () => {
-    await Promise.all([loadSummary(), loadHistory()])
-    if (!analysisPending.value) {
-      await codeRepositories.load()
-      return
-    }
-    schedulePolling()
-  }, POLL_INTERVAL)
+  startPolling()
 }
 
 async function loadSummary(): Promise<void> {

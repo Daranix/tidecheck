@@ -10,6 +10,7 @@ import {
 } from '@lucide/vue'
 import type { AcceptableValue } from 'reka-ui'
 import { computed, onMounted, ref, shallowRef } from 'vue'
+import { useTimeoutFn } from '@vueuse/core'
 import { toast } from 'vue-sonner'
 import type { ApiKeyView, CreatedApiKeyView } from '@/api/types'
 import ConfirmDeleteDialog from '@/components/shared/ConfirmDeleteDialog.vue'
@@ -66,6 +67,12 @@ const formError = shallowRef<string | null>(null)
 const newlyCreated = shallowRef<CreatedApiKeyView | null>(null)
 const copiedSecret = shallowRef(false)
 const copiedConfig = shallowRef(false)
+const { start: startCopiedSecretReset } = useTimeoutFn(() => {
+  copiedSecret.value = false
+}, 2000, { immediate: false })
+const { start: startCopiedConfigReset } = useTimeoutFn(() => {
+  copiedConfig.value = false
+}, 2000, { immediate: false })
 
 const revokeOpen = shallowRef(false)
 const revokeTarget = shallowRef<ApiKeyView | null>(null)
@@ -144,14 +151,10 @@ async function copyText(text: string, kind: 'secret' | 'config'): Promise<void> 
     }
     if (kind === 'secret') {
       copiedSecret.value = true
-      setTimeout(() => {
-        copiedSecret.value = false
-      }, 2000)
+      startCopiedSecretReset()
     } else {
       copiedConfig.value = true
-      setTimeout(() => {
-        copiedConfig.value = false
-      }, 2000)
+      startCopiedConfigReset()
     }
     toast.success(t('common.copied'))
   } catch {

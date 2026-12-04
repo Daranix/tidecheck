@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { AlertCircle, ArrowLeft, FilterX, ShieldAlert } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
+import { useTimeoutFn } from '@vueuse/core'
 import { RouterLink, useRoute } from 'vue-router'
 import type { CodeAnalysisDetailView, Severity } from '@/api/types'
 import CodeFileFindingGroup from '@/components/codeRepositories/CodeFileFindingGroup.vue'
@@ -58,7 +59,10 @@ const loading = shallowRef(false)
 const error = shallowRef<string | null>(null)
 const severityFilter = shallowRef<Severity | null>(null)
 const search = shallowRef('')
-let pollTimer: ReturnType<typeof setTimeout> | null = null
+const { start: startPolling, stop: stopPolling } = useTimeoutFn(async () => {
+  await loadScan()
+  schedulePolling()
+}, POLL_INTERVAL, { immediate: false })
 
 const job = computed(() => detail.value?.job ?? null)
 const findings = computed(() => detail.value?.findings ?? [])
@@ -112,18 +116,10 @@ function fileTo(path: string) {
   }
 }
 
-function stopPolling(): void {
-  if (pollTimer) clearTimeout(pollTimer)
-  pollTimer = null
-}
-
 function schedulePolling(): void {
   stopPolling()
   if (!pending.value || !validParams.value) return
-  pollTimer = setTimeout(async () => {
-    await loadScan()
-    schedulePolling()
-  }, POLL_INTERVAL)
+  startPolling()
 }
 
 async function loadScan(): Promise<void> {
