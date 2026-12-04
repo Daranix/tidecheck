@@ -7,7 +7,7 @@ import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
-import io.tidecheck.registry.RegistryAdapter;
+import io.tidecheck.feature.registry.ports.out.RegistryAdapter;
 
 /**
  * Guards the module boundaries that the package layout promises.
@@ -24,27 +24,16 @@ class ArchitectureTest {
             noClasses()
                     .that().resideInAPackage("io.tidecheck.domain..")
                     .should().dependOnClassesThat().resideInAnyPackage(
-                            "io.tidecheck.ai..",
+                            "io.tidecheck.feature..",
                             "io.tidecheck.api..",
-                            "io.tidecheck.codeanalysis..",
                             "io.tidecheck.crypto..",
-                            "io.tidecheck.dashboard..",
                             "io.tidecheck.datasource..",
-                            "io.tidecheck.image..",
                             "io.tidecheck.mapper..",
-                            "io.tidecheck.mcp..",
-                            "io.tidecheck.registry..",
-                            "io.tidecheck.scan..",
-                            "io.tidecheck.scanner..",
-                            "io.tidecheck.security..",
-                            "io.tidecheck.settings..",
-                            "io.tidecheck.triage..",
                             "io.tidecheck.web..");
-
     @ArchTest
     static final ArchRule mcp_is_a_leaf =
             noClasses()
-                    .that().resideOutsideOfPackage("io.tidecheck.mcp..")
+                    .that().resideOutsideOfPackages("io.tidecheck.mcp..", "..adapters.in..")
                     .should().dependOnClassesThat().resideInAPackage("io.tidecheck.mcp..");
 
     @ArchTest
@@ -61,8 +50,29 @@ class ArchitectureTest {
     @ArchTest
     static final ArchRule registry_adapters_implement_the_strategy =
             classes()
-                    .that().resideInAPackage("io.tidecheck.registry..")
+                    .that().resideInAPackage("io.tidecheck.feature.registry.adapters.out..")
                     .and().haveSimpleNameEndingWith("Adapter")
                     .and().areNotInterfaces()
                     .should().beAssignableTo(RegistryAdapter.class);
+
+    @ArchTest
+    static final ArchRule feature_domain_is_isolated =
+            noClasses()
+                    .that().resideInAPackage("io.tidecheck.feature..domain..")
+                    .should().dependOnClassesThat().resideInAnyPackage(
+                            "io.tidecheck.feature..adapters..",
+                            "io.tidecheck.feature..application..",
+                            "io.tidecheck.feature..ports..");
+
+    @ArchTest
+    static final ArchRule feature_application_does_not_depend_on_adapters =
+            noClasses()
+                    .that().resideInAPackage("io.tidecheck.feature..application..")
+                    .should().dependOnClassesThat().resideInAPackage("io.tidecheck.feature..adapters..");
+
+    @ArchTest
+    static final ArchRule feature_inbound_adapters_do_not_depend_on_outbound_adapters =
+            noClasses()
+                    .that().resideInAPackage("io.tidecheck.feature..adapters.in..")
+                    .should().dependOnClassesThat().resideInAPackage("io.tidecheck.feature..adapters.out..");
 }

@@ -1,14 +1,16 @@
 package io.tidecheck.ai;
 
+import io.tidecheck.feature.scanning.domain.Severity;
+import io.tidecheck.feature.scanning.ports.out.Scanner;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.tidecheck.domain.Finding;
 import io.tidecheck.domain.Image;
 import io.tidecheck.domain.ScanJob;
-import io.tidecheck.settings.AiProviderMode;
-import io.tidecheck.settings.SettingsService;
-import io.tidecheck.settings.SettingsService.AiProviderSettingsView;
+import io.tidecheck.feature.settings.domain.AiProviderMode;
+import io.tidecheck.feature.settings.application.SettingsService;
+import io.tidecheck.feature.settings.application.SettingsService.AiProviderSettingsView;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.core.StreamingOutput;

@@ -1,5 +1,6 @@
 package io.tidecheck.domain;
 
+import io.tidecheck.feature.scanning.ports.out.Scanner;
 import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Converter;
 import java.util.Arrays;

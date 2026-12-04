@@ -1,5 +1,7 @@
 package io.tidecheck.api;
 
+import io.tidecheck.feature.scanning.domain.Severity;
+import io.tidecheck.feature.scanning.ports.out.Scanner;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
@@ -27,8 +29,8 @@ import io.tidecheck.domain.CodeRepository;
 import io.tidecheck.domain.Finding;
 import io.tidecheck.domain.Image;
 import io.tidecheck.domain.ScanJob;
-import io.tidecheck.scan.ScanJobService;
-import io.tidecheck.scan.ScheduledScanTrigger;
+import io.tidecheck.feature.scanning.application.ScanJobService;
+import io.tidecheck.feature.scheduling.adapters.out.ScheduledScanTrigger;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.net.InetSocketAddress;

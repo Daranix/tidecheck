@@ -1,5 +1,6 @@
 package io.tidecheck.domain;
 
+import io.tidecheck.feature.scanning.domain.Severity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

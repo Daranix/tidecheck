@@ -1,7 +1,7 @@
 package io.tidecheck.ai;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import io.tidecheck.settings.SettingsService;
+import io.tidecheck.feature.settings.application.SettingsService;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.io.IOException;
 import java.io.InputStream;

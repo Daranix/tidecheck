@@ -1,5 +1,6 @@
 package io.tidecheck.api;
 
+import io.tidecheck.feature.auth.domain.AccessDeniedException;
 import jakarta.persistence.PersistenceException;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
@@ -28,6 +29,16 @@ public class ApiExceptionMapper {
         body.put("fields", exception.fields());
         return RestResponse.ResponseBuilder
                 .<Map<String, Object>>create(Response.Status.BAD_REQUEST, body)
+                .type(MediaType.APPLICATION_JSON_TYPE)
+                .build();
+    }
+
+    @ServerExceptionMapper
+    public RestResponse<Map<String, Object>> mapAccessDenied(AccessDeniedException exception) {
+        return RestResponse.ResponseBuilder
+                .<Map<String, Object>>create(
+                        Response.Status.FORBIDDEN,
+                        Map.of("error", exception.getMessage() == null ? "forbidden" : exception.getMessage()))
                 .type(MediaType.APPLICATION_JSON_TYPE)
                 .build();
     }

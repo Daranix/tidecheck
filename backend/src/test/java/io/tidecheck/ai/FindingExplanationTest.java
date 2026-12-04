@@ -1,5 +1,7 @@
 package io.tidecheck.ai;
 
+import io.tidecheck.feature.scanning.domain.Severity;
+import io.tidecheck.feature.scanning.ports.out.Scanner;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -9,11 +11,11 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
-import io.tidecheck.api.FindingResource;
+import io.tidecheck.feature.triage.adapters.in.FindingResource;
 import io.tidecheck.domain.Finding;
-import io.tidecheck.settings.AiProviderMode;
-import io.tidecheck.settings.SettingsService;
-import io.tidecheck.triage.TriageService;
+import io.tidecheck.feature.settings.domain.AiProviderMode;
+import io.tidecheck.feature.settings.application.SettingsService;
+import io.tidecheck.feature.triage.application.TriageUseCase;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.StreamingOutput;
 import java.io.ByteArrayOutputStream;
@@ -36,7 +38,7 @@ class FindingExplanationTest {
                 new UpstreamAiClient(),
                 MAPPER,
                 id -> Optional.empty());
-        FindingResource resource = new FindingResource(mock(TriageService.class), svc);
+        FindingResource resource = new FindingResource(mock(TriageUseCase.class), svc);
 
         Response notFound = resource.explain(999L);
         assertEquals(404, notFound.getStatus());
@@ -51,7 +53,7 @@ class FindingExplanationTest {
         when(settings.ai()).thenReturn(new SettingsService.AiProviderSettingsView(
                 AiProviderMode.NONE, "", "", "", false, "medium", false));
 
-        Response disabledResp = new FindingResource(mock(TriageService.class), disabledSvc).explain(42L);
+        Response disabledResp = new FindingResource(mock(TriageUseCase.class), disabledSvc).explain(42L);
         assertEquals(409, disabledResp.getStatus());
         assertEquals(Map.of("error", "ai provider is not configured"), disabledResp.getEntity());
     }
@@ -110,7 +112,7 @@ class FindingExplanationTest {
                     new UpstreamAiClient(),
                     MAPPER,
                     id -> Optional.of(new FindingExplanationService.FindingContext(finding, "nginx:1.25", "amd64")));
-            FindingResource resource = new FindingResource(mock(TriageService.class), svc);
+            FindingResource resource = new FindingResource(mock(TriageUseCase.class), svc);
 
             Response response = resource.explain(42L);
             assertEquals(200, response.getStatus());

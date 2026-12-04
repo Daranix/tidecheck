@@ -1,6 +1,7 @@
 package io.tidecheck.domain;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import java.time.Instant;
@@ -33,4 +34,9 @@ public class ApiKey extends IdentityEntity {
 
     @Column(name = "revoked_at")
     public Instant revokedAt;
+
+    /** PAT-like capabilities granted to this key; the owner chooses them at creation. */
+    @Convert(converter = StringArrayConverter.class)
+    @Column(nullable = false)
+    public String[] scopes = new String[0];
 }

@@ -9,7 +9,7 @@ import java.time.Instant;
 
 /**
  * Closed key/value persistence row for operator-configured application settings.
- * Keys are governed by {@code io.tidecheck.settings.SettingKey}.
+ * Keys are governed by {@code io.tidecheck.feature.settings.domain.SettingKey}.
  */
 @Entity
 @Table(name = "app_settings")
