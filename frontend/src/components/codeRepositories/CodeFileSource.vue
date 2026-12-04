@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CheckIcon, CopyIcon, GripHorizontal, X } from '@lucide/vue'
-import { useClipboard } from '@vueuse/core'
+import { useClipboard, useTimeoutFn } from '@vueuse/core'
 import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
 import type { CodeAnalysisFileContent, CodeAnalysisFindingView } from '@/api/types'
 import SeverityBadge from '@/components/shared/SeverityBadge.vue'
@@ -61,8 +61,6 @@ const hoverX = shallowRef(0)
 const hoverY = shallowRef(0)
 const hoverPanel = shallowRef<HTMLElement | null>(null)
 const hoverPanelHeight = shallowRef(0)
-let hoverOpenTimer: ReturnType<typeof setTimeout> | null = null
-let hoverCloseTimer: ReturnType<typeof setTimeout> | null = null
 let hoverPending: readonly CodeAnalysisFindingView[] | null = null
 
 /** The clicked line opens a docked detail panel instead of a floating card. */
@@ -74,7 +72,6 @@ let stopDockResize: (() => void) | null = null
 
 const copiedId = shallowRef<number | null>(null)
 const { copy } = useClipboard({ copiedDuring: 1600, legacy: true })
-let copiedTimer: ReturnType<typeof setTimeout> | null = null
 
 const pinnedLineLabel = computed(() =>
   pinnedLine.value === null ? '' : lineRange(pinnedLine.value, pinnedLine.value),
@@ -100,15 +97,17 @@ const hoverPanelStyle = computed(() => {
   return { left: `${left}px`, top: `${top}px`, width: `${width}px` }
 })
 
-function cancelHoverOpen(): void {
-  if (hoverOpenTimer) clearTimeout(hoverOpenTimer)
-  hoverOpenTimer = null
-}
+const { start: startHoverOpen, stop: cancelHoverOpen } = useTimeoutFn(() => {
+  hoverFindings.value = hoverPending
+}, HOVER_OPEN_DELAY, { immediate: false })
 
-function cancelHoverClose(): void {
-  if (hoverCloseTimer) clearTimeout(hoverCloseTimer)
-  hoverCloseTimer = null
-}
+const { start: startHoverClose, stop: cancelHoverClose } = useTimeoutFn(() => {
+  hoverFindings.value = null
+}, HOVER_CLOSE_DELAY, { immediate: false })
+
+const { start: startCopiedReset, stop: stopCopiedReset } = useTimeoutFn(() => {
+  copiedId.value = null
+}, 1600, { immediate: false })
 
 function trackPointer(event: PointerEvent): void {
   hoverX.value = event.clientX
@@ -127,10 +126,7 @@ function enterFindingLine(line: number, event: PointerEvent): void {
     hoverFindings.value = lineFindings
     return
   }
-  hoverOpenTimer = setTimeout(() => {
-    hoverOpenTimer = null
-    hoverFindings.value = hoverPending
-  }, HOVER_OPEN_DELAY)
+  startHoverOpen()
 }
 
 function moveFindingLine(event: PointerEvent): void {
@@ -142,10 +138,7 @@ function moveFindingLine(event: PointerEvent): void {
 function scheduleHoverClose(): void {
   if (pinnedLine.value !== null) return
   cancelHoverClose()
-  hoverCloseTimer = setTimeout(() => {
-    hoverCloseTimer = null
-    hoverFindings.value = null
-  }, HOVER_CLOSE_DELAY)
+  startHoverClose()
 }
 
 function keepHoverOpen(): void {
@@ -183,11 +176,7 @@ function copyFinding(finding: CodeAnalysisFindingView): void {
     `${finding.ruleId} (${finding.severity}) ${props.file.path}:${finding.startLine}-${finding.endLine}\n${finding.message}`,
   )
   copiedId.value = finding.id
-  if (copiedTimer) clearTimeout(copiedTimer)
-  copiedTimer = setTimeout(() => {
-    copiedTimer = null
-    copiedId.value = null
-  }, 1600)
+  startCopiedReset()
 }
 
 function onKeydown(event: KeyboardEvent): void {
@@ -253,7 +242,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   hideHover()
   closePinned()
-  if (copiedTimer) clearTimeout(copiedTimer)
+  stopCopiedReset()
   window.removeEventListener('scroll', onViewportChange, true)
   window.removeEventListener('resize', onViewportChange)
   window.removeEventListener('keydown', onKeydown)

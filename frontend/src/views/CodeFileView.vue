@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { AlertCircle, ArrowLeft, FileCode2, ShieldAlert } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
+import { useTimeoutFn } from '@vueuse/core'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import type {
   CodeAnalysisDetailView,
@@ -65,7 +66,10 @@ const detailError = shallowRef<string | null>(null)
 const file = shallowRef<CodeAnalysisFileContent | null>(null)
 const fileLoading = shallowRef(false)
 const fileError = shallowRef<string | null>(null)
-let pollTimer: ReturnType<typeof setTimeout> | null = null
+const { start: startPolling, stop: stopPolling } = useTimeoutFn(async () => {
+  await loadScan()
+  schedulePolling()
+}, POLL_INTERVAL, { immediate: false })
 let fileRequest = 0
 
 const job = computed(() => detail.value?.job ?? null)
@@ -105,18 +109,10 @@ function selectFile(path: string): void {
   void router.push(fileRoute(path))
 }
 
-function stopPolling(): void {
-  if (pollTimer) clearTimeout(pollTimer)
-  pollTimer = null
-}
-
 function schedulePolling(): void {
   stopPolling()
   if (!pending.value || !validParams.value) return
-  pollTimer = setTimeout(async () => {
-    await loadScan()
-    schedulePolling()
-  }, POLL_INTERVAL)
+  startPolling()
 }
 
 async function loadScan(): Promise<void> {
