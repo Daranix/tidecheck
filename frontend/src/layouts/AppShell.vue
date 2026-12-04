@@ -43,9 +43,15 @@ onMounted(() => {
 })
 
 async function handleSignOut(): Promise<void> {
+  const usedSso = auth.authSource === 'OIDC'
   try {
     await auth.logout()
     mobileMenuOpen.value = false
+    if (usedSso && typeof window !== 'undefined') {
+      // RP-initiated logout: closes the IdP session too, then the IdP returns to /login.
+      window.location.assign('/api/auth/oidc/logout')
+      return
+    }
     await router.push({ name: 'login' })
   } catch {
     toast.error(t('shell.signOutFailed'))
