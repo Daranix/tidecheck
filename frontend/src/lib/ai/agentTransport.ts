@@ -10,6 +10,7 @@ import {
   toUIMessageStream,
 } from 'ai'
 import { z } from 'zod'
+import { useDebounceFn, useIntervalFn } from '@vueuse/core'
 import { apiFetch } from '@/api/client'
 import {
   normalizePageView,
@@ -197,12 +198,14 @@ function startScanProgressPolling(
       inFlight = false
     }
   }
-  const timer = setInterval(() => {
-    void tick()
+  const collectDebounced = useDebounceFn(tick, 300, { maxWait: 1000 })
+  const { pause } = useIntervalFn(() => {
+    void collectDebounced()
   }, 2000)
   return () => {
     stopped = true
-    clearInterval(timer)
+    pause()
+    collectDebounced.cancel()
   }
 }
 
