@@ -72,6 +72,7 @@ describe('apiFetch', () => {
       http.post(`${BASE_URL}/api/auth/login`, () => new HttpResponse(null, { status: 401 })),
       http.post(`${BASE_URL}/api/auth/password`, () => new HttpResponse(null, { status: 401 })),
       http.get(`${BASE_URL}/api/images`, () => new HttpResponse(null, { status: 401 })),
+      http.post(`${BASE_URL}/api/auth/refresh`, () => new HttpResponse(null, { status: 401 })),
     )
 
     await expect(apiFetch('/auth/me')).rejects.toBeInstanceOf(ApiError)
@@ -85,6 +86,29 @@ describe('apiFetch', () => {
 
     await expect(apiFetch('/images')).rejects.toBeInstanceOf(ApiError)
     expect(handler).toHaveBeenCalledTimes(1)
+  })
+
+  it('refreshes once and retries the request after a 401', async () => {
+    let imageCalls = 0
+    let refreshCalls = 0
+    server.use(
+      http.get(`${BASE_URL}/api/images`, () => {
+        imageCalls += 1
+        return imageCalls === 1
+          ? new HttpResponse(null, { status: 401 })
+          : HttpResponse.json([{ id: 1 }])
+      }),
+      http.post(`${BASE_URL}/api/auth/refresh`, () => {
+        refreshCalls += 1
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+
+    const result = await apiFetch<Array<{ id: number }>>('/images')
+
+    expect(result).toEqual([{ id: 1 }])
+    expect(imageCalls).toBe(2)
+    expect(refreshCalls).toBe(1)
   })
 
   it('captures structured fields on ApiError when provided', async () => {

@@ -1,70 +1,57 @@
-export interface McpProgressNotification {
-  progress: number
-  total: number
-  message: string
-  data?: Record<string, unknown>
+import { createMCPClient, MCPClientError } from '@ai-sdk/mcp'
+import type { MCPClient } from '@ai-sdk/mcp'
+import type { CallToolResult } from '@ai-sdk/mcp'
+import {
+  McpToolExecutionError,
+  McpUnavailableError,
+  type McpProgressNotification,
+} from './mcpTypes'
+
+export { McpToolExecutionError, McpUnavailableError } from './mcpTypes'
+export type { McpProgressNotification } from './mcpTypes'
+
+let clientPromise: Promise<MCPClient> | null = null
+
+function endpoint(): string {
+  if (typeof window !== 'undefined' && window.location?.origin && window.location.origin !== 'null') {
+    return `${window.location.origin}/api/mcp`
+  }
+  return 'http://localhost/api/mcp'
 }
 
-export class McpUnavailableError extends Error {
-  constructor(message: string) {
-    super(message)
-    this.name = 'McpUnavailableError'
-  }
+/** Keeps the access JWT in its HttpOnly cookie: the transport never reads the token from JS. */
+function cookieFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  return fetch(input, { ...init, credentials: 'include' })
 }
 
-export class McpToolExecutionError extends Error {
-  constructor(message: string) {
-    super(message)
-    this.name = 'McpToolExecutionError'
-  }
+/** Drops the cached MCP session (logout, 401, or tests). */
+export function resetMcpClient(): void {
+  clientPromise = null
 }
 
-interface JsonRpcEnvelope {
-  jsonrpc?: string
-  id?: string | number | null
-  method?: string
-  params?: Record<string, unknown>
-  result?: {
-    content?: Array<{ type?: string; text?: string }>
-    structuredContent?: Record<string, unknown>
-    isError?: boolean
+async function getClient(): Promise<MCPClient> {
+  if (!clientPromise) {
+    clientPromise = createMCPClient({
+      protocolVersionDiscovery: false,
+      transport: {
+        type: 'http',
+        url: endpoint(),
+        fetch: cookieFetch,
+      },
+    })
+      .then((client) => client as MCPClient)
+      .catch((cause) => {
+        clientPromise = null
+        throw cause
+      })
   }
-  error?: {
-    code?: number
-    message?: string
-  }
+  return clientPromise
 }
 
-let rpcCounter = 0
-
-function extractToolPayload<T>(envelope: JsonRpcEnvelope): T {
-  if (envelope.error) {
-    throw new McpToolExecutionError(envelope.error.message || 'MCP request failed')
-  }
-  const result = envelope.result
-  if (!result) {
-    throw new McpToolExecutionError('Empty MCP tool response')
-  }
-  const structured = result.structuredContent
-  if (result.isError) {
-    const errMsg =
-      (structured && typeof structured.error === 'string' && structured.error)
-      || result.content?.[0]?.text
-      || 'MCP tool failed'
-    throw new McpToolExecutionError(errMsg)
-  }
-  if (structured !== undefined) {
-    return structured as T
-  }
-  const text = result.content?.[0]?.text
-  if (text) {
-    try {
-      return JSON.parse(text) as T
-    } catch {
-      return { text } as T
-    }
-  }
-  return {} as T
+function firstText(result: CallToolResult): string | undefined {
+  const content = result.content as Array<{ type?: string; text?: string }> | undefined
+  const first = content?.[0]
+  return first?.type === 'text' ? first.text : undefined
 }
 
 export async function callMcpTool<T = Record<string, unknown>>(
@@ -75,116 +62,55 @@ export async function callMcpTool<T = Record<string, unknown>>(
     onProgress?: (notification: McpProgressNotification) => void
   },
 ): Promise<T> {
-  if (typeof globalThis.fetch !== 'function') {
-    throw new McpUnavailableError('fetch is not available')
+  let client: MCPClient
+  try {
+    client = await getClient()
+  } catch (cause) {
+    if (cause instanceof MCPClientError && (cause.statusCode === 401 || cause.statusCode === 403)) {
+      clientPromise = null
+    }
+    throw new McpUnavailableError(
+      cause instanceof Error ? cause.message : 'MCP endpoint unreachable',
+    )
   }
 
-  const requestId = `tc-mcp-${++rpcCounter}`
-  let response: Response
+  let result: CallToolResult
   try {
-    response = await globalThis.fetch('/api/mcp', {
-      method: 'POST',
-      credentials: 'include',
-      signal: options?.signal,
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json, text/event-stream',
+    result = await client.callTool({
+      name,
+      arguments: args,
+      options: {
+        signal: options?.signal,
       },
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id: requestId,
-        method: 'tools/call',
-        params: {
-          name,
-          arguments: args,
-          _meta: {
-            progressToken: requestId,
-          },
-        },
-      }),
     })
   } catch (cause) {
-    if (cause instanceof Error && cause.name === 'AbortError') {
-      throw cause
+    if (
+      cause instanceof MCPClientError
+      && (cause.statusCode === 401 || cause.statusCode === 404 || cause.statusCode === 405)
+    ) {
+      clientPromise = null
     }
-    throw new McpUnavailableError(cause instanceof Error ? cause.message : 'MCP endpoint unreachable')
+    throw new McpToolExecutionError(cause instanceof Error ? cause.message : 'MCP request failed')
   }
 
-  if (response.status === 404 || response.status === 405) {
-    throw new McpUnavailableError(`MCP endpoint returned HTTP ${response.status}`)
-  }
-
-  if (!response.ok) {
-    let message = `MCP request failed with HTTP ${response.status}`
-    try {
-      const errBody = (await response.json()) as { error?: string | { message?: string } }
-      if (typeof errBody.error === 'string') {
-        message = errBody.error
-      } else if (errBody.error && typeof errBody.error.message === 'string') {
-        message = errBody.error.message
-      }
-    } catch {
-      // Ignore non-JSON error body.
-    }
+  if (result.isError) {
+    const structured = result.structuredContent as { error?: unknown } | undefined
+    const message =
+      (structured && typeof structured.error === 'string' && structured.error)
+      || firstText(result)
+      || 'MCP tool failed'
     throw new McpToolExecutionError(message)
   }
-
-  const contentType = (response.headers.get('content-type') || '').toLowerCase()
-  if (contentType.includes('text/event-stream') && response.body) {
-    const reader = response.body.getReader()
-    const decoder = new TextDecoder()
-    let buffer = ''
-    let finalEnvelope: JsonRpcEnvelope | null = null
-
-    const processEventBlock = (block: string) => {
-      const dataLines = block
-        .split(/\r?\n/)
-        .filter((line) => line.startsWith('data:'))
-        .map((line) => line.slice(5).trimStart())
-      if (dataLines.length === 0) return
-      const rawJson = dataLines.join('\n').trim()
-      if (!rawJson || rawJson === '[DONE]') return
-      try {
-        const parsed = JSON.parse(rawJson) as JsonRpcEnvelope
-        if (parsed.method === 'notifications/progress' && parsed.params) {
-          options?.onProgress?.({
-            progress: Number(parsed.params.progress ?? 0),
-            total: Number(parsed.params.total ?? 100),
-            message: String(parsed.params.message ?? ''),
-            data: (parsed.params.data as Record<string, unknown> | undefined) ?? undefined,
-          })
-        } else if (parsed.id !== undefined || parsed.result !== undefined || parsed.error !== undefined) {
-          finalEnvelope = parsed
-        }
-      } catch {
-        // Ignore malformed SSE chunks.
-      }
-    }
-
-    while (true) {
-      const { value, done } = await reader.read()
-      if (done) break
-      buffer += decoder.decode(value, { stream: true })
-      let sepIndex = buffer.search(/\r?\n\r?\n/)
-      while (sepIndex !== -1) {
-        const block = buffer.slice(0, sepIndex)
-        const match = buffer.slice(sepIndex).match(/^\r?\n\r?\n/)
-        buffer = buffer.slice(sepIndex + (match ? match[0].length : 2))
-        if (block.trim()) {
-          processEventBlock(block)
-        }
-        sepIndex = buffer.search(/\r?\n\r?\n/)
-      }
-    }
-    if (buffer.trim()) {
-      processEventBlock(buffer)
-    }
-    if (!finalEnvelope) {
-      throw new McpToolExecutionError('MCP stream ended without a tool result')
-    }
-    return extractToolPayload<T>(finalEnvelope)
+  if (result.structuredContent !== undefined) {
+    return result.structuredContent as T
   }
-
-  const envelope = (await response.json()) as JsonRpcEnvelope
-  return extractToolPayload<T>(envelope)
+  const text = firstText(result)
+  if (text) {
+    try {
+      return JSON.parse(text) as T
+    } catch {
+      return { text } as T
+    }
+  }
+  return {} as T
 }

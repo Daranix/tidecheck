@@ -247,10 +247,7 @@ describe('useSettingsStore & SettingsView', () => {
     expect(wrapper.text()).toContain(
       'Only administrators can modify General and AI Provider settings.',
     )
-    expect(wrapper.text()).toContain(
-      'API key management and external MCP credentials are restricted to administrators.',
-    )
-    expect(wrapper.find('#api-key-name').exists()).toBe(false)
+    expect(wrapper.find('#api-key-name').exists()).toBe(true)
 
     const saveButtons = wrapper
       .findAll('button[type="submit"]')

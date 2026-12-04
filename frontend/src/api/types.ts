@@ -13,6 +13,7 @@ export interface ApiKeyView {
   lastUsedAt: string | null
   revokedAt: string | null
   active: boolean
+  scopes: string[]
 }
 
 export interface CreatedApiKeyView {
@@ -23,11 +24,13 @@ export interface CreatedApiKeyView {
   createdBy: string
   createdAt: string
   expiresAt: string | null
+  scopes: string[]
 }
 
 export interface CreateApiKeyInput {
   name: string
   expiresInDays?: number | null
+  scopes: string[]
 }
 
 export interface SessionView {

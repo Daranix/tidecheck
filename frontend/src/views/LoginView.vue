@@ -40,6 +40,7 @@ const { t } = useTidecheckI18n()
 
 const formRef = useTemplateRef<HTMLFormElement>('formElement')
 const showPassword = shallowRef(false)
+const rememberMe = shallowRef(false)
 const authError = shallowRef<string | null>(null)
 
 const sessionExpired = computed(() => route.query.expired === '1')
@@ -84,7 +85,7 @@ const submit = handleSubmit(
   async (values) => {
     authError.value = null
     try {
-      await auth.login(values.username, values.password)
+      await auth.login(values.username, values.password, rememberMe.value)
       await router.push(resolveSafeRedirect())
     } catch (error) {
       const messageKey =
@@ -220,6 +221,11 @@ const submit = handleSubmit(
               </Field>
             </VeeField>
           </FieldGroup>
+
+          <label class="flex items-center gap-2 text-sm text-muted-foreground">
+            <input v-model="rememberMe" type="checkbox" class="size-4 rounded border-border accent-primary" />
+            {{ t('auth.rememberMe') }}
+          </label>
 
           <Button type="submit" class="w-full" :disabled="isSubmitting">
             <Spinner v-if="isSubmitting" data-icon="inline-start" />

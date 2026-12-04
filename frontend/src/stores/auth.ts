@@ -70,10 +70,10 @@ export const useAuthStore = defineStore('auth', () => {
     return config.value
   }
 
-  async function login(user: string, password: string): Promise<void> {
+  async function login(user: string, password: string, rememberMe = false): Promise<void> {
     const result = await apiFetch<SessionView>('/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ username: user, password }),
+      body: JSON.stringify({ username: user, password, rememberMe }),
     })
     applySession(result)
     initialized.value = true

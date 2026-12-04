@@ -30,6 +30,7 @@ import {
 } from '@/components/ai-elements'
 import AppShell from '@/layouts/AppShell.vue'
 import { createLocalTidecheckModel } from '@/lib/ai/localLanguageModel'
+import { resetMcpClient } from '@/lib/ai/mcpClient'
 import {
   extractImageReferencesFromText,
   parseCronFromNaturalLanguage,
@@ -189,6 +190,7 @@ describe('Natural Language Parser', () => {
 describe('AI Elements & AI Chat Integration', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    resetMcpClient()
     vi.clearAllMocks()
     vi.stubGlobal(
       'matchMedia',
@@ -453,7 +455,9 @@ describe('AI Elements & AI Chat Integration', () => {
     expect(wrapper.find('[data-slot="ai-file-tree"]').exists()).toBe(true)
     expect(wrapper.find('[data-slot="ai-inline-citation"]').exists()).toBe(false)
     expect(wrapper.find('[data-slot="ai-sources"]').exists()).toBe(true)
-    expect(wrapper.find('[data-slot="ai-checkpoint"]').exists()).toBe(true)
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-slot="ai-checkpoint"]').exists()).toBe(true)
+    })
 
     await textarea.setValue('Schedule a daily scan for alpine:3.20 at 03:00 with trivy and grype')
     await wrapper.get('[data-slot="ai-prompt-input"]').trigger('submit')
@@ -656,13 +660,43 @@ describe('AI Elements & AI Chat Integration', () => {
       + 'data: {"jsonrpc":"2.0","id":"tc-mcp-1","result":{"content":[{"type":"text","text":"{}"}],"structuredContent":{"completed":true,"timedOut":false,"jobs":[{"id":5,"imageId":1,"imageReference":"alpine:3.20","scheduleId":null,"status":"COMPLETED","scanners":["trivy","grype"],"triggeredBy":"admin","errorMessage":null,"createdAt":"2026-11-22T20:00:00Z","startedAt":"2026-11-22T20:00:01Z","finishedAt":"2026-11-22T20:00:08Z"}],"logs":[{"jobId":5,"status":"COMPLETED","offset":42,"content":"[trivy] found 1 CRITICAL CVE-2026-0001","finished":true}],"findingsSummary":{"total":1,"bySeverity":{"CRITICAL":1},"topFindings":[{"id":90,"scanJobId":5,"scanner":"trivy","vulnId":"CVE-2026-0001","severity":"CRITICAL","component":"openssl","version":"3.0.1","detail":"OpenSSL bug","status":"OPEN","createdAt":"2026-11-22T20:00:08Z"}]}},"isError":false}}\n\n'
 
     const fetchSpy = vi.fn().mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input) === '/api/mcp') {
-        const rpc = init?.body ? (JSON.parse(String(init.body)) as { id?: string; params?: { name?: string } }) : {}
-        if (rpc.params?.name === 'inspect_scan_logs') {
+      const url = input instanceof Request ? input.url : String(input)
+      if (url.endsWith('/api/mcp')) {
+        const bodyText = input instanceof Request
+          ? await input.clone().text()
+          : String(init?.body ?? '')
+        const rpc = bodyText
+          ? (JSON.parse(bodyText) as {
+              id?: string | number
+              method?: string
+              params?: { name?: string }
+            })
+          : {}
+        if (rpc.method === 'initialize') {
           return new Response(
             JSON.stringify({
               jsonrpc: '2.0',
-              id: rpc.id ?? 'tc-mcp-2',
+              id: rpc.id,
+              result: {
+                protocolVersion: '2025-03-26',
+                capabilities: { tools: {} },
+                serverInfo: { name: 'mock-mcp', version: '1' },
+              },
+            }),
+            {
+              status: 200,
+              headers: { 'Content-Type': 'application/json', 'Mcp-Session-Id': 'test-session' },
+            },
+          )
+        }
+        if (rpc.method === 'notifications/initialized') {
+          return new Response(null, { status: 202 })
+        }
+        if (rpc.method === 'tools/call' && rpc.params?.name === 'inspect_scan_logs') {
+          return new Response(
+            JSON.stringify({
+              jsonrpc: '2.0',
+              id: rpc.id,
               result: {
                 structuredContent: {
                   jobId: 5,
@@ -680,7 +714,8 @@ describe('AI Elements & AI Chat Integration', () => {
             { status: 200, headers: { 'Content-Type': 'application/json' } },
           )
         }
-        return new Response(mcpSseBody, {
+        const body = mcpSseBody.replace('"id":"tc-mcp-1"', `"id":${JSON.stringify(rpc.id)}`)
+        return new Response(body, {
           status: 200,
           headers: { 'Content-Type': 'text/event-stream' },
         })
@@ -710,10 +745,12 @@ describe('AI Elements & AI Chat Integration', () => {
     await wrapper.get('[data-slot="ai-prompt-input"]').trigger('submit')
 
     await vi.waitFor(() => {
-      expect(fetchSpy).toHaveBeenCalledWith(
-        '/api/mcp',
-        expect.objectContaining({ method: 'POST', credentials: 'include' }),
-      )
+      expect(
+        fetchSpy.mock.calls.some(([input]) => {
+          const url = input instanceof Request ? input.url : String(input)
+          return url.includes('/api/mcp')
+        }),
+      ).toBe(true)
       expect(wrapper.text()).toContain('Scan #5')
       expect(wrapper.text()).toContain('COMPLETED')
       expect(wrapper.text()).toContain('[trivy] found 1 CRITICAL CVE-2026-0001')

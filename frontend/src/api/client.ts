@@ -11,9 +11,35 @@ export class ApiError extends Error {
 
 type UnauthorizedHandler = () => void
 let onUnauthorized: UnauthorizedHandler | null = null
+let refreshing: Promise<boolean> | null = null
 
 export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
   onUnauthorized = handler
+}
+
+/**
+ * Rotates the refresh cookie at most once at a time: concurrent 401s share the same
+ * refresh request instead of replaying the token (which the backend treats as reuse).
+ */
+async function refreshSession(): Promise<boolean> {
+  if (!refreshing) {
+    refreshing = fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' })
+      .then((response) => response.ok)
+      .catch(() => false)
+      .finally(() => {
+        refreshing = null
+      })
+  }
+  return refreshing
+}
+
+function isAuthPath(path: string): boolean {
+  return (
+    path.startsWith('/auth/login')
+    || path.startsWith('/auth/me')
+    || path.startsWith('/auth/password')
+    || path.startsWith('/auth/refresh')
+  )
 }
 
 function isBinaryOrFormBody(body: BodyInit | null | undefined): boolean {
@@ -28,6 +54,10 @@ function isBinaryOrFormBody(body: BodyInit | null | undefined): boolean {
 }
 
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  return request<T>(path, init, false)
+}
+
+async function request<T>(path: string, init: RequestInit, retried: boolean): Promise<T> {
   const hasJsonStringBody = typeof init.body === 'string' && !isBinaryOrFormBody(init.body)
   const response = await fetch(`/api${path}`, {
     ...init,
@@ -39,14 +69,11 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   })
 
   if (!response.ok) {
-    if (
-      response.status === 401
-      && onUnauthorized
-      && !path.startsWith('/auth/login')
-      && !path.startsWith('/auth/me')
-      && !path.startsWith('/auth/password')
-    ) {
-      onUnauthorized()
+    if (response.status === 401 && !isAuthPath(path)) {
+      if (!retried && (await refreshSession())) {
+        return request<T>(path, init, true)
+      }
+      onUnauthorized?.()
     }
     let message = `Request failed: ${response.status}`
     let fields: Record<string, string> | undefined

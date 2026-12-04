@@ -3,14 +3,13 @@ import {
   AlertCircle,
   Check,
   Copy,
-  Info,
   KeyRound,
   Plus,
   ShieldCheck,
   Trash2,
 } from '@lucide/vue'
 import type { AcceptableValue } from 'reka-ui'
-import { computed, onMounted, shallowRef } from 'vue'
+import { computed, onMounted, ref, shallowRef } from 'vue'
 import { toast } from 'vue-sonner'
 import type { ApiKeyView, CreatedApiKeyView } from '@/api/types'
 import ConfirmDeleteDialog from '@/components/shared/ConfirmDeleteDialog.vue'
@@ -46,14 +45,22 @@ import {
 } from '@/components/ui/table'
 import { useTidecheckI18n } from '@/i18n'
 import { useApiKeysStore } from '@/stores/apiKeys'
-import { useSettingsStore } from '@/stores/settings'
 
 const apiKeys = useApiKeysStore()
-const settings = useSettingsStore()
 const { t } = useTidecheckI18n()
 
 const keyName = shallowRef('')
 const expiryOption = shallowRef<'never' | '30' | '90' | '365'>('never')
+const SCOPE_CATALOG = [
+  'rest:read',
+  'rest:write',
+  'rest:admin',
+  'mcp:read',
+  'mcp:scan',
+  'mcp:triage',
+  'mcp:schedule',
+] as const
+const selectedScopes = ref<string[]>(['rest:read'])
 const creating = shallowRef(false)
 const formError = shallowRef<string | null>(null)
 const newlyCreated = shallowRef<CreatedApiKeyView | null>(null)
@@ -65,9 +72,7 @@ const revokeTarget = shallowRef<ApiKeyView | null>(null)
 const revoking = shallowRef(false)
 
 onMounted(() => {
-  if (settings.isAdmin) {
-    void apiKeys.load().catch(() => undefined)
-  }
+  void apiKeys.load().catch(() => undefined)
 })
 
 const mcpOrigin = computed(() => {
@@ -103,17 +108,25 @@ function onExpiryChange(val: AcceptableValue): void {
 }
 
 async function handleCreate(): Promise<void> {
-  if (!settings.isAdmin || creating.value) return
+  if (creating.value) return
   const trimmed = keyName.value.trim()
   if (trimmed.length < 2) {
     formError.value = t('settings.apiKeys.namePlaceholder')
+    return
+  }
+  if (selectedScopes.value.length === 0) {
+    formError.value = t('settings.apiKeys.scopesRequired')
     return
   }
   creating.value = true
   formError.value = null
   try {
     const expiresInDays = expiryOption.value === 'never' ? null : Number(expiryOption.value)
-    const created = await apiKeys.create({ name: trimmed, expiresInDays })
+    const created = await apiKeys.create({
+      name: trimmed,
+      expiresInDays,
+      scopes: selectedScopes.value,
+    })
     newlyCreated.value = created
     keyName.value = ''
     toast.success(t('settings.apiKeys.createdToast'))
@@ -181,12 +194,7 @@ async function confirmRevoke(): Promise<void> {
     </CardHeader>
 
     <CardContent class="flex flex-col gap-5">
-      <Alert v-if="!settings.isAdmin">
-        <Info aria-hidden="true" />
-        <AlertDescription>{{ t('settings.apiKeys.adminOnlyNotice') }}</AlertDescription>
-      </Alert>
-
-      <template v-else>
+      <template>
         <Alert v-if="formError || apiKeys.error" variant="destructive">
           <AlertCircle aria-hidden="true" />
           <AlertTitle>{{ t('common.errorPrefix') }}</AlertTitle>
@@ -224,40 +232,62 @@ async function confirmRevoke(): Promise<void> {
           </AlertDescription>
         </Alert>
 
-        <form class="flex flex-col gap-3 sm:flex-row sm:items-end" @submit.prevent="handleCreate">
-          <Field class="flex-1">
-            <FieldLabel for="api-key-name">{{ t('settings.apiKeys.nameLabel') }}</FieldLabel>
-            <Input
-              id="api-key-name"
-              v-model="keyName"
-              :placeholder="t('settings.apiKeys.namePlaceholder')"
-              maxlength="120"
-              :disabled="creating"
-            />
-          </Field>
+        <form class="flex flex-col gap-3" @submit.prevent="handleCreate">
+          <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <Field class="flex-1">
+              <FieldLabel for="api-key-name">{{ t('settings.apiKeys.nameLabel') }}</FieldLabel>
+              <Input
+                id="api-key-name"
+                v-model="keyName"
+                :placeholder="t('settings.apiKeys.namePlaceholder')"
+                maxlength="120"
+                :disabled="creating"
+              />
+            </Field>
 
-          <Field class="sm:w-48">
-            <FieldLabel for="api-key-expiry">{{ t('settings.apiKeys.expiryLabel') }}</FieldLabel>
-            <Select :model-value="expiryOption" :disabled="creating" @update:model-value="onExpiryChange">
-              <SelectTrigger id="api-key-expiry" class="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value="never">{{ t('settings.apiKeys.expiryNever') }}</SelectItem>
-                  <SelectItem value="30">{{ t('settings.apiKeys.expiry30Days') }}</SelectItem>
-                  <SelectItem value="90">{{ t('settings.apiKeys.expiry90Days') }}</SelectItem>
-                  <SelectItem value="365">{{ t('settings.apiKeys.expiry365Days') }}</SelectItem>
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </Field>
+            <Field class="sm:w-48">
+              <FieldLabel for="api-key-expiry">{{ t('settings.apiKeys.expiryLabel') }}</FieldLabel>
+              <Select :model-value="expiryOption" :disabled="creating" @update:model-value="onExpiryChange">
+                <SelectTrigger id="api-key-expiry" class="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="never">{{ t('settings.apiKeys.expiryNever') }}</SelectItem>
+                    <SelectItem value="30">{{ t('settings.apiKeys.expiry30Days') }}</SelectItem>
+                    <SelectItem value="90">{{ t('settings.apiKeys.expiry90Days') }}</SelectItem>
+                    <SelectItem value="365">{{ t('settings.apiKeys.expiry365Days') }}</SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </Field>
 
-          <Button type="submit" :disabled="creating || keyName.trim().length < 2">
-            <Spinner v-if="creating" data-icon="inline-start" />
-            <Plus v-else data-icon="inline-start" aria-hidden="true" />
-            {{ creating ? t('settings.apiKeys.creatingButton') : t('settings.apiKeys.createButton') }}
-          </Button>
+            <Button type="submit" :disabled="creating || keyName.trim().length < 2 || selectedScopes.length === 0">
+              <Spinner v-if="creating" data-icon="inline-start" />
+              <Plus v-else data-icon="inline-start" aria-hidden="true" />
+              {{ creating ? t('settings.apiKeys.creatingButton') : t('settings.apiKeys.createButton') }}
+            </Button>
+          </div>
+
+          <Field>
+            <FieldLabel>{{ t('settings.apiKeys.scopesLabel') }}</FieldLabel>
+            <div class="flex flex-wrap gap-x-4 gap-y-2">
+              <label
+                v-for="scope in SCOPE_CATALOG"
+                :key="scope"
+                class="flex items-center gap-2 text-sm text-muted-foreground"
+              >
+                <input
+                  v-model="selectedScopes"
+                  type="checkbox"
+                  :value="scope"
+                  :disabled="creating"
+                  class="size-4 rounded border-border accent-primary"
+                />
+                <span class="font-mono text-xs">{{ scope }}</span>
+              </label>
+            </div>
+          </Field>
         </form>
 
         <div class="overflow-x-auto rounded-md border border-border">
