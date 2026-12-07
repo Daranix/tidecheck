@@ -29,7 +29,6 @@ public class SessionService {
     public static final Duration ABSOLUTE_TTL = Duration.ofDays(30);
     public static final Duration IDLE_TTL = Duration.ofDays(7);
 
-    private static final SecureRandom RANDOM = new SecureRandom();
 
     public enum Rejection {
         UNKNOWN,
@@ -61,15 +60,15 @@ public class SessionService {
 
         Optional<UserSession> findByPreviousHash(String hash);
 
-        List<UserSession> listActive(Long userId, Instant now);
+        List<UserSession> listActive(UUID userId, Instant now);
 
         void persist(UserSession session);
 
-        int revokeAllForUser(Long userId, Instant now);
+        int revokeAllForUser(UUID userId, Instant now);
 
-        int revokeOthers(Long userId, String keepJtid, Instant now);
+        int revokeOthers(UUID userId, String keepJtid, Instant now);
 
-        int revokeOwned(Long userId, String jtid, Instant now);
+        int revokeOwned(UUID userId, String jtid, Instant now);
     }
 
     private final Store store;
@@ -86,7 +85,7 @@ public class SessionService {
     }
 
     @Transactional
-    public Issued create(Long userId, Duration absoluteTtl) {
+    public Issued create(UUID userId, Duration absoluteTtl) {
         Instant now = Instant.now();
         UserSession session = new UserSession();
         session.jtid = UUID.randomUUID().toString();
@@ -145,7 +144,7 @@ public class SessionService {
     }
 
     @Transactional
-    public List<UserSession> listActive(Long userId) {
+    public List<UserSession> listActive(UUID userId) {
         return store.listActive(userId, Instant.now());
     }
 
@@ -158,23 +157,23 @@ public class SessionService {
     }
 
     @Transactional
-    public boolean revoke(Long userId, String jtid) {
+    public boolean revoke(UUID userId, String jtid) {
         return store.revokeOwned(userId, jtid, Instant.now()) > 0;
     }
 
     @Transactional
-    public int revokeAll(Long userId) {
+    public int revokeAll(UUID userId) {
         return store.revokeAllForUser(userId, Instant.now());
     }
 
     @Transactional
-    public int revokeOthers(Long userId, String keepJtid) {
+    public int revokeOthers(UUID userId, String keepJtid) {
         return store.revokeOthers(userId, keepJtid, Instant.now());
     }
 
     static String newRefreshToken() {
         byte[] bytes = new byte[32];
-        RANDOM.nextBytes(bytes);
+        new SecureRandom().nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
@@ -201,7 +200,7 @@ public class SessionService {
         }
 
         @Override
-        public List<UserSession> listActive(Long userId, Instant now) {
+        public List<UserSession> listActive(UUID userId, Instant now) {
             return UserSession.list(
                     "userId = ?1 and revokedAt is null and expiresAt > ?2 order by lastSeenAt desc", userId, now);
         }
@@ -212,20 +211,20 @@ public class SessionService {
         }
 
         @Override
-        public int revokeAllForUser(Long userId, Instant now) {
+        public int revokeAllForUser(UUID userId, Instant now) {
             return (int) UserSession.update(
                     "revokedAt = ?1 where userId = ?2 and revokedAt is null", now, userId);
         }
 
         @Override
-        public int revokeOthers(Long userId, String keepJtid, Instant now) {
+        public int revokeOthers(UUID userId, String keepJtid, Instant now) {
             return (int) UserSession.update(
                     "revokedAt = ?1 where userId = ?2 and jtid <> ?3 and revokedAt is null",
                     now, userId, keepJtid);
         }
 
         @Override
-        public int revokeOwned(Long userId, String jtid, Instant now) {
+        public int revokeOwned(UUID userId, String jtid, Instant now) {
             return (int) UserSession.update(
                     "revokedAt = ?1 where userId = ?2 and jtid = ?3 and revokedAt is null",
                     now, userId, jtid);

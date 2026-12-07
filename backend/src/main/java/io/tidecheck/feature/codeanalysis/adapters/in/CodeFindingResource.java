@@ -1,5 +1,6 @@
 package io.tidecheck.feature.codeanalysis.adapters.in;
 
+import java.util.UUID;
 import io.tidecheck.feature.scanning.domain.Severity;
 import io.tidecheck.api.ErrorResponse;
 import io.tidecheck.api.PageView;
@@ -42,7 +43,7 @@ public class CodeFindingResource {
     public PageView<CodeFindingView> search(
             @QueryParam("severity") String severity,
             @QueryParam("status") String status,
-            @QueryParam("codeRepositoryId") Long codeRepositoryId,
+            @QueryParam("codeRepositoryId") UUID codeRepositoryId,
             @QueryParam("q") String query,
             @BeanParam @Valid PageQueryParams page) {
         return codeFindingService.search(
@@ -61,7 +62,7 @@ public class CodeFindingResource {
     @APIResponse(responseCode = "204", description = "Triage status updated")
     @APIResponse(responseCode = "404", description = "Code finding not found", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ErrorResponse.class)))
     public Response setStatus(
-            @PathParam("id") Long id,
+            @PathParam("id") UUID id,
             @Valid StatusRequest request) {
         if (request == null || request.status() == null || request.status().isBlank()) {
             throw new IllegalArgumentException("status is required");

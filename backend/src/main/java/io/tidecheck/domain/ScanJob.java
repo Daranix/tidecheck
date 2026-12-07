@@ -1,5 +1,6 @@
 package io.tidecheck.domain;
 
+import java.util.UUID;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
@@ -13,10 +14,10 @@ import java.time.Instant;
 public class ScanJob extends IdentityEntity {
 
     @Column(name = "image_id", nullable = false)
-    public Long imageId;
+    public UUID imageId;
 
     @Column(name = "schedule_id")
-    public Long scheduleId;
+    public UUID scheduleId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)

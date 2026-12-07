@@ -1,5 +1,6 @@
 package io.tidecheck.feature.scheduling.adapters.out;
 
+import java.util.UUID;
 import io.tidecheck.feature.scheduling.application.ScheduleService;
 import io.tidecheck.feature.scanning.application.ScanJobService;
 import io.quarkus.panache.common.Sort;
@@ -29,7 +30,7 @@ public class ScheduledScanTrigger {
      *         means its Quartz trigger is stale and can be reconciled away
      */
     @Transactional
-    public boolean fire(Long scheduleId, Instant scheduledFireTime) {
+    public boolean fire(UUID scheduleId, Instant scheduledFireTime) {
         if (scheduleId == null) {
             return false;
         }

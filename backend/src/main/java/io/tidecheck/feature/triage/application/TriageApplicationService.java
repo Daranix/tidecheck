@@ -1,5 +1,6 @@
 package io.tidecheck.feature.triage.application;
 
+import java.util.UUID;
 import io.tidecheck.feature.scanning.domain.Severity;
 import io.tidecheck.domain.Finding;
 import io.tidecheck.feature.triage.domain.FindingPage;
@@ -21,8 +22,8 @@ public class TriageApplicationService implements TriageUseCase {
     public List<FindingView> search(
             Finding.Severity severity,
             Finding.Status status,
-            Long imageId,
-            Long scanJobId,
+            UUID imageId,
+            UUID scanJobId,
             String query,
             String sortBy,
             String sortDir) {
@@ -37,9 +38,9 @@ public class TriageApplicationService implements TriageUseCase {
 
             Finding.Status status,
 
-            Long imageId,
+            UUID imageId,
 
-            Long scanJobId,
+            UUID scanJobId,
 
             String query,
 
@@ -59,7 +60,7 @@ public class TriageApplicationService implements TriageUseCase {
 
     @Override
 
-    public boolean setStatus(Long findingId, Finding.Status status) {
+    public boolean setStatus(UUID findingId, Finding.Status status) {
         return findings.updateStatus(findingId, status);
     }
 }

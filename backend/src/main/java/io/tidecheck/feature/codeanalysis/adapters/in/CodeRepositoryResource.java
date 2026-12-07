@@ -1,5 +1,6 @@
 package io.tidecheck.feature.codeanalysis.adapters.in;
 
+import java.util.UUID;
 import io.tidecheck.api.ErrorResponse;
 import io.tidecheck.api.PageView;
 import io.tidecheck.api.PageQueryParams;
@@ -73,8 +74,9 @@ public class CodeRepositoryResource {
     @Path("/{id}")
     @Consumes(MediaType.APPLICATION_JSON)
     @APIResponse(responseCode = "200", description = "Code repository updated", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = CodeRepositoryView.class)))
-    @APIResponse(responseCode = "404", description = "Code repository not found")
-    public Response update(@PathParam("id") Long id, @Valid CreateCodeRepository request) {
+    @APIResponse(responseCode = "400", description = "Invalid code repository configuration", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ErrorResponse.class)))
+    @APIResponse(responseCode = "404", description = "Code repository not found", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ErrorResponse.class)))
+    public Response update(@PathParam("id") UUID id, @Valid CreateCodeRepository request) {
         return codeRepositoryService.update(id, request)
                 .map(view -> Response.ok(view).build())
                 .orElseGet(() -> notFound("code repository").build());
@@ -84,7 +86,7 @@ public class CodeRepositoryResource {
     @Path("/{id}")
     @APIResponse(responseCode = "204", description = "Code repository deleted")
     @APIResponse(responseCode = "404", description = "Code repository not found")
-    public Response delete(@PathParam("id") Long id) {
+    public Response delete(@PathParam("id") UUID id) {
         return codeRepositoryService.delete(id)
                 ? Response.noContent().build()
                 : notFound("code repository").build();
@@ -106,7 +108,7 @@ public class CodeRepositoryResource {
     @APIResponse(responseCode = "202", description = "Code analysis queued", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = CodeAnalysisJobView.class)))
     @APIResponse(responseCode = "400", description = "Invalid code repository configuration", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ErrorResponse.class)))
     @APIResponse(responseCode = "404", description = "Code repository not found", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ErrorResponse.class)))
-    public Response startCodeAnalysis(@PathParam("id") Long id) {
+    public Response startCodeAnalysis(@PathParam("id") UUID id) {
         if (CodeRepository.findById(id) == null) {
             return notFound("code repository").build();
         }
@@ -120,7 +122,7 @@ public class CodeRepositoryResource {
     @APIResponse(responseCode = "400", description = "Invalid pagination parameter", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ErrorResponse.class)))
     @APIResponse(responseCode = "404", description = "Code repository not found", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ErrorResponse.class)))
     public Response codeAnalysisHistory(
-            @PathParam("id") Long id,
+            @PathParam("id") UUID id,
             @BeanParam @Valid PageQueryParams query) {
         if (CodeRepository.findById(id) == null) {
             return notFound("code repository").build();
@@ -140,7 +142,7 @@ public class CodeRepositoryResource {
     @Operation(summary = "Latest analysis and source inventory of a code repository")
     @APIResponse(responseCode = "200", description = "Latest analysis, last completed analysis, and the analysed source inventory", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = CodeAnalysisSummaryView.class)))
     @APIResponse(responseCode = "404", description = "Code repository not found", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ErrorResponse.class)))
-    public Response codeAnalysisSummary(@PathParam("id") Long id) {
+    public Response codeAnalysisSummary(@PathParam("id") UUID id) {
         if (CodeRepository.findById(id) == null) {
             return notFound("code repository").build();
         }
@@ -152,7 +154,7 @@ public class CodeRepositoryResource {
     @Operation(summary = "Delete old analyses, keeping the latest completed run")
     @APIResponse(responseCode = "200", description = "Number of removed analyses", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = CodeAnalysisService.OldAnalysesView.class)))
     @APIResponse(responseCode = "404", description = "Code repository not found", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ErrorResponse.class)))
-    public Response clearOldCodeAnalyses(@PathParam("id") Long id) {
+    public Response clearOldCodeAnalyses(@PathParam("id") UUID id) {
         if (CodeRepository.findById(id) == null) {
             return notFound("code repository").build();
         }
@@ -166,8 +168,8 @@ public class CodeRepositoryResource {
     @APIResponse(responseCode = "400", description = "Invalid code repository or job identifier", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ErrorResponse.class)))
     @APIResponse(responseCode = "404", description = "Code repository or job not found", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ErrorResponse.class)))
     public Response codeAnalysisDetail(
-            @PathParam("id") Long id,
-            @PathParam("jobId") Long jobId) {
+            @PathParam("id") UUID id,
+            @PathParam("jobId") UUID jobId) {
         if (CodeRepository.findById(id) == null) {
             return notFound("code repository").build();
         }
@@ -183,8 +185,8 @@ public class CodeRepositoryResource {
     @APIResponse(responseCode = "200", description = "Stored source, language, line count and the findings touching the file", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = CodeAnalysisService.CodeAnalysisFileView.class)))
     @APIResponse(responseCode = "404", description = "Code repository, analysis job, or stored file not found", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ErrorResponse.class)))
     public Response codeAnalysisFile(
-            @PathParam("id") Long id,
-            @PathParam("jobId") Long jobId,
+            @PathParam("id") UUID id,
+            @PathParam("jobId") UUID jobId,
             @QueryParam("path") String path) {
         if (CodeRepository.findById(id) == null) {
             return notFound("code repository").build();

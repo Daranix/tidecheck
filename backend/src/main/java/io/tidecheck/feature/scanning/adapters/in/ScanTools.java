@@ -1,5 +1,6 @@
 package io.tidecheck.feature.scanning.adapters.in;
 
+import java.util.UUID;
 import io.tidecheck.feature.scanning.ports.out.Scanner;
 import io.quarkiverse.mcp.server.McpConnection;
 import io.quarkiverse.mcp.server.Progress;
@@ -53,13 +54,13 @@ public class ScanTools extends AbstractMcpTools {
 
     @Tool(name = "trigger_image_scan", description = "Queue vulnerability scans for tracked container image IDs. Waits for completion by default and returns the findings summary.")
     Uni<ToolResponse> triggerImageScan(
-            @ToolArg(description = "Positive tracked image IDs to scan") List<Long> imageIds,
-            @ToolArg(description = "Scanners to run (trivy, grype, syft, dockle). Defaults to trivy and grype.") List<String> scanners,
-            @ToolArg(description = "Wait for jobs to finish before returning", defaultValue = "true") boolean waitForCompletion,
-            @ToolArg(description = "Maximum seconds to wait (default 120, max 300)", defaultValue = "120") Integer timeoutSeconds,
+            @ToolArg(required = false, description = "Positive tracked image IDs to scan") List<String> imageIds,
+            @ToolArg(required = false, description = "Scanners to run (trivy, grype, syft, dockle). Defaults to trivy and grype.") List<String> scanners,
+            @ToolArg(required = false, description = "Wait for jobs to finish before returning", defaultValue = "true") boolean waitForCompletion,
+            @ToolArg(required = false, description = "Maximum seconds to wait (default 120, max 300)", defaultValue = "120") Integer timeoutSeconds,
             Progress progress,
             McpConnection connection) {
-        List<Long> resolvedImageIds = imageIds == null ? List.of() : imageIds;
+        List<UUID> resolvedImageIds = imageIds == null ? List.of() : imageIds.stream().map(UUID::fromString).toList();
         List<String> resolvedScanners = scanners == null || scanners.isEmpty()
                 ? List.of("trivy", "grype")
                 : scanners;
@@ -73,36 +74,39 @@ public class ScanTools extends AbstractMcpTools {
 
     @Tool(name = "wait_for_scan", description = "Wait for an existing scan job to finish and return its final status, logs, and vulnerability summary.")
     Uni<ToolResponse> waitForScan(
-            @ToolArg(description = "Scan job ID to wait for") Long jobId,
-            @ToolArg(description = "Maximum seconds to wait (default 120, max 300)", defaultValue = "120") Integer timeoutSeconds,
+            @ToolArg(required = false, description = "Scan job ID to wait for") String jobId,
+            @ToolArg(required = false, description = "Maximum seconds to wait (default 120, max 300)", defaultValue = "120") Integer timeoutSeconds,
             Progress progress,
             McpConnection connection) {
+        UUID parsedJobId = parseUuid(jobId);
         int timeout = clampTimeout(timeoutSeconds == null ? DEFAULT_WAIT_TIMEOUT_SECONDS : timeoutSeconds);
         return offload(() -> execute(
                 connection,
                 ApiScope.MCP_SCAN,
                 progress,
-                sink -> waitForJob(jobId, timeout, sink)));
+                sink -> waitForJob(parsedJobId, timeout, sink)));
     }
 
     @Tool(name = "get_scan_status", description = "Get the current status of a scan job or list recent scan jobs for an image.")
     ToolResponse getScanStatus(
-            @ToolArg(description = "Optional scan job ID") Long jobId,
-            @ToolArg(description = "Optional image ID filter when jobId is omitted") Long imageId,
-            @ToolArg(description = "Max jobs to return when listing (default 10)") Integer limit,
+            @ToolArg(required = false, description = "Optional scan job ID") String jobId,
+            @ToolArg(required = false, description = "Optional image ID filter when jobId is omitted") String imageId,
+            @ToolArg(required = false, description = "Max jobs to return when listing (default 10)") Integer limit,
             McpConnection connection) {
+        UUID parsedJobId = parseUuid(jobId);
+        UUID parsedImageId = parseUuid(imageId);
         return execute(connection, ApiScope.MCP_READ, () -> {
-            if (jobId != null) {
-                List<JobView> jobs = loadJobViews(List.of(jobId));
+            if (parsedJobId != null) {
+                List<JobView> jobs = loadJobViews(List.of(parsedJobId));
                 if (jobs.isEmpty()) {
-                    throw new IllegalArgumentException("Scan job not found: " + jobId);
+                    throw new IllegalArgumentException("Scan job not found: " + parsedJobId);
                 }
                 return Map.of("job", jobs.getFirst());
             }
             int resolvedLimit = limit == null ? 10 : Math.max(1, Math.min(100, limit));
             List<JobView> jobs = QuarkusTransaction.requiringNew().call(() -> {
-                List<ScanJob> raw = jobService.history(imageId, resolvedLimit, "id", "desc");
-                Map<Long, String> refs = jobService.imageReferencesFor(raw);
+                List<ScanJob> raw = jobService.history(parsedImageId, resolvedLimit, "id", "desc");
+                Map<UUID, String> refs = jobService.imageReferencesFor(raw);
                 return raw.stream().map(job -> mapper.toJobView(job, refs.get(job.imageId))).toList();
             });
             return Map.of("jobs", jobs);
@@ -111,18 +115,20 @@ public class ScanTools extends AbstractMcpTools {
 
     @Tool(name = "inspect_scan_logs", description = "Fetch scanner terminal logs and execution status for a scan job or the latest scan of an image.")
     ToolResponse inspectScanLogs(
-            @ToolArg(description = "Optional scan job ID") Long jobId,
-            @ToolArg(description = "Optional image ID (resolves the latest job when jobId is omitted)") Long imageId,
-            @ToolArg(description = "Optional byte offset", defaultValue = "0") Integer offset,
+            @ToolArg(required = false, description = "Optional scan job ID") String jobId,
+            @ToolArg(required = false, description = "Optional image ID (resolves the latest job when jobId is omitted)") String imageId,
+            @ToolArg(required = false, description = "Optional byte offset", defaultValue = "0") Integer offset,
             McpConnection connection) {
+        UUID parsedJobId = parseUuid(jobId);
+        UUID parsedImageId = parseUuid(imageId);
         long resolvedOffset = offset == null ? 0L : Math.max(0L, offset);
         return execute(connection, ApiScope.MCP_READ, () -> {
             JobView resolved = QuarkusTransaction.requiringNew().call(() -> {
                 ScanJob job = null;
-                if (jobId != null) {
-                    job = ScanJob.findById(jobId);
+                if (parsedJobId != null) {
+                    job = ScanJob.findById(parsedJobId);
                 } else {
-                    List<ScanJob> recent = jobService.history(imageId, 1, "id", "desc");
+                    List<ScanJob> recent = jobService.history(parsedImageId, 1, "id", "desc");
                     if (!recent.isEmpty()) {
                         job = recent.getFirst();
                     }
@@ -130,7 +136,7 @@ public class ScanTools extends AbstractMcpTools {
                 if (job == null) {
                     return null;
                 }
-                Map<Long, String> refs = jobService.imageReferencesFor(List.of(job));
+                Map<UUID, String> refs = jobService.imageReferencesFor(List.of(job));
                 return mapper.toJobView(job, refs.get(job.imageId));
             });
             if (resolved == null) {
@@ -153,7 +159,7 @@ public class ScanTools extends AbstractMcpTools {
     }
 
     private Map<String, Object> trigger(
-            List<Long> imageIds,
+            List<UUID> imageIds,
             List<String> scanners,
             boolean waitForCompletion,
             int timeoutSeconds,
@@ -164,14 +170,14 @@ public class ScanTools extends AbstractMcpTools {
         }
         String triggeredBy = support.actor(connection);
         List<JobView> queued = new ArrayList<>();
-        for (Long imageId : imageIds) {
+        for (UUID imageId : imageIds) {
             ScanJob job = jobService.enqueue(imageId, scanners, triggeredBy, null);
-            Map<Long, String> refs = QuarkusTransaction.requiringNew()
+            Map<UUID, String> refs = QuarkusTransaction.requiringNew()
                     .call(() -> jobService.imageReferencesFor(List.of(job)));
             queued.add(mapper.toJobView(job, refs.get(job.imageId)));
         }
 
-        List<Long> jobIds = queued.stream().map(JobView::id).toList();
+        List<UUID> jobIds = queued.stream().map(JobView::id).toList();
         progressSink.accept(new ProgressEvent(
                 0,
                 timeoutSeconds,
@@ -189,8 +195,8 @@ public class ScanTools extends AbstractMcpTools {
     }
 
     private Map<String, Object> waitForJob(
-            Long jobId, int timeoutSeconds, Consumer<ProgressEvent> progressSink) {
-        if (jobId == null || jobId <= 0) {
+            UUID jobId, int timeoutSeconds, Consumer<ProgressEvent> progressSink) {
+        if (jobId == null) {
             throw new IllegalArgumentException("jobId must be a positive integer");
         }
         List<JobView> initial = loadJobViews(List.of(jobId));
@@ -201,7 +207,7 @@ public class ScanTools extends AbstractMcpTools {
     }
 
     private Map<String, Object> waitForJobs(
-            List<Long> jobIds,
+            List<UUID> jobIds,
             int timeoutSeconds,
             Consumer<ProgressEvent> progressSink) {
         long deadlineNanos = System.nanoTime() + timeoutSeconds * 1_000_000_000L;
@@ -247,14 +253,14 @@ public class ScanTools extends AbstractMcpTools {
         return result;
     }
 
-    private List<JobView> loadJobViews(List<Long> jobIds) {
+    private List<JobView> loadJobViews(List<UUID> jobIds) {
         if (jobIds.isEmpty()) {
             return List.of();
         }
         return QuarkusTransaction.requiringNew().call(() -> {
             List<ScanJob> raw = ScanJob.<ScanJob>list("id in ?1", jobIds);
-            Map<Long, String> refs = jobService.imageReferencesFor(raw);
-            Map<Long, JobView> byId = new LinkedHashMap<>();
+            Map<UUID, String> refs = jobService.imageReferencesFor(raw);
+            Map<UUID, JobView> byId = new LinkedHashMap<>();
             for (ScanJob job : raw) {
                 byId.put(job.id, mapper.toJobView(job, refs.get(job.imageId)));
             }
@@ -313,6 +319,10 @@ public class ScanTools extends AbstractMcpTools {
         return String.format(
                 "Scan progress: %d/%d finished (%d running, %d queued)",
                 done, jobs.size(), running, queued);
+    }
+
+    private static UUID parseUuid(String value) {
+        return value == null || value.isBlank() ? null : UUID.fromString(value);
     }
 
     private static int clampTimeout(int seconds) {

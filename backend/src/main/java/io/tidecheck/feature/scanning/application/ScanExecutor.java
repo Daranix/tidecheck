@@ -1,5 +1,6 @@
 package io.tidecheck.feature.scanning.application;
 
+import java.util.UUID;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -167,7 +168,7 @@ public class ScanExecutor {
         }
     }
 
-    private void updateImageDigest(Long imageId, ObjectNode artifacts) {
+    private void updateImageDigest(UUID imageId, ObjectNode artifacts) {
         String digest = extractDigest(artifacts);
         if (digest == null || digest.isBlank()) {
             return;

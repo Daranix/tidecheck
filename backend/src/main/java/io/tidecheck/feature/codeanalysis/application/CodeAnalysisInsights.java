@@ -1,5 +1,6 @@
 package io.tidecheck.feature.codeanalysis.application;
 
+import java.util.UUID;
 import io.tidecheck.feature.scanning.domain.Severity;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.tidecheck.domain.CodeAnalysisFile;
@@ -52,21 +53,21 @@ public class CodeAnalysisInsights {
     }
 
     /** Newest analysis for a repository, whatever its status. */
-    public CodeAnalysisJob latest(Long codeRepositoryId) {
+    public CodeAnalysisJob latest(UUID codeRepositoryId) {
         return QuarkusTransaction.requiringNew().call(() -> CodeAnalysisJob
                 .find("codeRepositoryId = ?1 order by createdAt desc, id desc", codeRepositoryId)
                 .firstResult());
     }
 
     /** Newest completed analysis of the repository with its full inventory, or {@code null}. */
-    public Snapshot completedSummary(Long codeRepositoryId) {        return QuarkusTransaction.requiringNew().call(() -> {
+    public Snapshot completedSummary(UUID codeRepositoryId) {        return QuarkusTransaction.requiringNew().call(() -> {
             CodeAnalysisJob job = latestCompleted(codeRepositoryId);
             return job == null ? null : snapshot(job, true);
         });
     }
 
     /** Newest completed analysis per repository, without the file listing. */
-    public Map<Long, Snapshot> completedSummaries(Collection<Long> repositoryIds) {
+    public Map<UUID, Snapshot> completedSummaries(Collection<UUID> repositoryIds) {
         if (repositoryIds == null || repositoryIds.isEmpty()) {
             return Map.of();
         }
@@ -78,7 +79,7 @@ public class CodeAnalysisInsights {
                             List.copyOf(repositoryIds),
                             CodeAnalysisJob.Status.COMPLETED)
                     .list();
-            Map<Long, Snapshot> snapshots = new LinkedHashMap<>();
+            Map<UUID, Snapshot> snapshots = new LinkedHashMap<>();
             for (CodeAnalysisJob job : jobs) {
                 snapshots.put(job.codeRepositoryId, snapshot(job, false));
             }
@@ -87,11 +88,11 @@ public class CodeAnalysisInsights {
     }
 
     /** Severity tally of one analysis run. */
-    public FindingsTally tally(Long jobId) {
+    public FindingsTally tally(UUID jobId) {
         return QuarkusTransaction.requiringNew().call(() -> tally(findingsByFile(jobId)));
     }
 
-    private static CodeAnalysisJob latestCompleted(Long codeRepositoryId) {
+    private static CodeAnalysisJob latestCompleted(UUID codeRepositoryId) {
         return CodeAnalysisJob.find(
                         "codeRepositoryId = ?1 and status = ?2 order by createdAt desc, id desc",
                         codeRepositoryId,
@@ -136,7 +137,7 @@ public class CodeAnalysisInsights {
         return new FindingsTally(total, Map.copyOf(bySeverity));
     }
 
-    private static Map<String, Map<String, Integer>> findingsByFile(Long jobId) {
+    private static Map<String, Map<String, Integer>> findingsByFile(UUID jobId) {
         List<Object[]> rows = CodeAnalysisFinding.getEntityManager()
                 .createQuery(
                         "select finding.filePath, finding.severity, count(finding)"
@@ -156,7 +157,7 @@ public class CodeAnalysisInsights {
         return byFile;
     }
 
-    private static List<LanguageRow> languages(Long jobId) {
+    private static List<LanguageRow> languages(UUID jobId) {
         List<Object[]> rows = CodeAnalysisFile.getEntityManager()
                 .createQuery(
                         "select file.language, count(file), coalesce(sum(file.lineCount), 0)"

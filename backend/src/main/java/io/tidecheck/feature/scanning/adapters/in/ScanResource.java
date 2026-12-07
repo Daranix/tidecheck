@@ -1,5 +1,6 @@
 package io.tidecheck.feature.scanning.adapters.in;
 
+import java.util.UUID;
 import io.tidecheck.api.PageView;
 import io.tidecheck.api.PageQueryParams;
 import io.tidecheck.feature.scanning.ports.out.Scanner;
@@ -52,7 +53,7 @@ public class ScanResource {
     private final EntityMapper mapper;
 
     public record ScanLogsView(
-            Long jobId,
+            UUID jobId,
             ScanJob.Status status,
             long offset,
             String content,
@@ -68,7 +69,7 @@ public class ScanResource {
     }
 
     public record ScanRequest(
-            @NotNull(message = "Image ID is required") @Positive Long imageId,
+            @NotNull(message = "Image ID is required") UUID imageId,
             @NotEmpty(message = "At least one scanner is required") List<@NotBlank String> scanners) {
     }
 
@@ -84,7 +85,7 @@ public class ScanResource {
     @APIResponse(responseCode = "200", description = "Paginated scan jobs", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ScanHistoryView.class)))
     @APIResponse(responseCode = "404", description = "Target image not found")
     public Response history(
-            @QueryParam("imageId") Long imageId,
+            @QueryParam("imageId") UUID imageId,
             @QueryParam("limit") Integer limit,
             @BeanParam @Valid PageQueryParams query) {
         if (imageId != null && Image.findById(imageId) == null) {
@@ -93,7 +94,7 @@ public class ScanResource {
         int pageSize = limit == null ? ScanJobService.DEFAULT_HISTORY_LIMIT : limit;
         List<ScanJob> jobs = jobService.history(
                 imageId, pageSize, query.sortBy(), query.sortDir());
-        Map<Long, String> imageReferences = jobService.imageReferencesFor(jobs);
+        Map<UUID, String> imageReferences = jobService.imageReferencesFor(jobs);
         List<JobView> views = jobs.stream()
                 .map(job -> mapper.toJobView(job, imageReferences.get(job.imageId)))
                 .toList();
@@ -115,7 +116,7 @@ public class ScanResource {
                 ? "user"
                 : securityContext.getUserPrincipal().getName();
         ScanJob enqueued = jobService.enqueue(request.imageId(), request.scanners(), username, null);
-        Map<Long, String> imageReferences = jobService.imageReferencesFor(List.of(enqueued));
+        Map<UUID, String> imageReferences = jobService.imageReferencesFor(List.of(enqueued));
         JobView job = mapper.toJobView(enqueued, imageReferences.get(enqueued.imageId));
         return Response.status(Response.Status.ACCEPTED).entity(job).build();
     }
@@ -125,12 +126,12 @@ public class ScanResource {
     @Operation(summary = "Get a scan job by ID")
     @APIResponse(responseCode = "200", description = "Scan job details", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = JobView.class)))
     @APIResponse(responseCode = "404", description = "Scan job not found")
-    public Response get(@PathParam("id") Long id) {
+    public Response get(@PathParam("id") UUID id) {
         ScanJob job = ScanJob.findById(id);
         if (job == null) {
             return notFound("scan job").build();
         }
-        Map<Long, String> imageReferences = jobService.imageReferencesFor(List.of(job));
+        Map<UUID, String> imageReferences = jobService.imageReferencesFor(List.of(job));
         return Response.ok(mapper.toJobView(job, imageReferences.get(job.imageId))).build();
     }
 
@@ -140,7 +141,7 @@ public class ScanResource {
     @APIResponse(responseCode = "200", description = "Incremental scan logs", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ScanLogsView.class)))
     @APIResponse(responseCode = "404", description = "Scan job not found")
     public Response logs(
-            @PathParam("id") Long id,
+            @PathParam("id") UUID id,
             @QueryParam("offset") @DefaultValue("0") long offset) {
         ScanJob job = ScanJob.findById(id);
         if (job == null) {
@@ -153,12 +154,12 @@ public class ScanResource {
 
     @DELETE
     @APIResponse(responseCode = "200", description = "Scan history cleared", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = java.util.Map.class)))
-    public Response clearHistory(@QueryParam("imageId") @NotNull @Positive Long imageId) {
+    public Response clearHistory(@QueryParam("imageId") @NotNull UUID imageId) {
         if (Image.findById(imageId) == null) {
             return notFound("image").build();
         }
-        List<Long> deletedIds = jobService.clearFinishedForImage(imageId);
-        for (Long jobId : deletedIds) {
+        List<UUID> deletedIds = jobService.clearFinishedForImage(imageId);
+        for (UUID jobId : deletedIds) {
             logService.delete(jobId);
         }
         return Response.ok(Map.of("deleted", deletedIds.size())).build();

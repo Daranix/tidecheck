@@ -1,5 +1,6 @@
 package io.tidecheck.domain;
 
+import java.util.UUID;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
@@ -17,7 +18,7 @@ import java.util.Optional;
 public class UserIdentity extends IdentityEntity {
 
     @Column(nullable = false)
-    public Long userId;
+    public UUID userId;
 
     @Column(nullable = false)
     public String issuer;
@@ -45,14 +46,14 @@ public class UserIdentity extends IdentityEntity {
                 .firstResultOptional();
     }
 
-    public static List<UserIdentity> listForUsers(List<Long> userIds) {
+    public static List<UserIdentity> listForUsers(List<UUID> userIds) {
         if (userIds == null || userIds.isEmpty()) {
             return List.of();
         }
         return UserIdentity.list("userId in ?1", userIds);
     }
 
-    public static long countForUserAndIssuer(Long userId, String issuer) {
+    public static long countForUserAndIssuer(UUID userId, String issuer) {
         return UserIdentity.count("userId = ?1 and issuer = ?2", userId, issuer);
     }
 }

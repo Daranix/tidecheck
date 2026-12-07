@@ -39,13 +39,13 @@ class ArchitectureTest {
     @ArchTest
     static final ArchRule scanner_stays_low_level =
             noClasses()
-                    .that().resideInAPackage("io.tidecheck.scanner..")
+                    .that().resideInAPackage("io.tidecheck.feature.scanning.adapters.out..")
                     .should().dependOnClassesThat().resideInAnyPackage(
                             "io.tidecheck.api..",
-                            "io.tidecheck.mcp..",
-                            "io.tidecheck.registry..",
-                            "io.tidecheck.scan..",
-                            "io.tidecheck.security..");
+                            "io.tidecheck.feature.auth..",
+                            "io.tidecheck.feature.mcp..",
+                            "io.tidecheck.feature.registry..",
+                            "io.tidecheck.feature.scheduling..");
 
     @ArchTest
     static final ArchRule registry_adapters_implement_the_strategy =

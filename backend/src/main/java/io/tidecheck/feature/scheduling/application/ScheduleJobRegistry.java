@@ -1,5 +1,6 @@
 package io.tidecheck.feature.scheduling.application;
 
+import java.util.UUID;
 import io.tidecheck.feature.scheduling.ports.out.QuartzJobTypes;
 import io.tidecheck.feature.scheduling.domain.ScheduleChanged;
 import io.tidecheck.feature.scheduling.adapters.out.ScheduledScanJob;
@@ -82,29 +83,29 @@ public class ScheduleJobRegistry {
     }
 
     /** The subset of a schedule that Quartz needs; read inside a short transaction. */
-    public record ScheduleSnapshot(Long id, String name, String cron, boolean enabled) {
+    public record ScheduleSnapshot(UUID id, String name, String cron, boolean enabled) {
 
         static ScheduleSnapshot of(Schedule schedule) {
             return new ScheduleSnapshot(schedule.id, schedule.name, schedule.cron, schedule.enabled);
         }
     }
 
-    static JobKey jobKey(Long scheduleId) {
+    static JobKey jobKey(UUID scheduleId) {
         return new JobKey(SCHEDULE_JOB_PREFIX + scheduleId, SCHEDULE_GROUP);
     }
 
-    static TriggerKey triggerKey(Long scheduleId) {
+    static TriggerKey triggerKey(UUID scheduleId) {
         return new TriggerKey(SCHEDULE_JOB_PREFIX + scheduleId, SCHEDULE_GROUP);
     }
 
-    public static Long scheduleId(JobKey key) {
+    public static UUID scheduleId(JobKey key) {
         String name = key == null ? null : key.getName();
         if (name == null || !name.startsWith(SCHEDULE_JOB_PREFIX)) {
             return null;
         }
         try {
-            return Long.valueOf(name.substring(SCHEDULE_JOB_PREFIX.length()));
-        } catch (NumberFormatException exception) {
+            return UUID.fromString(name.substring(SCHEDULE_JOB_PREFIX.length()));
+        } catch (IllegalArgumentException exception) {
             return null;
         }
     }
@@ -233,7 +234,7 @@ public class ScheduleJobRegistry {
     }
 
     /** Removes the trigger of a deleted or disabled schedule. */
-    public void remove(Long scheduleId) {
+    public void remove(UUID scheduleId) {
         if (scheduleId == null) {
             return;
         }

@@ -1,5 +1,6 @@
 package io.tidecheck.feature.image.application;
 
+import java.util.UUID;
 import io.tidecheck.feature.image.ports.out.ImageFetcher;
 import io.quarkus.hibernate.orm.panache.PanacheQuery;
 import io.quarkus.narayana.jta.QuarkusTransaction;
@@ -28,7 +29,7 @@ public class ImageService {
     private final EntityMapper mapper;
 
     public record ImageView(
-            Long id,
+            UUID id,
             String reference,
             String digest,
             Image.SourceType sourceType,
@@ -78,11 +79,11 @@ public class ImageService {
             String sortDir,
             Integer page,
             Integer size,
-            Long registryId) {
+            UUID registryId) {
         int resolvedPage = PageView.normalizePage(page);
         int resolvedSize = PageView.normalizeSize(size);
         PanacheQuery<Image> query;
-        if (registryId != null && registryId > 0) {
+        if (registryId != null) {
             ContainerRegistry registry = ContainerRegistry.findById(registryId);
             String prefix = registryPrefix(registry);
             query = prefix == null
@@ -120,7 +121,7 @@ public class ImageService {
         return slash >= 0 ? raw.substring(0, slash) : raw;
     }
 
-    public Optional<ImageView> find(Long id) {
+    public Optional<ImageView> find(UUID id) {
         Image image = Image.findById(id);
         return Optional.ofNullable(image).map(mapper::toImageView);
     }
@@ -130,7 +131,7 @@ public class ImageService {
      * request context (and therefore no Hibernate session) is active.
      */
     @Transactional
-    public Optional<Image> findEntity(Long id) {
+    public Optional<Image> findEntity(UUID id) {
         Image image = Image.findById(id);
         return Optional.ofNullable(image);
     }
@@ -209,7 +210,7 @@ public class ImageService {
     }
 
     @Transactional
-    public boolean delete(Long id) {
+    public boolean delete(UUID id) {
         Image image = Image.findById(id);
         if (image == null) {
             return false;

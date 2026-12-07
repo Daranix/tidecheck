@@ -1,5 +1,7 @@
 package io.tidecheck.feature.scanning.application;
 
+import io.tidecheck.domain.UuidValues;
+import java.util.UUID;
 import io.tidecheck.domain.Finding;
 import io.tidecheck.domain.Image;
 import io.tidecheck.domain.ScanJob;
@@ -27,7 +29,7 @@ public class ScanOverviewService {
     private final EntityMapper mapper;
 
     public record ImageScanOverview(
-            Long imageId,
+            UUID imageId,
             String reference,
             String architecture,
             Image.SourceType sourceType,
@@ -45,10 +47,10 @@ public class ScanOverviewService {
         if (images.isEmpty()) {
             return List.of();
         }
-        Map<Long, ScanJob> latest = jobService.latestByImage().stream()
+        Map<UUID, ScanJob> latest = jobService.latestByImage().stream()
                 .collect(Collectors.toMap(job -> job.imageId, Function.identity(), (first, second) -> first));
-        Map<Long, Long> counts = jobService.countsByImage();
-        Map<Long, long[]> vulnCounts = openFindingCountsByImage();
+        Map<UUID, Long> counts = jobService.countsByImage();
+        Map<UUID, long[]> vulnCounts = openFindingCountsByImage();
         return images.stream()
                 .map(image -> toOverview(
                         image,
@@ -58,7 +60,7 @@ public class ScanOverviewService {
                 .toList();
     }
 
-    private Map<Long, long[]> openFindingCountsByImage() {
+    private Map<UUID, long[]> openFindingCountsByImage() {
         List<Object[]> findingRows = Finding.getEntityManager()
                 .createQuery(
                         "select j.imageId, f.severity, count(f) from Finding f, ScanJob j "
@@ -66,13 +68,13 @@ public class ScanOverviewService {
                         Object[].class)
                 .setParameter("status", Finding.Status.OPEN)
                 .getResultList();
-        Map<Long, long[]> vulnCounts = new HashMap<>();
+        Map<UUID, long[]> vulnCounts = new HashMap<>();
         for (Object[] row : findingRows) {
-            if (row != null && row.length >= 3
-                    && row[0] instanceof Number imgId
+            UUID imgId = row == null || row.length < 3 ? null : UuidValues.from(row[0]);
+            if (imgId != null
                     && row[1] instanceof Finding.Severity sev
                     && row[2] instanceof Number cnt) {
-                long[] arr = vulnCounts.computeIfAbsent(imgId.longValue(), k -> new long[3]);
+                long[] arr = vulnCounts.computeIfAbsent(imgId, k -> new long[3]);
                 long c = cnt.longValue();
                 arr[0] += c;
                 if (sev == Finding.Severity.CRITICAL) arr[1] += c;

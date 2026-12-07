@@ -1,5 +1,6 @@
 package io.tidecheck.feature.scanning.application;
 
+import java.util.UUID;
 import io.tidecheck.feature.scanning.domain.Severity;
 import io.tidecheck.feature.scanning.ports.out.Scanner;
 import io.quarkus.hibernate.orm.panache.PanacheQuery;
@@ -19,7 +20,7 @@ public class FindingService {
     }
 
     @Transactional
-    public void persist(Long jobId, List<NormalizedFinding> findings) {
+    public void persist(UUID jobId, List<NormalizedFinding> findings) {
         for (NormalizedFinding item : findings) {
             if (Finding.count("scanJobId = ?1 and scanner = ?2 and vulnId = ?3 and component = ?4",
                     jobId, item.scanner(), item.vulnId(), item.component()) > 0) {
@@ -38,7 +39,7 @@ public class FindingService {
     }
 
     @Transactional
-    public boolean updateStatus(Long findingId, Finding.Status status) {
+    public boolean updateStatus(UUID findingId, Finding.Status status) {
         Finding finding = Finding.findById(findingId);
         if (finding == null) {
             return false;
@@ -48,14 +49,14 @@ public class FindingService {
         return true;
     }
 
-    public List<Finding> search(Finding.Severity severity, Finding.Status status, Long imageId) {
+    public List<Finding> search(Finding.Severity severity, Finding.Status status, UUID imageId) {
         return query(severity, status, imageId, null, null, null, null).list();
     }
 
     public List<Finding> search(
             Finding.Severity severity,
             Finding.Status status,
-            Long imageId,
+            UUID imageId,
             String sortBy,
             String sortDir) {
         return query(severity, status, imageId, null, null, sortBy, sortDir).list();
@@ -64,8 +65,8 @@ public class FindingService {
     public List<Finding> search(
             Finding.Severity severity,
             Finding.Status status,
-            Long imageId,
-            Long scanJobId,
+            UUID imageId,
+            UUID scanJobId,
             String q,
             String sortBy,
             String sortDir) {
@@ -76,8 +77,8 @@ public class FindingService {
     public FindingPage searchPage(
             Finding.Severity severity,
             Finding.Status status,
-            Long imageId,
-            Long scanJobId,
+            UUID imageId,
+            UUID scanJobId,
             String q,
             String sortBy,
             String sortDir,
@@ -92,8 +93,8 @@ public class FindingService {
     private PanacheQuery<Finding> query(
             Finding.Severity severity,
             Finding.Status status,
-            Long imageId,
-            Long scanJobId,
+            UUID imageId,
+            UUID scanJobId,
             String q,
             String sortBy,
             String sortDir) {

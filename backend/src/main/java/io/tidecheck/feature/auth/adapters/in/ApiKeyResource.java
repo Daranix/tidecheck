@@ -1,5 +1,6 @@
 package io.tidecheck.feature.auth.adapters.in;
 
+import java.util.UUID;
 import io.tidecheck.feature.auth.domain.ApiScope;
 import io.tidecheck.feature.auth.application.ApiKeyService;
 import io.tidecheck.feature.auth.application.ApiKeyService.ApiKeyView;
@@ -73,7 +74,7 @@ public class ApiKeyResource {
     @Operation(summary = "Revoke API key", description = "Revokes one of the caller's keys; administrators can revoke any key.")
     @APIResponse(responseCode = "204", description = "API key revoked")
     @APIResponse(responseCode = "404", description = "API key not found for the caller")
-    public Response revoke(@PathParam("id") Long id, @Context SecurityContext securityContext) {
+    public Response revoke(@PathParam("id") UUID id, @Context SecurityContext securityContext) {
         return apiKeyService.revoke(id, principalName(securityContext), isAdmin(securityContext))
                 ? Response.noContent().build()
                 : Response.status(Response.Status.NOT_FOUND)

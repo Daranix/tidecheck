@@ -1,5 +1,6 @@
 package io.tidecheck.feature.scheduling.adapters.in;
 
+import java.util.UUID;
 import io.quarkiverse.mcp.server.McpConnection;
 import io.quarkiverse.mcp.server.Tool;
 import io.quarkiverse.mcp.server.ToolArg;
@@ -34,18 +35,18 @@ public class ScheduleTools extends AbstractMcpTools {
 
     @Tool(name = "create_scan_schedule", description = "Create a recurring 5-field UNIX UTC cron scan schedule for tracked images or all images.")
     ToolResponse createScanSchedule(
-            @ToolArg(description = "Unique schedule name (2-120 chars)") String name,
-            @ToolArg(description = "Target tracked image IDs (ignored if allImages=true)") List<Long> imageIds,
-            @ToolArg(description = "When true, schedules a fleet-wide scan across all active images") Boolean allImages,
-            @ToolArg(description = "5-field UNIX UTC cron expression (e.g. '0 3 * * *')") String cron,
-            @ToolArg(description = "Optional human-readable description of the cron cadence") String cronDescription,
-            @ToolArg(description = "Scanners to run (defaults to trivy and grype)") List<String> scanners,
-            @ToolArg(description = "Whether the schedule is active immediately", defaultValue = "true") Boolean enabled,
+            @ToolArg(required = false, description = "Unique schedule name (2-120 chars)") String name,
+            @ToolArg(required = false, description = "Target tracked image IDs (ignored if allImages=true)") List<String> imageIds,
+            @ToolArg(required = false, description = "When true, schedules a fleet-wide scan across all active images") Boolean allImages,
+            @ToolArg(required = false, description = "5-field UNIX UTC cron expression (e.g. '0 3 * * *')") String cron,
+            @ToolArg(required = false, description = "Optional human-readable description of the cron cadence") String cronDescription,
+            @ToolArg(required = false, description = "Scanners to run (defaults to trivy and grype)") List<String> scanners,
+            @ToolArg(required = false, description = "Whether the schedule is active immediately", defaultValue = "true") Boolean enabled,
             McpConnection connection) {
         List<String> resolvedScanners = scanners == null || scanners.isEmpty()
                 ? List.of("trivy", "grype")
                 : scanners;
-        List<Long> resolvedImageIds = imageIds == null ? List.of() : imageIds;
+        List<UUID> resolvedImageIds = imageIds == null ? List.of() : imageIds.stream().map(UUID::fromString).toList();
         boolean resolvedEnabled = enabled == null || enabled;
         boolean fleetWide = Boolean.TRUE.equals(allImages);
         return execute(connection, ApiScope.MCP_SCHEDULE, () -> {
@@ -56,7 +57,7 @@ public class ScheduleTools extends AbstractMcpTools {
                 if (resolvedImageIds.isEmpty()) {
                     throw new IllegalArgumentException("Specify allImages=true or at least one imageId");
                 }
-                for (Long imageId : resolvedImageIds) {
+                for (UUID imageId : resolvedImageIds) {
                     String scheduleName = resolvedImageIds.size() > 1
                             ? McpArgs.truncate(name + "-" + imageId, 120)
                             : name;
@@ -75,25 +76,26 @@ public class ScheduleTools extends AbstractMcpTools {
 
     @Tool(name = "toggle_scan_schedule", description = "Enable or disable an existing recurring scan schedule.")
     ToolResponse toggleScanSchedule(
-            @ToolArg(description = "Schedule ID") Long scheduleId,
-            @ToolArg(description = "Target enabled state") Boolean enabled,
+            @ToolArg(required = false, description = "Schedule ID") String scheduleId,
+            @ToolArg(required = false, description = "Target enabled state") Boolean enabled,
             McpConnection connection) {
-        if (scheduleId == null || scheduleId <= 0) {
-            throw new IllegalArgumentException("scheduleId must be a positive integer");
+        UUID parsedScheduleId = McpArgs.parseUuid(scheduleId);
+        if (parsedScheduleId == null) {
+            throw new IllegalArgumentException("scheduleId is required");
         }
         if (enabled == null) {
             throw new IllegalArgumentException("enabled boolean is required");
         }
         return execute(connection, ApiScope.MCP_SCHEDULE, () -> {
             ScheduleView updated = QuarkusTransaction.requiringNew().call(() -> {
-                Schedule existing = scheduleService.find(scheduleId)
-                        .orElseThrow(() -> new IllegalArgumentException("Schedule not found: " + scheduleId));
-                return scheduleService.update(scheduleId, new CreateSchedule(
+                Schedule existing = scheduleService.find(parsedScheduleId)
+                        .orElseThrow(() -> new IllegalArgumentException("Schedule not found: " + parsedScheduleId));
+                return scheduleService.update(parsedScheduleId, new CreateSchedule(
                         existing.name,
                         existing.imageId,
                         existing.cron,
                         List.of(existing.scanners),
-                        enabled)).orElseThrow(() -> new IllegalArgumentException("Schedule not found: " + scheduleId));
+                        enabled)).orElseThrow(() -> new IllegalArgumentException("Schedule not found: " + parsedScheduleId));
             });
             return Map.of(
                     "schedule", updated,
@@ -105,15 +107,16 @@ public class ScheduleTools extends AbstractMcpTools {
 
     @Tool(name = "delete_scan_schedule", description = "Delete an existing recurring scan schedule.")
     ToolResponse deleteScanSchedule(
-            @ToolArg(description = "Schedule ID") Long scheduleId, McpConnection connection) {
-        if (scheduleId == null || scheduleId <= 0) {
-            throw new IllegalArgumentException("scheduleId must be a positive integer");
+            @ToolArg(required = false, description = "Schedule ID") String scheduleId, McpConnection connection) {
+        UUID parsedScheduleId = McpArgs.parseUuid(scheduleId);
+        if (parsedScheduleId == null) {
+            throw new IllegalArgumentException("scheduleId is required");
         }
         return execute(connection, ApiScope.MCP_SCHEDULE, () -> {
-            if (!scheduleService.delete(scheduleId)) {
-                throw new IllegalArgumentException("Schedule not found: " + scheduleId);
+            if (!scheduleService.delete(parsedScheduleId)) {
+                throw new IllegalArgumentException("Schedule not found: " + parsedScheduleId);
             }
-            return Map.of("id", scheduleId, "deleted", true);
+            return Map.of("id", parsedScheduleId, "deleted", true);
         });
     }
 }

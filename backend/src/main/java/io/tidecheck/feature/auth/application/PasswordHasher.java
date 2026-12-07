@@ -19,14 +19,13 @@ public final class PasswordHasher {
     private static final int ITERATIONS = 210_000;
     private static final int KEY_LENGTH_BITS = 256;
     private static final int SALT_BYTES = 16;
-    private static final SecureRandom RANDOM = new SecureRandom();
 
     private PasswordHasher() {
     }
 
     public static String hash(char[] password) {
         byte[] salt = new byte[SALT_BYTES];
-        RANDOM.nextBytes(salt);
+        new SecureRandom().nextBytes(salt);
         try {
             byte[] derived = derive(password, salt, ITERATIONS);
             Base64.Encoder encoder = Base64.getEncoder();

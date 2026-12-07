@@ -1,5 +1,6 @@
 package io.tidecheck.feature.auth.application;
 
+import java.util.UUID;
 import io.quarkus.panache.common.Page;
 import io.quarkus.panache.common.Sort;
 import io.tidecheck.api.PageView;
@@ -64,7 +65,7 @@ public class UserService {
     }
 
     public record UserView(
-            Long id,
+            UUID id,
             String username,
             String displayName,
             String email,
@@ -104,19 +105,19 @@ public class UserService {
     interface Store {
         Optional<User> findByUsername(String username);
 
-        Optional<User> findById(Long id);
+        Optional<User> findById(UUID id);
 
         long countByUsername(String username);
 
         long countByUsernameIgnoreCase(String lowercaseUsername);
 
-        long countByEmailIgnoreCase(String lowercaseEmail, Long exceptId);
+        long countByEmailIgnoreCase(String lowercaseEmail, UUID exceptId);
 
         long countActiveAdministrators();
 
         PageResult listUsers(String filterLowercase, int pageIndexZeroBased, int size);
 
-        List<UserIdentity> listIdentitiesForUsers(List<Long> userIds);
+        List<UserIdentity> listIdentitiesForUsers(List<UUID> userIds);
 
         void persistUser(User user);
 
@@ -144,7 +145,7 @@ public class UserService {
         return store.findByUsername(username.trim());
     }
 
-    public Optional<User> findById(Long id) {
+    public Optional<User> findById(UUID id) {
         return id == null ? Optional.empty() : store.findById(id);
     }
 
@@ -258,7 +259,7 @@ public class UserService {
         int resolvedSize = PageView.normalizeSize(size);
         String filter = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
         PageResult result = store.listUsers(filter, resolvedPage - 1, resolvedSize);
-        Map<Long, Set<String>> sources = authSourcesFor(result.items());
+        Map<UUID, Set<String>> sources = authSourcesFor(result.items());
         List<UserView> items = result.items().stream()
                 .map(user -> toView(user, sources.getOrDefault(user.id, Set.of())))
                 .toList();
@@ -294,7 +295,7 @@ public class UserService {
     }
 
     @Transactional
-    public UserView update(Long id, UpdateUser request, String actor) {
+    public UserView update(UUID id, UpdateUser request, String actor) {
         User user = requireUser(id);
         if (request == null) {
             throw new Rejected(Rejected.Kind.POLICY, "invalid request");
@@ -339,7 +340,7 @@ public class UserService {
     }
 
     @Transactional
-    public void delete(Long id, String actor) {
+    public void delete(UUID id, String actor) {
         User user = requireUser(id);
         if (user.username.equals(actor)) {
             throw new Rejected(Rejected.Kind.CONFLICT, "cannot delete your own account");
@@ -351,7 +352,7 @@ public class UserService {
     }
 
     @Transactional
-    public void resetPassword(Long id, char[] password, String actor) {
+    public void resetPassword(UUID id, char[] password, String actor) {
         User user = requireUser(id);
         if (user.username.equals(actor)) {
             throw new Rejected(Rejected.Kind.CONFLICT, "cannot reset your own password here");
@@ -396,7 +397,7 @@ public class UserService {
 
     // ------------------------------------------------------------------ helpers
 
-    private User requireUser(Long id) {
+    private User requireUser(UUID id) {
         return findById(id).orElseThrow(() -> new Rejected(Rejected.Kind.NOT_FOUND, "user not found"));
     }
 
@@ -409,7 +410,7 @@ public class UserService {
         return store.countActiveAdministrators();
     }
 
-    private void requireUniqueEmail(String email, Long exceptId) {
+    private void requireUniqueEmail(String email, UUID exceptId) {
         if (email == null) {
             return;
         }
@@ -447,9 +448,9 @@ public class UserService {
         return trimmed;
     }
 
-    private Map<Long, Set<String>> authSourcesFor(List<User> users) {
-        Map<Long, Set<String>> sources = new HashMap<>();
-        List<Long> ids = new ArrayList<>();
+    private Map<UUID, Set<String>> authSourcesFor(List<User> users) {
+        Map<UUID, Set<String>> sources = new HashMap<>();
+        List<UUID> ids = new ArrayList<>();
         for (User user : users) {
             Set<String> userSources = new LinkedHashSet<>();
             if (user.hasPassword()) {
@@ -486,7 +487,7 @@ public class UserService {
         }
 
         @Override
-        public Optional<User> findById(Long id) {
+        public Optional<User> findById(UUID id) {
             return Optional.ofNullable(User.findById(id));
         }
 
@@ -501,7 +502,7 @@ public class UserService {
         }
 
         @Override
-        public long countByEmailIgnoreCase(String lowercaseEmail, Long exceptId) {
+        public long countByEmailIgnoreCase(String lowercaseEmail, UUID exceptId) {
             return exceptId == null
                     ? User.count("lower(email) = ?1", lowercaseEmail)
                     : User.count("lower(email) = ?1 and id <> ?2", lowercaseEmail, exceptId);
@@ -526,7 +527,7 @@ public class UserService {
         }
 
         @Override
-        public List<UserIdentity> listIdentitiesForUsers(List<Long> userIds) {
+        public List<UserIdentity> listIdentitiesForUsers(List<UUID> userIds) {
             return UserIdentity.listForUsers(userIds);
         }
 

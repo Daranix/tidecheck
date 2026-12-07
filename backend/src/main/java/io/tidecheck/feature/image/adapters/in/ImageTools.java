@@ -33,8 +33,8 @@ public class ImageTools extends AbstractMcpTools {
 
     @Tool(name = "register_image", description = "Register a container image reference in Tidecheck before scanning or scheduling.")
     ToolResponse registerImage(
-            @ToolArg(description = "Container image reference (e.g. nginx:latest or ghcr.io/org/app:1.0)") String reference,
-            @ToolArg(description = "CPU architecture", defaultValue = "amd64") String architecture,
+            @ToolArg(required = false, description = "Container image reference (e.g. nginx:latest or ghcr.io/org/app:1.0)") String reference,
+            @ToolArg(required = false, description = "CPU architecture", defaultValue = "amd64") String architecture,
             McpConnection connection) {
         return execute(connection, ApiScope.MCP_SCAN, () -> {
             ImageView view = imageService.register(new RegisterImage(reference, architecture));

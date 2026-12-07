@@ -1,5 +1,6 @@
 package io.tidecheck.feature.triage.adapters.out;
 
+import java.util.UUID;
 import io.tidecheck.feature.scanning.domain.Severity;
 import io.tidecheck.domain.Finding;
 import io.tidecheck.feature.triage.domain.FindingPage;
@@ -24,8 +25,8 @@ public class PanacheFindingRepository implements FindingRepositoryPort {
     public List<FindingView> search(
             Finding.Severity severity,
             Finding.Status status,
-            Long imageId,
-            Long scanJobId,
+            UUID imageId,
+            UUID scanJobId,
             String query,
             String sortBy,
             String sortDir) {
@@ -38,8 +39,8 @@ public class PanacheFindingRepository implements FindingRepositoryPort {
     public FindingPage searchPage(
             Finding.Severity severity,
             Finding.Status status,
-            Long imageId,
-            Long scanJobId,
+            UUID imageId,
+            UUID scanJobId,
             String query,
             String sortBy,
             String sortDir,
@@ -53,7 +54,7 @@ public class PanacheFindingRepository implements FindingRepositoryPort {
     }
 
     @Override
-    public boolean updateStatus(Long findingId, Finding.Status status) {
+    public boolean updateStatus(UUID findingId, Finding.Status status) {
         return findingService.updateStatus(findingId, status);
     }
 }

@@ -1,5 +1,6 @@
 package io.tidecheck.feature.registry.application;
 
+import java.util.UUID;
 import io.tidecheck.feature.registry.ports.out.RegistryAdapter;
 import io.tidecheck.feature.registry.ports.out.RegistryValidatorPort;
 import io.quarkus.hibernate.orm.panache.PanacheQuery;
@@ -29,7 +30,7 @@ public class ContainerRegistryService {
     private final RegistryValidatorPort RegistryValidatorPort;
 
     public record ContainerRegistryView(
-            Long id,
+            UUID id,
             String name,
             String url,
             ContainerRegistry.RegistryType registryType,
@@ -91,7 +92,7 @@ public class ContainerRegistryService {
         return PageView.of(items, totalItems, effectivePage, resolvedSize);
     }
 
-    public Optional<ContainerRegistryView> find(Long id) {
+    public Optional<ContainerRegistryView> find(UUID id) {
         ContainerRegistry registry = ContainerRegistry.<ContainerRegistry>findById(id);
         return Optional.ofNullable(registry)
                 .map(value -> mapper.toContainerRegistryView(value, cipher));
@@ -121,12 +122,12 @@ public class ContainerRegistryService {
     }
 
     @Transactional
-    public boolean delete(Long id) {
+    public boolean delete(UUID id) {
         return ContainerRegistry.deleteById(id);
     }
 
     @Transactional
-    public Optional<ContainerRegistryView> update(Long id, CreateContainerRegistry request) {
+    public Optional<ContainerRegistryView> update(UUID id, CreateContainerRegistry request) {
         if (request == null) {
             throw new IllegalArgumentException("Registry payload is required");
         }
@@ -148,7 +149,7 @@ public class ContainerRegistryService {
     }
 
     /** Validates configuration and decryptability; never returns the stored secret. */
-    public Optional<ValidationView> validate(Long id) {
+    public Optional<ValidationView> validate(UUID id) {
         ContainerRegistry registry = ContainerRegistry.<ContainerRegistry>findById(id);
         if (registry == null) {
             return Optional.empty();
@@ -173,7 +174,7 @@ public class ContainerRegistryService {
         return Optional.of(new ValidationView(result.valid(), result.message(), fingerprint));
     }
 
-    public byte[] decryptedCredential(Long id) {
+    public byte[] decryptedCredential(UUID id) {
         ContainerRegistry registry = ContainerRegistry.<ContainerRegistry>findById(id);
         if (registry == null || registry.credentialsEncrypted == null) {
             return new byte[0];

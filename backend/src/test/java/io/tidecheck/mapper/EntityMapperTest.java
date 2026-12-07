@@ -1,5 +1,6 @@
 package io.tidecheck.mapper;
 
+import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
@@ -21,7 +22,7 @@ class EntityMapperTest {
     @Test
     void mapsImageToView() {
         Image image = new Image();
-        image.id = 4L;
+        image.id = UUID.randomUUID();
         image.reference = "registry.example.com/app:1.0";
         image.digest = "sha256:abc";
         image.sourceType = Image.SourceType.REGISTRY;
@@ -32,7 +33,7 @@ class EntityMapperTest {
 
         var view = mapper.toImageView(image);
 
-        assertEquals(4L, view.id());
+        assertEquals(image.id, view.id());
         assertEquals("registry.example.com/app:1.0", view.reference());
         assertEquals("sha256:abc", view.digest());
         assertEquals(Image.SourceType.REGISTRY, view.sourceType());
@@ -45,8 +46,8 @@ class EntityMapperTest {
     @Test
     void mapsFindingToView() {
         Finding finding = new Finding();
-        finding.id = 7L;
-        finding.scanJobId = 3L;
+        finding.id = UUID.randomUUID();
+        finding.scanJobId = UUID.randomUUID();
         finding.scanner = "trivy";
         finding.vulnId = "CVE-2026-0001";
         finding.severity = Finding.Severity.HIGH;
@@ -58,8 +59,8 @@ class EntityMapperTest {
 
         var view = mapper.toFindingView(finding);
 
-        assertEquals(7L, view.id());
-        assertEquals(3L, view.scanJobId());
+        assertEquals(finding.id, view.id());
+        assertEquals(finding.scanJobId, view.scanJobId());
         assertEquals("trivy", view.scanner());
         assertEquals("CVE-2026-0001", view.vulnId());
         assertEquals(Finding.Severity.HIGH, view.severity());
@@ -73,16 +74,16 @@ class EntityMapperTest {
     @Test
     void mapsJobScannersFromArrayToList() {
         ScanJob job = new ScanJob();
-        job.id = 9L;
-        job.imageId = 4L;
+        job.id = UUID.randomUUID();
+        job.imageId = UUID.randomUUID();
         job.status = ScanJob.Status.RUNNING;
         job.scanners = new String[] {"trivy", "grype"};
         job.triggeredBy = "user";
 
         var view = mapper.toJobView(job);
 
-        assertEquals(9L, view.id());
-        assertEquals(4L, view.imageId());
+        assertEquals(job.id, view.id());
+        assertEquals(job.imageId, view.imageId());
         assertNull(view.imageReference());
         assertEquals(ScanJob.Status.RUNNING, view.status());
         assertEquals(List.of("trivy", "grype"), view.scanners());
@@ -95,16 +96,16 @@ class EntityMapperTest {
     @Test
     void mapsScheduleScannersFromArrayToList() {
         Schedule schedule = new Schedule();
-        schedule.id = 2L;
+        schedule.id = UUID.randomUUID();
         schedule.name = "nightly";
-        schedule.imageId = 4L;
+        schedule.imageId = UUID.randomUUID();
         schedule.cron = "0 3 * * *";
         schedule.scanners = new String[] {"syft", "dockle"};
         schedule.enabled = true;
 
         var view = mapper.toScheduleView(schedule);
 
-        assertEquals(2L, view.id());
+        assertEquals(schedule.id, view.id());
         assertEquals("nightly", view.name());
         assertEquals("0 3 * * *", view.cron());
         assertEquals(List.of("syft", "dockle"), view.scanners());
@@ -114,7 +115,7 @@ class EntityMapperTest {
     @Test
     void mapsAllImagesScheduleWithNullImageId() {
         Schedule schedule = new Schedule();
-        schedule.id = 3L;
+        schedule.id = UUID.randomUUID();
         schedule.name = "all-images";
         schedule.imageId = null;
         schedule.cron = "0 3 * * *";
@@ -123,7 +124,7 @@ class EntityMapperTest {
 
         var view = mapper.toScheduleView(schedule);
 
-        assertEquals(3L, view.id());
+        assertEquals(schedule.id, view.id());
         assertEquals("all-images", view.name());
         assertNull(view.imageId());
     }
@@ -133,7 +134,7 @@ class EntityMapperTest {
         CredentialCipher cipher =
                 new CredentialCipher("0123456789012345678901234567890123456789");
         ContainerRegistry repository = new ContainerRegistry();
-        repository.id = 5L;
+        repository.id = UUID.randomUUID();
         repository.name = "internal";
         repository.url = "https://registry.example.com";
         repository.registryType = ContainerRegistry.RegistryType.DOCKER_HUB;
@@ -142,7 +143,7 @@ class EntityMapperTest {
 
         var view = mapper.toContainerRegistryView(repository, cipher);
 
-        assertEquals(5L, view.id());
+        assertEquals(repository.id, view.id());
         assertEquals("internal", view.name());
         assertEquals(ContainerRegistry.RegistryType.DOCKER_HUB, view.registryType());
         assertEquals(cipher.fingerprint(repository.credentialsEncrypted),

@@ -6,6 +6,7 @@ import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
+import jakarta.enterprise.util.Nonbinding;
 
 /** Declarative role gate enforced by {@link RoleInterceptor}. */
 @InterceptorBinding
@@ -13,5 +14,5 @@ import java.lang.annotation.Target;
 @Target({ElementType.METHOD, ElementType.TYPE})
 public @interface RequiresRole {
 
-    User.Role value() default User.Role.MEMBER;
+    @Nonbinding User.Role value() default User.Role.MEMBER;
 }

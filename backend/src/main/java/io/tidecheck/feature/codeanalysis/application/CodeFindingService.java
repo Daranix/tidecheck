@@ -1,5 +1,6 @@
 package io.tidecheck.feature.codeanalysis.application;
 
+import java.util.UUID;
 import io.tidecheck.feature.scanning.domain.Severity;
 import io.tidecheck.api.PageView;
 import io.tidecheck.domain.CodeAnalysisFinding;
@@ -27,10 +28,10 @@ public class CodeFindingService {
 
     public record CodeFindingView(
             String source,
-            Long id,
-            Long codeRepositoryId,
+            UUID id,
+            UUID codeRepositoryId,
             String codeRepositoryName,
-            Long analysisJobId,
+            UUID analysisJobId,
             String ruleId,
             Finding.Severity severity,
             String filePath,
@@ -45,7 +46,7 @@ public class CodeFindingService {
     public PageView<CodeFindingView> search(
             Finding.Severity severity,
             Finding.Status status,
-            Long codeRepositoryId,
+            UUID codeRepositoryId,
             String query,
             Integer page,
             Integer size) {
@@ -78,7 +79,7 @@ public class CodeFindingService {
     }
 
     @Transactional
-    public boolean setStatus(Long findingId, Finding.Status status) {
+    public boolean setStatus(UUID findingId, Finding.Status status) {
         CodeAnalysisFinding finding = CodeAnalysisFinding.findById(findingId);
         if (finding == null) {
             return false;
@@ -91,17 +92,17 @@ public class CodeFindingService {
         if (findings.isEmpty()) {
             return List.of();
         }
-        List<Long> jobIds = findings.stream().map(finding -> finding.jobId).distinct().toList();
+        List<UUID> jobIds = findings.stream().map(finding -> finding.jobId).distinct().toList();
         List<CodeAnalysisJob> jobs = CodeAnalysisJob.list("id in ?1", jobIds);
-        Map<Long, CodeAnalysisJob> jobsById = new HashMap<>();
+        Map<UUID, CodeAnalysisJob> jobsById = new HashMap<>();
         for (CodeAnalysisJob job : jobs) {
             jobsById.put(job.id, job);
         }
-        List<Long> repositoryIds = jobs.stream()
+        List<UUID> repositoryIds = jobs.stream()
                 .map(job -> job.codeRepositoryId)
                 .distinct()
                 .toList();
-        Map<Long, CodeRepository> repositoriesById = new HashMap<>();
+        Map<UUID, CodeRepository> repositoriesById = new HashMap<>();
         if (!repositoryIds.isEmpty()) {
             for (CodeRepository repository
                     : CodeRepository.<CodeRepository>list("id in ?1", repositoryIds)) {
@@ -134,7 +135,7 @@ public class CodeFindingService {
     private static QueryParts queryParts(
             Finding.Severity severity,
             Finding.Status status,
-            Long codeRepositoryId,
+            UUID codeRepositoryId,
             String query) {
         List<String> filters = new ArrayList<>();
         Map<String, Object> parameters = new HashMap<>();

@@ -20,7 +20,6 @@ public class CredentialCipher {
     private static final int IV_BYTES = 12;
     private static final int TAG_BITS = 128;
     private static final int TAG_BYTES = TAG_BITS / 8;
-    private static final SecureRandom RANDOM = new SecureRandom();
 
     private final byte[] key;
 
@@ -41,7 +40,7 @@ public class CredentialCipher {
     public byte[] encrypt(byte[] plaintext) {
         try {
             byte[] iv = new byte[IV_BYTES];
-            RANDOM.nextBytes(iv);
+            new SecureRandom().nextBytes(iv);
             Cipher cipher = Cipher.getInstance(TRANSFORMATION);
             cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(TAG_BITS, iv));
             byte[] ciphertext = cipher.doFinal(plaintext);

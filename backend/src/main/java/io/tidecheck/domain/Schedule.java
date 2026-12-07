@@ -1,5 +1,6 @@
 package io.tidecheck.domain;
 
+import java.util.UUID;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
@@ -14,7 +15,7 @@ public class Schedule extends IdentityEntity {
     public String name;
 
     @Column(name = "image_id")
-    public Long imageId;
+    public UUID imageId;
 
     @Column(nullable = false)
     public String cron;

@@ -1,5 +1,6 @@
 package io.tidecheck.feature.codeanalysis.application;
 
+import java.util.UUID;
 import io.tidecheck.feature.scanning.domain.JobView;
 import io.tidecheck.feature.scanning.domain.Severity;
 import io.tidecheck.feature.codeanalysis.ports.out.SourceCheckoutPort;
@@ -58,7 +59,7 @@ public class CodeAnalysisService {
     private final CodeAnalysisInsights insights;
 
     public record CodeAnalysisJobView(
-            Long id,
+            UUID id,
             CodeAnalysisJob.Status status,
             String branch,
             String commit,
@@ -69,7 +70,7 @@ public class CodeAnalysisService {
     }
 
     public record CodeAnalysisFindingView(
-            Long id,
+            UUID id,
             String ruleId,
             String severity,
             String filePath,
@@ -108,7 +109,7 @@ public class CodeAnalysisService {
             CodeAnalysisInsights.Inventory inventory) {
     }
 
-    public CodeAnalysisSummaryView summary(Long codeRepositoryId) {
+    public CodeAnalysisSummaryView summary(UUID codeRepositoryId) {
         CodeAnalysisJob latest = insights.latest(codeRepositoryId);
         CodeAnalysisInsights.Snapshot completed = insights.completedSummary(codeRepositoryId);
         return new CodeAnalysisSummaryView(
@@ -121,7 +122,7 @@ public class CodeAnalysisService {
                 completed == null ? null : completed.inventory());
     }
 
-    public CodeAnalysisJobView start(Long codeRepositoryId) {
+    public CodeAnalysisJobView start(UUID codeRepositoryId) {
         Queued queued = QuarkusTransaction.requiringNew()
                 .call(() -> createQueued(codeRepositoryId));
         workers.execute(() -> execute(queued));
@@ -138,7 +139,7 @@ public class CodeAnalysisService {
     }
 
     public PageView<CodeAnalysisJobView> list(
-            Long codeRepositoryId, Integer page, Integer size) {
+            UUID codeRepositoryId, Integer page, Integer size) {
         return QuarkusTransaction.requiringNew().call(() -> {
             int resolvedPage = PageView.normalizePage(page);
             int resolvedSize = PageView.normalizeSize(size);
@@ -157,7 +158,7 @@ public class CodeAnalysisService {
         });
     }
 
-    public CodeAnalysisDetailView find(Long codeRepositoryId, Long jobId) {
+    public CodeAnalysisDetailView find(UUID codeRepositoryId, UUID jobId) {
         return QuarkusTransaction.requiringNew().call(() -> {
             CodeAnalysisJob job = CodeAnalysisJob.find(
                     "id = ?1 and codeRepositoryId = ?2", jobId, codeRepositoryId).firstResult();
@@ -177,7 +178,7 @@ public class CodeAnalysisService {
      * {@code null} when the job does not belong to the repository or the file was never stored,
      * which is the case for files without findings.
      */
-    public CodeAnalysisFileView fileContent(Long codeRepositoryId, Long jobId, String path) {
+    public CodeAnalysisFileView fileContent(UUID codeRepositoryId, UUID jobId, String path) {
         if (path == null || path.isBlank() || path.length() > MAX_PATH_LENGTH) {
             return null;
         }
@@ -214,16 +215,16 @@ public class CodeAnalysisService {
      * inventory the repository page shows. In-flight runs are never touched, and each removed run
      * takes its findings, inventory listing and stored source with it.
      */
-    public int deleteOld(Long codeRepositoryId) {
+    public int deleteOld(UUID codeRepositoryId) {
         return QuarkusTransaction.requiringNew().call(() -> {
             List<CodeAnalysisJob> jobs = CodeAnalysisJob.find(
                     "codeRepositoryId = ?1 order by createdAt desc, id desc", codeRepositoryId).list();
-            Long keepId = jobs.stream()
+            UUID keepId = jobs.stream()
                     .filter(job -> job.status == CodeAnalysisJob.Status.COMPLETED)
                     .map(job -> job.id)
                     .findFirst()
                     .orElse(null);
-            List<Long> removable = jobs.stream()
+            List<UUID> removable = jobs.stream()
                     .filter(job -> job.status == CodeAnalysisJob.Status.COMPLETED
                             || job.status == CodeAnalysisJob.Status.FAILED)
                     .map(job -> job.id)
@@ -240,7 +241,7 @@ public class CodeAnalysisService {
         });
     }
 
-    private Queued createQueued(Long codeRepositoryId) {
+    private Queued createQueued(UUID codeRepositoryId) {
         CodeRepository repository = CodeRepository.findById(codeRepositoryId);
         if (repository == null) {
             throw new IllegalArgumentException("Code repository not found");
@@ -359,7 +360,7 @@ public class CodeAnalysisService {
         return List.copyOf(stored);
     }
 
-    private static void updateJob(Long jobId, java.util.function.Consumer<CodeAnalysisJob> update) {        QuarkusTransaction.requiringNew().run(() -> {
+    private static void updateJob(UUID jobId, java.util.function.Consumer<CodeAnalysisJob> update) {        QuarkusTransaction.requiringNew().run(() -> {
             CodeAnalysisJob job = CodeAnalysisJob.findById(jobId);
             if (job != null) {
                 update.accept(job);
@@ -371,9 +372,9 @@ public class CodeAnalysisService {
         if (jobs.isEmpty()) {
             return List.of();
         }
-        List<Long> ids = jobs.stream().map(job -> job.id).toList();
+        List<UUID> ids = jobs.stream().map(job -> job.id).toList();
         List<CodeAnalysisFinding> findings = CodeAnalysisFinding.list("jobId in ?1", ids);
-        Map<Long, List<CodeAnalysisFinding>> byJob = new HashMap<>();
+        Map<UUID, List<CodeAnalysisFinding>> byJob = new HashMap<>();
         for (CodeAnalysisFinding finding : findings) {
             byJob.computeIfAbsent(finding.jobId, ignored -> new ArrayList<>()).add(finding);
         }
@@ -430,7 +431,7 @@ public class CodeAnalysisService {
     }
 
     private record Queued(
-            Long jobId,
+            UUID jobId,
             CodeAnalysisJobView job,
             String url,
             String branch,

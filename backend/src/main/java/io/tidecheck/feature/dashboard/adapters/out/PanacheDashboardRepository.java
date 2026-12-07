@@ -1,5 +1,6 @@
 package io.tidecheck.feature.dashboard.adapters.out;
 
+import java.util.UUID;
 import io.tidecheck.feature.scanning.domain.Severity;
 import io.tidecheck.domain.Finding;
 import io.tidecheck.domain.Image;
@@ -60,7 +61,7 @@ public class PanacheDashboardRepository implements DashboardQueryPort {
     @Override
     public List<JobView> recentJobs(int limit) {
         List<ScanJob> recent = jobService.recent(limit);
-        Map<Long, String> imageReferences = jobService.imageReferencesFor(recent);
+        Map<UUID, String> imageReferences = jobService.imageReferencesFor(recent);
         return recent.stream()
                 .map(job -> mapper.toJobView(job, imageReferences.get(job.imageId)))
                 .toList();

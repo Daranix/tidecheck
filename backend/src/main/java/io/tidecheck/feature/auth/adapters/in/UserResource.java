@@ -1,5 +1,6 @@
 package io.tidecheck.feature.auth.adapters.in;
 
+import java.util.UUID;
 import io.tidecheck.feature.auth.domain.ApiScope;
 import io.tidecheck.feature.auth.application.UserService;
 import io.tidecheck.api.PageQueryParams;
@@ -83,7 +84,7 @@ public class UserResource {
     @APIResponse(responseCode = "404", description = "User not found")
     @APIResponse(responseCode = "409", description = "Username or email conflict")
     public Response update(
-            @PathParam("id") Long id,
+            @PathParam("id") UUID id,
             @Valid UpdateUser request,
             @Context SecurityContext securityContext) {
         try {
@@ -98,7 +99,7 @@ public class UserResource {
     @APIResponse(responseCode = "204", description = "User deleted")
     @APIResponse(responseCode = "404", description = "User not found")
     @APIResponse(responseCode = "409", description = "User cannot be deleted")
-    public Response delete(@PathParam("id") Long id, @Context SecurityContext securityContext) {
+    public Response delete(@PathParam("id") UUID id, @Context SecurityContext securityContext) {
         try {
             users.delete(id, actor(securityContext));
             return Response.noContent().build();
@@ -114,7 +115,7 @@ public class UserResource {
     @APIResponse(responseCode = "400", description = "Invalid password")
     @APIResponse(responseCode = "404", description = "User not found")
     public Response resetPassword(
-            @PathParam("id") Long id,
+            @PathParam("id") UUID id,
             @Valid ResetPasswordRequest request,
             @Context SecurityContext securityContext) {
         try {

@@ -1,5 +1,6 @@
 package io.tidecheck.feature.scheduling.adapters.in;
 
+import java.util.UUID;
 import io.tidecheck.api.PageView;
 import io.tidecheck.api.PageQueryParams;
 import io.tidecheck.domain.ScanJob;
@@ -67,7 +68,7 @@ public class ScheduleResource {
     @APIResponse(responseCode = "200", description = "Schedule updated", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ScheduleView.class)))
     @APIResponse(responseCode = "400", description = "Invalid schedule")
     @APIResponse(responseCode = "404", description = "Schedule not found")
-    public Response update(@PathParam("id") Long id, @Valid CreateSchedule request) {
+    public Response update(@PathParam("id") UUID id, @Valid CreateSchedule request) {
         return scheduleService.update(id, request)
                 .map(view -> Response.ok(view).build())
                 .orElseGet(() -> notFound("schedule").build());
@@ -77,7 +78,7 @@ public class ScheduleResource {
     @Path("/schedules/{id}")
     @APIResponse(responseCode = "204", description = "Schedule deleted")
     @APIResponse(responseCode = "404", description = "Schedule not found")
-    public Response delete(@PathParam("id") Long id) {
+    public Response delete(@PathParam("id") UUID id) {
         return scheduleService.delete(id)
                 ? Response.noContent().build()
                 : notFound("schedule").build();
@@ -86,10 +87,10 @@ public class ScheduleResource {
     @GET
     @Path("/schedules/{id}/runs")
     public PageView<JobView> runs(
-            @PathParam("id") Long id,
+            @PathParam("id") UUID id,
             @BeanParam @Valid PageQueryParams query) {
         List<ScanJob> jobs = jobService.historyBySchedule(id);
-        Map<Long, String> imageReferences = jobService.imageReferencesFor(jobs);
+        Map<UUID, String> imageReferences = jobService.imageReferencesFor(jobs);
         List<JobView> views = jobs.stream()
                 .map(job -> mapper.toJobView(job, imageReferences.get(job.imageId)))
                 .toList();

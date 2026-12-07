@@ -1,5 +1,6 @@
 package io.tidecheck.feature.auth.application;
 
+import java.util.UUID;
 import io.tidecheck.feature.auth.domain.AuthenticatedKey;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -39,14 +40,14 @@ class ApiKeyServiceTest {
         service = new ApiKeyService(store);
 
         adminUser = new User();
-        adminUser.id = 1L;
+        adminUser.id = UUID.randomUUID();
         adminUser.username = "admin";
         adminUser.role = User.Role.ADMIN;
         adminUser.status = User.Status.ACTIVE;
         store.users.put(adminUser.id, adminUser);
 
         memberUser = new User();
-        memberUser.id = 2L;
+        memberUser.id = UUID.randomUUID();
         memberUser.username = "ada";
         memberUser.role = User.Role.MEMBER;
         memberUser.status = User.Status.ACTIVE;
@@ -104,8 +105,8 @@ class ApiKeyServiceTest {
         // Revoking key invalidates it
         assertTrue(service.revoke(created.id()));
         assertFalse(service.authenticate(created.secretKey()).isPresent());
-        assertFalse(service.listAll().getFirst().active());
-        assertFalse(service.revoke(9999L));
+        assertFalse(service.listAll().stream().filter(key -> key.id().equals(created.id())).findFirst().orElseThrow().active());
+        assertFalse(service.revoke(UUID.randomUUID()));
     }
 
     @Test
@@ -126,8 +127,8 @@ class ApiKeyServiceTest {
 
     private static final class InMemoryStore implements ApiKeyService.Store {
         private final AtomicLong seq = new AtomicLong(1);
-        private final Map<Long, User> users = new HashMap<>();
-        private final Map<Long, ApiKey> keys = new HashMap<>();
+        private final Map<UUID, User> users = new HashMap<>();
+        private final Map<UUID, ApiKey> keys = new HashMap<>();
 
         @Override
         public Optional<User> findUserByUsername(String username) {
@@ -137,12 +138,12 @@ class ApiKeyServiceTest {
         }
 
         @Override
-        public Optional<User> findUserById(Long id) {
+        public Optional<User> findUserById(UUID id) {
             return Optional.ofNullable(users.get(id));
         }
 
         @Override
-        public Map<Long, String> usernamesByIds(Set<Long> userIds) {
+        public Map<UUID, String> usernamesByIds(Set<UUID> userIds) {
             return userIds.stream()
                     .filter(users::containsKey)
                     .collect(Collectors.toMap(id -> id, id -> users.get(id).username));
@@ -156,7 +157,7 @@ class ApiKeyServiceTest {
         }
 
         @Override
-        public List<ApiKey> listByUserId(Long userId) {
+        public List<ApiKey> listByUserId(UUID userId) {
             return keys.values().stream()
                     .filter(key -> userId.equals(key.userId))
                     .sorted(Comparator.comparing((ApiKey key) -> key.id).reversed())
@@ -164,7 +165,7 @@ class ApiKeyServiceTest {
         }
 
         @Override
-        public Optional<ApiKey> findById(Long id) {
+        public Optional<ApiKey> findById(UUID id) {
             return Optional.ofNullable(keys.get(id));
         }
 
@@ -178,13 +179,13 @@ class ApiKeyServiceTest {
         @Override
         public void persist(ApiKey key) {
             if (key.id == null) {
-                key.id = seq.getAndIncrement();
+                key.id = UUID.randomUUID();
             }
             keys.put(key.id, key);
         }
 
         @Override
-        public void touchLastUsed(Long keyId, Instant timestamp) {
+        public void touchLastUsed(UUID keyId, Instant timestamp) {
             ApiKey key = keys.get(keyId);
             if (key != null) {
                 key.lastUsedAt = timestamp;

@@ -1,5 +1,6 @@
 package io.tidecheck.feature.auth.application.oidc;
 
+import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -172,7 +173,7 @@ class OidcAccountServiceTest {
 
         User addUser(String username, String email, User.Role role, User.Status status, String hash) {
             User user = new User();
-            user.id = seq.getAndIncrement();
+            user.id = UUID.randomUUID();
             user.username = username;
             user.email = email;
             user.role = role;
@@ -182,9 +183,9 @@ class OidcAccountServiceTest {
             return user;
         }
 
-        void addIdentity(Long userId, String issuer, String subject) {
+        void addIdentity(UUID userId, String issuer, String subject) {
             UserIdentity identity = new UserIdentity();
-            identity.id = seq.getAndIncrement();
+            identity.id = UUID.randomUUID();
             identity.userId = userId;
             identity.issuer = issuer;
             identity.subject = subject;
@@ -199,7 +200,7 @@ class OidcAccountServiceTest {
         }
 
         @Override
-        public Optional<User> findUserById(Long id) {
+        public Optional<User> findUserById(UUID id) {
             return users.stream().filter(u -> u.id.equals(id)).findFirst();
         }
 
@@ -211,7 +212,7 @@ class OidcAccountServiceTest {
         }
 
         @Override
-        public long countIdentitiesForUserAndIssuer(Long userId, String issuer) {
+        public long countIdentitiesForUserAndIssuer(UUID userId, String issuer) {
             return identities.stream()
                     .filter(i -> i.userId.equals(userId) && i.issuer.equals(issuer))
                     .count();
@@ -227,7 +228,7 @@ class OidcAccountServiceTest {
         @Override
         public void persistUser(User user) {
             if (user.id == null) {
-                user.id = seq.getAndIncrement();
+                user.id = UUID.randomUUID();
             }
             users.add(user);
         }
@@ -235,7 +236,7 @@ class OidcAccountServiceTest {
         @Override
         public void persistIdentity(UserIdentity identity) {
             if (identity.id == null) {
-                identity.id = seq.getAndIncrement();
+                identity.id = UUID.randomUUID();
             }
             identities.add(identity);
         }

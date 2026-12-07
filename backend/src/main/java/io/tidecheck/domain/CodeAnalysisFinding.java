@@ -1,5 +1,6 @@
 package io.tidecheck.domain;
 
+import java.util.UUID;
 import io.tidecheck.feature.scanning.domain.Severity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -13,7 +14,7 @@ import java.time.Instant;
 public class CodeAnalysisFinding extends IdentityEntity {
 
     @Column(name = "job_id", nullable = false)
-    public Long jobId;
+    public UUID jobId;
 
     @Column(name = "rule_id", nullable = false)
     public String ruleId;

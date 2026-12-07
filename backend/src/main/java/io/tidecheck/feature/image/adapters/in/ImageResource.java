@@ -1,5 +1,6 @@
 package io.tidecheck.feature.image.adapters.in;
 
+import java.util.UUID;
 import io.tidecheck.api.PageView;
 import io.tidecheck.api.PageQueryParams;
 import io.tidecheck.feature.image.application.ImageService;
@@ -46,7 +47,7 @@ public class ImageResource {
     @Operation(summary = "List tracked container images", description = "Returns paginated active tracked container images.")
     public PageView<ImageView> list(
             @BeanParam @Valid PageQueryParams query,
-            @QueryParam("registryId") Long registryId) {
+            @QueryParam("registryId") UUID registryId) {
         return imageService.listPage(
                 query.sortBy(), query.sortDir(), query.page(), query.size(), registryId);
     }
@@ -99,7 +100,7 @@ public class ImageResource {
     @Operation(summary = "Get tracked image details")
     @APIResponse(responseCode = "200", description = "Image details", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ImageView.class)))
     @APIResponse(responseCode = "404", description = "Image not found")
-    public Response get(@PathParam("id") Long id) {
+    public Response get(@PathParam("id") UUID id) {
         return imageService.find(id)
                 .map(view -> Response.ok(view).build())
                 .orElseGet(() -> notFound("image").build());
@@ -110,7 +111,7 @@ public class ImageResource {
     @Operation(summary = "Delete a tracked image")
     @APIResponse(responseCode = "204", description = "Image deleted")
     @APIResponse(responseCode = "404", description = "Image not found")
-    public Response delete(@PathParam("id") Long id) {
+    public Response delete(@PathParam("id") UUID id) {
         return imageService.delete(id)
                 ? Response.noContent().build()
                 : notFound("image").build();

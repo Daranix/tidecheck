@@ -221,7 +221,7 @@ public class AuthResource {
 
     @GET
     @Path("/sessions")
-    @APIResponse(responseCode = "200", description = "Active sessions of the caller")
+    @APIResponse(responseCode = "200", description = "Active sessions of the caller", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = SessionEntry[].class)))
     public Response listSessions(@Context HttpHeaders headers, @Context SecurityContext securityContext) {
         Optional<User> user = users.findByUsername(principalName(securityContext));
         if (user.isEmpty()) {

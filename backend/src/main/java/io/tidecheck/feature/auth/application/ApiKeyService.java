@@ -1,5 +1,6 @@
 package io.tidecheck.feature.auth.application;
 
+import java.util.UUID;
 import io.tidecheck.feature.auth.domain.ApiScope;
 import io.tidecheck.feature.auth.domain.AuthenticatedKey;
 import io.quarkus.narayana.jta.QuarkusTransaction;
@@ -39,7 +40,6 @@ public class ApiKeyService {
     private static final int SECRET_RANDOM_BYTES = 32;
     private static final int MAX_EXPIRY_DAYS = 3650;
     private static final Duration LAST_USED_THROTTLE = Duration.ofSeconds(60);
-    private static final SecureRandom RANDOM = new SecureRandom();
 
     public record CreateApiKeyRequest(
             @NotBlank(message = "API key name is required")
@@ -51,7 +51,7 @@ public class ApiKeyService {
     }
 
     public record ApiKeyView(
-            Long id,
+            UUID id,
             String name,
             String keyPrefix,
             String createdBy,
@@ -64,7 +64,7 @@ public class ApiKeyService {
     }
 
     public record CreatedApiKeyView(
-            Long id,
+            UUID id,
             String name,
             String keyPrefix,
             String secretKey,
@@ -77,21 +77,21 @@ public class ApiKeyService {
     interface Store {
         Optional<User> findUserByUsername(String username);
 
-        Optional<User> findUserById(Long id);
+        Optional<User> findUserById(UUID id);
 
-        Map<Long, String> usernamesByIds(Set<Long> userIds);
+        Map<UUID, String> usernamesByIds(Set<UUID> userIds);
 
         List<ApiKey> listAll();
 
-        List<ApiKey> listByUserId(Long userId);
+        List<ApiKey> listByUserId(UUID userId);
 
-        Optional<ApiKey> findById(Long id);
+        Optional<ApiKey> findById(UUID id);
 
         Optional<ApiKey> findByKeyHash(String keyHash);
 
         void persist(ApiKey key);
 
-        void touchLastUsed(Long keyId, Instant timestamp);
+        void touchLastUsed(UUID keyId, Instant timestamp);
     }
 
     private final Store store;
@@ -107,8 +107,8 @@ public class ApiKeyService {
 
     public List<ApiKeyView> listAll() {
         List<ApiKey> keys = store.listAll();
-        Set<Long> userIds = keys.stream().map(k -> k.userId).filter(Objects::nonNull).collect(Collectors.toSet());
-        Map<Long, String> usernames = userIds.isEmpty() ? Map.of() : store.usernamesByIds(userIds);
+        Set<UUID> userIds = keys.stream().map(k -> k.userId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<UUID, String> usernames = userIds.isEmpty() ? Map.of() : store.usernamesByIds(userIds);
         Instant now = Instant.now();
         return keys.stream()
                 .map(key -> toView(key, usernames.getOrDefault(key.userId, "admin"), now))
@@ -198,7 +198,7 @@ public class ApiKeyService {
     }
 
     @Transactional
-    public boolean revoke(Long id, String actor, boolean admin) {
+    public boolean revoke(UUID id, String actor, boolean admin) {
         if (id == null) {
             return false;
         }
@@ -220,7 +220,7 @@ public class ApiKeyService {
     }
 
     @Transactional
-    public boolean revoke(Long id) {
+    public boolean revoke(UUID id) {
         return revoke(id, null, true);
     }
 
@@ -300,13 +300,13 @@ public class ApiKeyService {
 
     private static String generatePrefixHex() {
         byte[] buf = new byte[PREFIX_RANDOM_BYTES];
-        RANDOM.nextBytes(buf);
+        new SecureRandom().nextBytes(buf);
         return HexFormat.of().formatHex(buf);
     }
 
     private static String generateSecretToken() {
         byte[] buf = new byte[SECRET_RANDOM_BYTES];
-        RANDOM.nextBytes(buf);
+        new SecureRandom().nextBytes(buf);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(buf);
     }
 
@@ -321,12 +321,12 @@ public class ApiKeyService {
         }
 
         @Override
-        public Optional<User> findUserById(Long id) {
+        public Optional<User> findUserById(UUID id) {
             return Optional.ofNullable(User.findById(id));
         }
 
         @Override
-        public Map<Long, String> usernamesByIds(Set<Long> userIds) {
+        public Map<UUID, String> usernamesByIds(Set<UUID> userIds) {
             return User.<User>list("id in ?1", userIds).stream()
                     .collect(Collectors.toMap(u -> u.id, u -> u.username, (a, b) -> a));
         }
@@ -337,12 +337,12 @@ public class ApiKeyService {
         }
 
         @Override
-        public List<ApiKey> listByUserId(Long userId) {
+        public List<ApiKey> listByUserId(UUID userId) {
             return ApiKey.list("userId = ?1 order by createdAt desc", userId);
         }
 
         @Override
-        public Optional<ApiKey> findById(Long id) {
+        public Optional<ApiKey> findById(UUID id) {
             return Optional.ofNullable(ApiKey.findById(id));
         }
 
@@ -357,7 +357,7 @@ public class ApiKeyService {
         }
 
         @Override
-        public void touchLastUsed(Long keyId, Instant timestamp) {
+        public void touchLastUsed(UUID keyId, Instant timestamp) {
             QuarkusTransaction.requiringNew().run(() -> {
                 ApiKey persisted = ApiKey.findById(keyId);
                 if (persisted != null) {

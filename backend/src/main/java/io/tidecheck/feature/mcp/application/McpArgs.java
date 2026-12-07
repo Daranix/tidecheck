@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.tidecheck.domain.Finding;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.Locale;
 
 /** Argument parsing shared by the MCP tool classes. */
@@ -101,5 +102,10 @@ public final class McpArgs {
 
     public static String truncate(String value, int max) {
         return value.length() <= max ? value : value.substring(0, max);
+    }
+
+    /** Parses a UUID argument; blank or missing values become {@code null}. */
+    public static UUID parseUuid(String value) {
+        return value == null || value.isBlank() ? null : UUID.fromString(value);
     }
 }

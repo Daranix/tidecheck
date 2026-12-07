@@ -1,5 +1,6 @@
 package io.tidecheck.api;
 
+import java.util.UUID;
 import io.tidecheck.feature.scanning.domain.Severity;
 import io.tidecheck.feature.scanning.ports.out.Scanner;
 import static io.restassured.RestAssured.given;
@@ -32,6 +33,9 @@ import io.tidecheck.domain.ScanJob;
 import io.tidecheck.feature.scanning.application.ScanJobService;
 import io.tidecheck.feature.scheduling.adapters.out.ScheduledScanTrigger;
 import jakarta.inject.Inject;
+import jakarta.persistence.EntityManager;
+import io.quarkus.narayana.jta.QuarkusTransaction;
+import org.junit.jupiter.api.BeforeEach;
 import jakarta.transaction.Transactional;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -58,7 +62,7 @@ class ApiIntegrationTest {
 
         @Override
         public Map<String, String> getConfigOverrides() {
-            return Map.of("quarkus.datasource.jdbc.url", "jdbc:sqlite::memory:");
+            return Map.of();
         }
     }
 
@@ -67,6 +71,35 @@ class ApiIntegrationTest {
 
     @Inject
     ScheduledScanTrigger scheduledScanTrigger;
+
+    @Inject
+    EntityManager em;
+
+    /**
+     * The test profile shares one in-memory SQLite database for the whole class, so each test
+     * starts from an empty state. The bootstrap admin (and its settings) is preserved because
+     * every test signs in as it.
+     */
+    @BeforeEach
+    void resetDatabase() {
+        QuarkusTransaction.requiringNew().run(() -> {
+            em.createNativeQuery("PRAGMA defer_foreign_keys = ON").executeUpdate();
+            List<String> keep = List.of("users", "user_identities", "app_settings", "flyway_schema_history");
+            @SuppressWarnings("unchecked")
+            List<String> tables = em.createNativeQuery(
+                    "select name from sqlite_master where type = 'table' and name not like 'sqlite_%'")
+                    .getResultList();
+            for (String table : tables) {
+                if (!keep.contains(table)) {
+                    em.createNativeQuery("delete from \"" + table + "\"").executeUpdate();
+                }
+            }
+            em.createNativeQuery(
+                    "delete from user_identities where user_id in (select id from users where username <> 'admin')")
+                    .executeUpdate();
+            em.createNativeQuery("delete from users where username <> 'admin'").executeUpdate();
+        });
+    }
 
     @Test
     void anonymousRequestIsDenied() {
@@ -80,7 +113,7 @@ class ApiIntegrationTest {
     @Test
     void unknownApiPathNeverServesHtml() {
         given()
-                .cookie("tidecheck_session", loginCookie())
+                .cookie("tc_access", loginCookie())
                 .when().get("/api/does-not-exist")
                 .then()
                 .statusCode(404);
@@ -265,7 +298,7 @@ class ApiIntegrationTest {
                 .when().post("/api/auth/login")
                 .then()
                 .statusCode(200)
-                .cookie("tidecheck_session", org.hamcrest.Matchers.not(equalTo("")))
+                .cookie("tc_access", org.hamcrest.Matchers.not(equalTo("")))
                 .body("username", equalTo("admin"))
                 .body("role", equalTo("ADMIN"));
     }
@@ -287,7 +320,7 @@ class ApiIntegrationTest {
                 .body("error", equalTo("unauthorized"));
 
         given()
-                .cookie("tidecheck_session", loginCookie())
+                .cookie("tc_access", loginCookie())
                 .when().get("/api/auth/me")
                 .then()
                 .statusCode(200)
@@ -301,8 +334,8 @@ class ApiIntegrationTest {
     void userManagementRoleGuardsAndRevocationWorkEndToEnd() {
         String adminCookie = loginCookie();
 
-        Integer memberId = given()
-                .cookie("tidecheck_session", adminCookie)
+        String memberId = given()
+                .cookie("tc_access", adminCookie)
                 .contentType("application/json")
                 .body(Map.of(
                         "username", "member-int",
@@ -317,7 +350,7 @@ class ApiIntegrationTest {
 
         // Duplicate username -> 409
         given()
-                .cookie("tidecheck_session", adminCookie)
+                .cookie("tc_access", adminCookie)
                 .contentType("application/json")
                 .body(Map.of(
                         "username", "member-int",
@@ -332,23 +365,23 @@ class ApiIntegrationTest {
         String memberCookie2 = loginCookie("member-int", "member-secret-123");
 
         // MEMBER receives 403 across /api/users verbs, keeps /api/images access
-        given().cookie("tidecheck_session", memberCookie1).when().get("/api/users").then().statusCode(403);
-        given().cookie("tidecheck_session", memberCookie1)
+        given().cookie("tc_access", memberCookie1).when().get("/api/users").then().statusCode(403);
+        given().cookie("tc_access", memberCookie1)
                 .contentType("application/json")
                 .body(Map.of("username", "x", "password", "valid-password-123"))
                 .when().post("/api/users").then().statusCode(403);
-        given().cookie("tidecheck_session", memberCookie1)
+        given().cookie("tc_access", memberCookie1)
                 .contentType("application/json")
                 .body(Map.of("role", "ADMIN"))
                 .when().patch("/api/users/" + memberId).then().statusCode(403);
-        given().cookie("tidecheck_session", memberCookie1)
+        given().cookie("tc_access", memberCookie1)
                 .when().delete("/api/users/" + memberId).then().statusCode(403);
-        given().cookie("tidecheck_session", memberCookie1)
+        given().cookie("tc_access", memberCookie1)
                 .when().get("/api/images").then().statusCode(200);
 
         // Self password change re-issues fresh cookie and invalidates other session
         String rotatedCookie = given()
-                .cookie("tidecheck_session", memberCookie1)
+                .cookie("tc_access", memberCookie1)
                 .contentType("application/json")
                 .body(Map.of(
                         "currentPassword", "member-secret-123",
@@ -358,14 +391,14 @@ class ApiIntegrationTest {
                 .statusCode(200)
                 .body("username", equalTo("member-int"))
                 .body("role", equalTo("MEMBER"))
-                .extract().cookie("tidecheck_session");
+                .extract().cookie("tc_access");
 
-        given().cookie("tidecheck_session", rotatedCookie).when().get("/api/auth/me").then().statusCode(200);
-        given().cookie("tidecheck_session", memberCookie2).when().get("/api/auth/me").then().statusCode(401);
+        given().cookie("tc_access", rotatedCookie).when().get("/api/auth/me").then().statusCode(200);
+        given().cookie("tc_access", memberCookie2).when().get("/api/auth/me").then().statusCode(401);
 
         // Self-service profile update (name and email) persists across /api/auth/me without rotating session
         given()
-                .cookie("tidecheck_session", rotatedCookie)
+                .cookie("tc_access", rotatedCookie)
                 .contentType("application/json")
                 .body(Map.of("displayName", "Member Operator", "email", "member-updated@acme.test"))
                 .when().patch("/api/auth/profile")
@@ -376,7 +409,7 @@ class ApiIntegrationTest {
                 .body("email", equalTo("member-updated@acme.test"));
 
         given()
-                .cookie("tidecheck_session", rotatedCookie)
+                .cookie("tc_access", rotatedCookie)
                 .when().get("/api/auth/me")
                 .then()
                 .statusCode(200)
@@ -384,7 +417,7 @@ class ApiIntegrationTest {
                 .body("email", equalTo("member-updated@acme.test"));
 
         given()
-                .cookie("tidecheck_session", adminCookie)
+                .cookie("tc_access", adminCookie)
                 .contentType("application/json")
                 .body(Map.of("displayName", "Admin", "email", "MEMBER-UPDATED@ACME.TEST"))
                 .when().patch("/api/auth/profile")
@@ -394,18 +427,18 @@ class ApiIntegrationTest {
 
         // Admin reset invalidates target session while admin stays authenticated
         given()
-                .cookie("tidecheck_session", adminCookie)
+                .cookie("tc_access", adminCookie)
                 .contentType("application/json")
                 .body(Map.of("password", "admin-reset-password-1"))
                 .when().post("/api/users/" + memberId + "/password")
                 .then()
                 .statusCode(204);
-        given().cookie("tidecheck_session", rotatedCookie).when().get("/api/auth/me").then().statusCode(401);
-        given().cookie("tidecheck_session", adminCookie).when().get("/api/users").then().statusCode(200);
+        given().cookie("tc_access", rotatedCookie).when().get("/api/auth/me").then().statusCode(401);
+        given().cookie("tc_access", adminCookie).when().get("/api/users").then().statusCode(200);
 
         // Disable rejects login
         given()
-                .cookie("tidecheck_session", adminCookie)
+                .cookie("tc_access", adminCookie)
                 .contentType("application/json")
                 .body(Map.of("status", "DISABLED"))
                 .when().patch("/api/users/" + memberId)
@@ -421,7 +454,7 @@ class ApiIntegrationTest {
 
         // Cleanup
         given()
-                .cookie("tidecheck_session", adminCookie)
+                .cookie("tc_access", adminCookie)
                 .when().delete("/api/users/" + memberId)
                 .then()
                 .statusCode(204);
@@ -431,7 +464,7 @@ class ApiIntegrationTest {
     void settingsAiProxyAndFindingExplanationWorkWithRoleGating() throws Exception {
         String adminCookie = loginCookie();
         given()
-                .cookie("tidecheck_session", adminCookie)
+                .cookie("tc_access", adminCookie)
                 .contentType("application/json")
                 .body(Map.of(
                         "username", "settings-member",
@@ -446,7 +479,7 @@ class ApiIntegrationTest {
 
         // Member can read settings but cannot mutate or test
         given()
-                .cookie("tidecheck_session", memberCookie)
+                .cookie("tc_access", memberCookie)
                 .when().get("/api/settings")
                 .then()
                 .statusCode(200)
@@ -454,47 +487,47 @@ class ApiIntegrationTest {
                 .body("ai.mode", equalTo("none"))
                 .body("capabilities.aiChat", equalTo(false));
 
-        given().cookie("tidecheck_session", memberCookie)
+        given().cookie("tc_access", memberCookie)
                 .contentType("application/json")
                 .body(Map.of("defaultScanners", List.of("trivy")))
                 .when().put("/api/settings/general")
                 .then().statusCode(403).body("error", equalTo("forbidden"));
 
-        given().cookie("tidecheck_session", memberCookie)
+        given().cookie("tc_access", memberCookie)
                 .contentType("application/json")
                 .body(Map.of("mode", "none"))
                 .when().put("/api/settings/ai")
                 .then().statusCode(403).body("error", equalTo("forbidden"));
 
-        given().cookie("tidecheck_session", memberCookie)
+        given().cookie("tc_access", memberCookie)
                 .when().post("/api/settings/ai/test")
                 .then().statusCode(403).body("error", equalTo("forbidden"));
 
         // Unsupported scanner rejected on general settings & scan trigger
-        given().cookie("tidecheck_session", adminCookie)
+        given().cookie("tc_access", adminCookie)
                 .contentType("application/json")
                 .body(Map.of("defaultScanners", List.of("nmap")))
                 .when().put("/api/settings/general")
                 .then().statusCode(400).body("fields.defaultScanners", notNullValue());
 
-        given().cookie("tidecheck_session", adminCookie)
+        given().cookie("tc_access", adminCookie)
                 .contentType("application/json")
                 .body(Map.of("imageId", fixture.imageId(), "scanners", List.of("nmap")))
                 .when().post("/api/scans")
                 .then().statusCode(400);
 
         // AI endpoints return 409 when mode=none, and 404 for unknown finding
-        given().cookie("tidecheck_session", memberCookie)
+        given().cookie("tc_access", memberCookie)
                 .contentType("application/json")
                 .body(Map.of("messages", List.of()))
                 .when().post("/api/ai/chat/completions")
                 .then().statusCode(409).body("error", equalTo("ai provider is not configured"));
 
-        given().cookie("tidecheck_session", memberCookie)
-                .when().post("/api/findings/999999/explain")
+        given().cookie("tc_access", memberCookie)
+                .when().post("/api/findings/" + UUID.randomUUID() + "/explain")
                 .then().statusCode(404).body("error", equalTo("finding not found"));
 
-        given().cookie("tidecheck_session", memberCookie)
+        given().cookie("tc_access", memberCookie)
                 .when().post("/api/findings/" + fixture.findingId() + "/explain")
                 .then().statusCode(409).body("error", equalTo("ai provider is not configured"));
 
@@ -522,7 +555,7 @@ class ApiIntegrationTest {
             String endpoint = "http://127.0.0.1:" + upstream.getAddress().getPort() + "/v1";
             String secret = "sk-integration-secret";
 
-            String settingsBody = given().cookie("tidecheck_session", adminCookie)
+            String settingsBody = given().cookie("tc_access", adminCookie)
                     .contentType("application/json")
                     .body(Map.of(
                             "mode", "openai-compatible",
@@ -539,12 +572,12 @@ class ApiIntegrationTest {
                     .extract().asString();
             org.junit.jupiter.api.Assertions.assertFalse(settingsBody.contains(secret));
 
-            given().cookie("tidecheck_session", adminCookie)
+            given().cookie("tc_access", adminCookie)
                     .when().post("/api/settings/ai/test")
                     .then().statusCode(200).body("ok", equalTo(true));
 
             String sseOut = given()
-                    .cookie("tidecheck_session", memberCookie)
+                    .cookie("tc_access", memberCookie)
                     .header("Authorization", "Bearer server-managed")
                     .contentType("application/json")
                     .body(Map.of("model", "gpt-4o", "stream", false, "messages", List.of()))
@@ -556,7 +589,7 @@ class ApiIntegrationTest {
             org.junit.jupiter.api.Assertions.assertTrue(sseOut.contains("Explained"));
             org.junit.jupiter.api.Assertions.assertTrue(seenModel.get().contains("\"gpt-4o-mini\""));
 
-            String explainOut = given().cookie("tidecheck_session", memberCookie)
+            String explainOut = given().cookie("tc_access", memberCookie)
                     .when().post("/api/findings/" + fixture.findingId() + "/explain")
                     .then()
                     .statusCode(200)
@@ -565,7 +598,7 @@ class ApiIntegrationTest {
             org.junit.jupiter.api.Assertions.assertEquals("Explained", explainOut);
         } finally {
             upstream.stop(0);
-            given().cookie("tidecheck_session", adminCookie)
+            given().cookie("tc_access", adminCookie)
                     .contentType("application/json")
                     .body(Map.of("mode", "none", "clearApiKey", true))
                     .when().put("/api/settings/ai")
@@ -576,7 +609,7 @@ class ApiIntegrationTest {
     @Test
     void registryTypesAreExposed() {
         given()
-                .cookie("tidecheck_session", loginCookie())
+                .cookie("tc_access", loginCookie())
                 .when().get("/api/registries/types")
                 .then()
                 .statusCode(200)
@@ -588,8 +621,8 @@ class ApiIntegrationTest {
     @Test
     void codeRepositoryContract() {
         String cookie = loginCookie();
-        Integer id = given()
-                .cookie("tidecheck_session", cookie)
+        String id = given()
+                .cookie("tc_access", cookie)
                 .contentType("application/json")
                 .body(Map.of(
                         "name", "Acme Source",
@@ -605,7 +638,7 @@ class ApiIntegrationTest {
                 .extract().path("id");
 
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .contentType("application/json")
                 .body(Map.of(
                         "name", "Acme Source",
@@ -621,8 +654,8 @@ class ApiIntegrationTest {
     @Test
     void codeAnalysisContracts() throws InterruptedException {
         String cookie = loginCookie();
-        Integer id = given()
-                .cookie("tidecheck_session", cookie)
+        String id = given()
+                .cookie("tc_access", cookie)
                 .contentType("application/json")
                 .body(Map.of(
                         "name", "Code Analysis Source",
@@ -634,7 +667,7 @@ class ApiIntegrationTest {
                 .extract().path("id");
 
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .contentType("application/json")
                 .body(Map.of(
                         "name", "Code Analysis Source",
@@ -644,15 +677,22 @@ class ApiIntegrationTest {
                 .then().statusCode(400)
                 .body("error", containsString("Branch"));
 
+        // The API rejects an invalid branch atomically, so force it in the database to exercise
+        // the analysis-time validation.
+        QuarkusTransaction.requiringNew().run(() -> {
+            CodeRepository repository = CodeRepository.findById(UUID.fromString(id));
+            repository.branch = "invalid branch";
+        });
+
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .when().post("/api/code-repositories/" + id + "/code-analysis")
                 .then()
                 .statusCode(400)
-                .body("error", containsString("branch"));
+                .body("error", containsString("Branch"));
 
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .contentType("application/json")
                 .body(Map.of(
                         "name", "Code Analysis Source",
@@ -661,8 +701,8 @@ class ApiIntegrationTest {
                 .when().put("/api/code-repositories/" + id)
                 .then().statusCode(200);
 
-        Integer jobId = given()
-                .cookie("tidecheck_session", cookie)
+        String jobId = given()
+                .cookie("tc_access", cookie)
                 .when().post("/api/code-repositories/" + id + "/code-analysis")
                 .then()
                 .statusCode(202)
@@ -675,7 +715,7 @@ class ApiIntegrationTest {
         for (int attempt = 0; attempt < 50
                 && ("QUEUED".equals(finalStatus) || "RUNNING".equals(finalStatus)); attempt++) {
             finalStatus = given()
-                    .cookie("tidecheck_session", cookie)
+                    .cookie("tc_access", cookie)
                     .when().get("/api/code-repositories/" + id + "/code-analysis/" + jobId)
                     .then().statusCode(200)
                     .extract().path("job.status");
@@ -687,7 +727,7 @@ class ApiIntegrationTest {
         assertEquals("FAILED", finalStatus);
 
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .when().get("/api/code-repositories/" + id + "/code-analysis")
                 .then()
                 .statusCode(200)
@@ -696,7 +736,7 @@ class ApiIntegrationTest {
                 .body("items.branch", hasItem("main"));
 
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .when().get("/api/code-repositories/" + id + "/code-analysis/" + jobId)
                 .then()
                 .statusCode(200)
@@ -705,7 +745,7 @@ class ApiIntegrationTest {
                 .body("findings", notNullValue());
 
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .when().get("/api/code-repositories/" + id + "/code-analysis/summary")
                 .then()
                 .statusCode(200)
@@ -715,8 +755,8 @@ class ApiIntegrationTest {
                 .body("inventory", nullValue());
 
         given()
-                .cookie("tidecheck_session", cookie)
-                .when().get("/api/code-repositories/999999/code-analysis/summary")
+                .cookie("tc_access", cookie)
+                .when().get("/api/code-repositories/" + UUID.randomUUID() + "/code-analysis/summary")
                 .then().statusCode(404);
     }
 
@@ -727,7 +767,7 @@ class ApiIntegrationTest {
 
         try {
             given()
-                    .cookie("tidecheck_session", cookie)
+                    .cookie("tc_access", cookie)
                     .queryParam("path", "src/auth.ts")
                     .when().get("/api/code-repositories/" + fixture.codeRepositoryId()
                             + "/code-analysis/" + fixture.jobId() + "/file")
@@ -743,17 +783,17 @@ class ApiIntegrationTest {
                     .body("findings[0].severity", equalTo("HIGH"));
 
             given()
-                    .cookie("tidecheck_session", cookie)
+                    .cookie("tc_access", cookie)
                     .queryParam("path", "src/clean.ts")
                     .when().get("/api/code-repositories/" + fixture.codeRepositoryId()
                             + "/code-analysis/" + fixture.jobId() + "/file")
                     .then().statusCode(404);
 
             given()
-                    .cookie("tidecheck_session", cookie)
+                    .cookie("tc_access", cookie)
                     .queryParam("path", "src/auth.ts")
                     .when().get("/api/code-repositories/" + fixture.codeRepositoryId()
-                            + "/code-analysis/999999/file")
+                            + "/code-analysis/" + UUID.randomUUID() + "/file")
                     .then().statusCode(404);
         } finally {
             // The suite shares one SQLite database, and other tests count every code finding.
@@ -773,19 +813,19 @@ class ApiIntegrationTest {
 
         try {
             given()
-                    .cookie("tidecheck_session", cookie)
+                    .cookie("tc_access", cookie)
                     .when().delete("/api/code-repositories/" + fixture.codeRepositoryId() + "/code-analysis/old")
                     .then()
                     .statusCode(200)
                     .body("deleted", equalTo(2));
 
             given()
-                    .cookie("tidecheck_session", cookie)
+                    .cookie("tc_access", cookie)
                     .when().get("/api/code-repositories/" + fixture.codeRepositoryId() + "/code-analysis")
                     .then()
                     .statusCode(200)
                     .body("items", hasSize(1))
-                    .body("items[0].id", equalTo(fixture.jobId().intValue()))
+                    .body("items[0].id", equalTo(fixture.jobId().toString()))
                     .body("items[0].status", equalTo("COMPLETED"));
 
             assertEquals(0, CodeAnalysisFinding.count("jobId", oldCompleted.id));
@@ -793,15 +833,15 @@ class ApiIntegrationTest {
             assertEquals(0, CodeAnalysisJob.count("id = ?1 or id = ?2", oldCompleted.id, oldFailed.id));
 
             given()
-                    .cookie("tidecheck_session", cookie)
+                    .cookie("tc_access", cookie)
                     .when().delete("/api/code-repositories/" + fixture.codeRepositoryId() + "/code-analysis/old")
                     .then()
                     .statusCode(200)
                     .body("deleted", equalTo(0));
 
             given()
-                    .cookie("tidecheck_session", cookie)
-                    .when().delete("/api/code-repositories/999999/code-analysis/old")
+                    .cookie("tc_access", cookie)
+                    .when().delete("/api/code-repositories/" + UUID.randomUUID() + "/code-analysis/old")
                     .then().statusCode(404);
         } finally {
             deleteCodeAnalysisJobs(oldCompleted.id, oldFailed.id);
@@ -816,15 +856,15 @@ class ApiIntegrationTest {
         persistDashboardFixture("integration/container-only:1.0");
 
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .when().get("/api/code-findings?page=1&size=1")
                 .then()
                 .statusCode(200)
                 .body("items", hasSize(1))
                 .body("items[0].source", equalTo("CODE"))
-                .body("items[0].codeRepositoryId", equalTo(fixture.codeRepositoryId().intValue()))
+                .body("items[0].codeRepositoryId", equalTo(fixture.codeRepositoryId().toString()))
                 .body("items[0].codeRepositoryName", equalTo("Code Findings Repository"))
-                .body("items[0].analysisJobId", equalTo(fixture.jobId().intValue()))
+                .body("items[0].analysisJobId", equalTo(fixture.jobId().toString()))
                 .body("items[0].filePath", equalTo("src/auth.ts"))
                 .body("items[0].startLine", equalTo(12))
                 .body("items[0].ruleId", equalTo("javascript.lang.security.audit.eval-detected"))
@@ -836,7 +876,7 @@ class ApiIntegrationTest {
                 .body("size", equalTo(1));
 
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .when().get("/api/findings")
                 .then()
                 .statusCode(200)
@@ -844,7 +884,7 @@ class ApiIntegrationTest {
                 .body("items.vulnId", not(hasItem("javascript.lang.security.audit.eval-detected")));
 
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .contentType("application/json")
                 .body(Map.of("status", "TRIAGED"))
                 .when().patch("/api/code-findings/" + fixture.secondFindingId() + "/status")
@@ -852,20 +892,20 @@ class ApiIntegrationTest {
                 .statusCode(204);
 
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .when().get("/api/code-findings?status=TRIAGED")
                 .then()
                 .statusCode(200)
                 .body("items", hasSize(1))
-                .body("items[0].id", equalTo(fixture.secondFindingId().intValue()))
+                .body("items[0].id", equalTo(fixture.secondFindingId().toString()))
                 .body("items[0].status", equalTo("TRIAGED"));
     }
 
     @Test
     void registryCrudAndValidationWorkEndToEnd() {
         String cookie = loginCookie();
-        Integer id = given()
-                .cookie("tidecheck_session", cookie)
+        String id = given()
+                .cookie("tc_access", cookie)
                 .contentType("application/json")
                 .body(Map.of(
                         "name", "wrong-docker-hub",
@@ -877,7 +917,7 @@ class ApiIntegrationTest {
                 .extract().path("id");
 
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .when().post("/api/registries/" + id + "/validate")
                 .then()
                 .statusCode(200)
@@ -885,7 +925,7 @@ class ApiIntegrationTest {
                 .body("message", containsString("does not match"));
 
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .contentType("application/json")
                 .body(Map.of(
                         "name", "wrong-docker-hub",
@@ -900,14 +940,14 @@ class ApiIntegrationTest {
                 .body("credentialFingerprint", nullValue());
 
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .when().get("/api/registries/" + id + "/catalog")
                 .then()
                 .statusCode(200)
                 .body("images", hasSize(0));
 
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .when().post("/api/registries/" + id + "/sync")
                 .then()
                 .statusCode(200)
@@ -915,7 +955,7 @@ class ApiIntegrationTest {
                 .body("added", equalTo(0));
 
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .when().delete("/api/registries/" + id)
                 .then()
                 .statusCode(204);
@@ -927,14 +967,14 @@ class ApiIntegrationTest {
         String cookie = loginCookie();
 
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .when().get("/api/images")
                 .then()
                 .statusCode(200)
                 .body("items.reference", hasItem("integration/images-list:1.0"));
 
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .contentType("application/json")
                 .body(Map.of("reference", "   ", "architecture", "amd64"))
                 .when().post("/api/images")
@@ -942,7 +982,7 @@ class ApiIntegrationTest {
                 .statusCode(400);
 
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .when().delete("/api/images/" + image.id)
                 .then()
                 .statusCode(204);
@@ -954,7 +994,7 @@ class ApiIntegrationTest {
         String cookie = loginCookie();
 
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .when().get("/api/dashboard")
                 .then()
                 .statusCode(200)
@@ -969,14 +1009,14 @@ class ApiIntegrationTest {
                 .body("charts.scannerActivity[0].scanner", notNullValue());
 
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .when().get("/api/findings?status=OPEN")
                 .then()
                 .statusCode(200)
                 .body("items.vulnId", hasItem("CVE-2026-9999"));
 
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .contentType("application/json")
                 .body(Map.of("status", "   "))
                 .when().patch("/api/findings/" + fixture.findingId() + "/status")
@@ -984,7 +1024,7 @@ class ApiIntegrationTest {
                 .statusCode(400);
 
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .contentType("application/json")
                 .body(Map.of("status", "TRIAGED"))
                 .when().patch("/api/findings/" + fixture.findingId() + "/status")
@@ -998,8 +1038,8 @@ class ApiIntegrationTest {
         Image secondImage = persistImage("integration/schedule-target-two:1.0");
         String cookie = loginCookie();
 
-        Integer scheduleId = given()
-                .cookie("tidecheck_session", cookie)
+        String scheduleId = given()
+                .cookie("tc_access", cookie)
                 .contentType("application/json")
                 .body(Map.of(
                         "name", "integration-nightly",
@@ -1013,7 +1053,7 @@ class ApiIntegrationTest {
                 .extract().path("id");
 
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .contentType("application/json")
                 .body(Map.of(
                         "name", "integration-nightly",
@@ -1034,8 +1074,8 @@ class ApiIntegrationTest {
         allImagesPayload.put("scanners", List.of("trivy"));
         allImagesPayload.put("enabled", true);
 
-        Integer allImagesScheduleId = given()
-                .cookie("tidecheck_session", cookie)
+        String allImagesScheduleId = given()
+                .cookie("tc_access", cookie)
                 .contentType("application/json")
                 .body(allImagesPayload)
                 .when().post("/api/schedules")
@@ -1052,7 +1092,7 @@ class ApiIntegrationTest {
         updateToAllPayload.put("enabled", false);
 
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .contentType("application/json")
                 .body(updateToAllPayload)
                 .when().put("/api/schedules/" + scheduleId)
@@ -1061,24 +1101,24 @@ class ApiIntegrationTest {
                 .body("imageId", nullValue());
 
         org.junit.jupiter.api.Assertions.assertTrue(
-                scheduledScanTrigger.fire(allImagesScheduleId.longValue(), Instant.now()));
+                scheduledScanTrigger.fire(UUID.fromString(allImagesScheduleId), Instant.now()));
 
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .when().get("/api/schedules/" + allImagesScheduleId + "/runs")
                 .then()
                 .statusCode(200)
-                .body("items.imageId", hasItem(image.id.intValue()))
-                .body("items.imageId", hasItem(secondImage.id.intValue()));
+                .body("items.imageId", hasItem(image.id.toString()))
+                .body("items.imageId", hasItem(secondImage.id.toString()));
 
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .when().get("/api/schedules/" + scheduleId + "/runs")
                 .then()
                 .statusCode(200);
 
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .contentType("application/json")
                 .body(Map.of("imageId", image.id, "scanners", List.of("trivy")))
                 .when().post("/api/scans")
@@ -1087,13 +1127,13 @@ class ApiIntegrationTest {
                 .body("imageReference", equalTo("integration/schedule-target:1.0"));
 
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .when().delete("/api/schedules/" + allImagesScheduleId)
                 .then()
                 .statusCode(204);
 
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .when().delete("/api/schedules/" + scheduleId)
                 .then()
                 .statusCode(204);
@@ -1120,38 +1160,38 @@ class ApiIntegrationTest {
         String cookie = loginCookie();
 
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .when().get("/api/scans/overview")
                 .then()
                 .statusCode(200)
-                .body("items.find { it.imageId == " + unscanned.id + " }.scanCount", equalTo(0))
-                .body("items.find { it.imageId == " + unscanned.id + " }.lastJob", nullValue())
-                .body("items.find { it.imageId == " + fixture.imageId() + " }.scanCount", equalTo(2))
-                .body("items.find { it.imageId == " + fixture.imageId() + " }.lastJob.status", equalTo("FAILED"))
-                .body("items.find { it.imageId == " + fixture.imageId() + " }.lastJob.errorMessage",
+                .body("items.find { it.imageId == '" + unscanned.id + "' }.scanCount", equalTo(0))
+                .body("items.find { it.imageId == '" + unscanned.id + "' }.lastJob", nullValue())
+                .body("items.find { it.imageId == '" + fixture.imageId() + "' }.scanCount", equalTo(2))
+                .body("items.find { it.imageId == '" + fixture.imageId() + "' }.lastJob.status", equalTo("FAILED"))
+                .body("items.find { it.imageId == '" + fixture.imageId() + "' }.lastJob.errorMessage",
                         containsString("trivy: boom"));
 
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .when().get("/api/scans?imageId=" + fixture.imageId())
                 .then()
                 .statusCode(200)
                 .body("items", hasSize(2))
-                .body("items[0].id", equalTo(fixture.latestJobId().intValue()))
-                .body("items[1].id", equalTo(fixture.olderJobId().intValue()))
+                .body("items[0].id", equalTo(fixture.latestJobId().toString()))
+                .body("items[1].id", equalTo(fixture.olderJobId().toString()))
                 .body("page", equalTo(1))
                 .body("totalItems", equalTo(2));
 
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .when().get("/api/scans?imageId=" + fixture.imageId() + "&limit=1")
                 .then()
                 .statusCode(200)
                 .body("items", hasSize(1));
 
         given()
-                .cookie("tidecheck_session", cookie)
-                .when().get("/api/scans?imageId=999999")
+                .cookie("tc_access", cookie)
+                .when().get("/api/scans?imageId=" + UUID.randomUUID())
                 .then()
                 .statusCode(404)
                 .body("error", equalTo("image not found"));
@@ -1160,18 +1200,18 @@ class ApiIntegrationTest {
     @Test
     void interruptedRunningJobsAreRecoveredAsFailures() {
         Image image = persistImage("integration/stale-scan:1.0");
-        Long jobId = persistRunningJob(image.id);
+        UUID jobId = persistRunningJob(image.id);
         jobService.recoverStale();
         String cookie = loginCookie();
 
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .when().get("/api/scans?imageId=" + image.id)
                 .then()
                 .statusCode(200)
-                .body("items.find { it.id == " + jobId + " }.status", equalTo("FAILED"))
-                .body("items.find { it.id == " + jobId + " }.errorMessage", containsString("interrupted"))
-                .body("items.find { it.id == " + jobId + " }.finishedAt", notNullValue());
+                .body("items.find { it.id == '" + jobId + "' }.status", equalTo("FAILED"))
+                .body("items.find { it.id == '" + jobId + "' }.errorMessage", containsString("interrupted"))
+                .body("items.find { it.id == '" + jobId + "' }.finishedAt", notNullValue());
     }
 
     @Test
@@ -1180,7 +1220,7 @@ class ApiIntegrationTest {
         String cookie = loginCookie();
 
         given()
-                .cookie("tidecheck_session", cookie)
+                .cookie("tc_access", cookie)
                 .contentType("application/json")
                 .body(Map.of(
                         "name", "bad-schedule",
@@ -1197,7 +1237,7 @@ class ApiIntegrationTest {
     void adminApiKeysMcpEndpointAndSwaggerWorkEndToEnd() {
         String adminCookie = loginCookie();
         given()
-                .cookie("tidecheck_session", adminCookie)
+                .cookie("tc_access", adminCookie)
                 .contentType("application/json")
                 .body(Map.of(
                         "username", "mcp-member",
@@ -1208,32 +1248,35 @@ class ApiIntegrationTest {
                 .statusCode(201);
         String memberCookie = loginCookie("mcp-member", "member-mcp-secret-123");
 
-        // API keys are strictly admin-only
-        given().cookie("tidecheck_session", memberCookie)
+        // Any authenticated account manages its own PATs
+        given().cookie("tc_access", memberCookie)
                 .when().get("/api/api-keys")
-                .then().statusCode(403).body("error", equalTo("forbidden"));
-        given().cookie("tidecheck_session", memberCookie)
+                .then().statusCode(200);
+        given().cookie("tc_access", memberCookie)
                 .contentType("application/json")
-                .body(Map.of("name", "member-forbidden"))
+                .body(Map.of("name", "member-pat", "scopes", List.of("rest:read")))
                 .when().post("/api/api-keys")
-                .then().statusCode(403).body("error", equalTo("forbidden"));
+                .then().statusCode(201);
 
-        // Admin creates an API key and receives secret once
+        // Admin creates an API key and receives the secret once
         var createResp = given()
-                .cookie("tidecheck_session", adminCookie)
+                .cookie("tc_access", adminCookie)
                 .contentType("application/json")
-                .body(Map.of("name", "integration-mcp-client", "expiresInDays", 30))
+                .body(Map.of(
+                        "name", "integration-mcp-client",
+                        "expiresInDays", 30,
+                        "scopes", List.of("rest:read", "rest:write", "mcp:read", "mcp:scan", "mcp:triage", "mcp:schedule")))
                 .when().post("/api/api-keys")
                 .then()
                 .statusCode(201)
                 .body("name", equalTo("integration-mcp-client"))
                 .body("secretKey", containsString("tc_"))
                 .extract();
-        Integer keyId = createResp.path("id");
+        String keyId = createResp.path("id");
         String secretKey = createResp.path("secretKey");
 
         // Listed keys never leak plaintext secretKey
-        String listBody = given().cookie("tidecheck_session", adminCookie)
+        String listBody = given().cookie("tc_access", adminCookie)
                 .when().get("/api/api-keys")
                 .then()
                 .statusCode(200)
@@ -1242,17 +1285,37 @@ class ApiIntegrationTest {
         org.junit.jupiter.api.Assertions.assertFalse(listBody.contains(secretKey));
 
         // API key authenticates against /api/mcp and /api/** via Bearer and X-API-Key
-        given()
+        String mcpSession = given()
                 .header("Authorization", "Bearer " + secretKey)
+                .header("Accept", "application/json, text/event-stream")
                 .contentType("application/json")
-                .body(Map.of("jsonrpc", "2.0", "id", 1, "method", "initialize", "params", Map.of()))
+                .body(Map.of(
+                        "jsonrpc", "2.0",
+                        "id", 1,
+                        "method", "initialize",
+                        "params", Map.of(
+                                "protocolVersion", "2025-03-26",
+                                "clientInfo", Map.of("name", "integration-test", "version", "1"))))
                 .when().post("/api/mcp")
                 .then()
                 .statusCode(200)
-                .body("result.serverInfo.name", equalTo("tidecheck-mcp"));
+                .body("result.serverInfo.name", equalTo("tidecheck-mcp"))
+                .extract().header("Mcp-Session-Id");
+
+        given()
+                .header("Authorization", "Bearer " + secretKey)
+                .header("Mcp-Session-Id", mcpSession)
+                .header("Accept", "application/json, text/event-stream")
+                .contentType("application/json")
+                .body(Map.of("jsonrpc", "2.0", "method", "notifications/initialized"))
+                .when().post("/api/mcp")
+                .then()
+                .statusCode(202);
 
         given()
                 .header("X-API-Key", secretKey)
+                .header("Mcp-Session-Id", mcpSession)
+                .header("Accept", "application/json, text/event-stream")
                 .contentType("application/json")
                 .body(Map.of("jsonrpc", "2.0", "id", 2, "method", "tools/list", "params", Map.of()))
                 .when().post("/api/mcp")
@@ -1265,6 +1328,8 @@ class ApiIntegrationTest {
         FixtureIds fixture = persistDashboardFixture("integration/mcp-target:1.0");
         given()
                 .header("Authorization", "Bearer " + secretKey)
+                .header("Mcp-Session-Id", mcpSession)
+                .header("Accept", "application/json, text/event-stream")
                 .contentType("application/json")
                 .body(Map.of(
                         "jsonrpc", "2.0",
@@ -1273,6 +1338,7 @@ class ApiIntegrationTest {
                         "params", Map.of(
                                 "name", "search_findings",
                                 "arguments", Map.of("scanJobId", fixture.jobId(), "q", "openssl"))))
+                .log().ifValidationFails()
                 .when().post("/api/mcp")
                 .then()
                 .statusCode(200)
@@ -1285,7 +1351,7 @@ class ApiIntegrationTest {
                 .when().get("/api/scans/" + fixture.jobId())
                 .then()
                 .statusCode(200)
-                .body("id", equalTo(fixture.jobId().intValue()))
+                .body("id", equalTo(fixture.jobId().toString()))
                 .body("status", equalTo("COMPLETED"));
 
         given()
@@ -1297,7 +1363,7 @@ class ApiIntegrationTest {
 
         // Revoking key immediately blocks further MCP/API calls
         given()
-                .cookie("tidecheck_session", adminCookie)
+                .cookie("tc_access", adminCookie)
                 .when().delete("/api/api-keys/" + keyId)
                 .then()
                 .statusCode(204);
@@ -1315,7 +1381,6 @@ class ApiIntegrationTest {
                 .when().get("/q/openapi?format=json")
                 .then()
                 .statusCode(200)
-                .body(containsString("/api/mcp"))
                 .body(containsString("/api/api-keys"));
 
         given()
@@ -1446,7 +1511,7 @@ class ApiIntegrationTest {
 
     @Transactional
     CodeAnalysisJob persistOldCodeAnalysisJob(
-            Long codeRepositoryId, CodeAnalysisJob.Status status, Instant createdAt) {
+            UUID codeRepositoryId, CodeAnalysisJob.Status status, Instant createdAt) {
         CodeAnalysisJob job = new CodeAnalysisJob();
         job.codeRepositoryId = codeRepositoryId;
         job.status = status;
@@ -1474,8 +1539,8 @@ class ApiIntegrationTest {
     }
 
     @Transactional
-    void deleteCodeAnalysisJobs(Long... jobIds) {
-        for (Long jobId : jobIds) {
+    void deleteCodeAnalysisJobs(UUID... jobIds) {
+        for (UUID jobId : jobIds) {
             CodeAnalysisFinding.delete("jobId", jobId);
             CodeAnalysisFileContent.delete("jobId", jobId);
             CodeAnalysisFile.delete("jobId", jobId);
@@ -1484,7 +1549,7 @@ class ApiIntegrationTest {
     }
 
     @Transactional
-    void deleteCodeAnalysisFixture(Long codeRepositoryId, Long jobId) {
+    void deleteCodeAnalysisFixture(UUID codeRepositoryId, UUID jobId) {
         CodeAnalysisFinding.delete("jobId", jobId);
         CodeAnalysisFileContent.delete("jobId", jobId);
         CodeAnalysisFile.delete("jobId", jobId);
@@ -1519,7 +1584,7 @@ class ApiIntegrationTest {
     }
 
     @Transactional
-    Long persistRunningJob(Long imageId) {
+    UUID persistRunningJob(UUID imageId) {
         ScanJob job = new ScanJob();
         job.imageId = imageId;
         job.status = ScanJob.Status.RUNNING;
@@ -1530,18 +1595,18 @@ class ApiIntegrationTest {
         return job.id;
     }
 
-    private record FixtureIds(Long imageId, Long jobId, Long findingId) {
+    private record FixtureIds(UUID imageId, UUID jobId, UUID findingId) {
     }
 
     private record CodeFindingFixture(
-            Long codeRepositoryId, Long jobId, Long firstFindingId, Long secondFindingId) {
+            UUID codeRepositoryId, UUID jobId, UUID firstFindingId, UUID secondFindingId) {
     }
 
     private record CodeAnalysisFileFixture(
-            Long codeRepositoryId, Long jobId, Long findingId) {
+            UUID codeRepositoryId, UUID jobId, UUID findingId) {
     }
 
-    private record OverviewFixture(Long imageId, Long olderJobId, Long latestJobId) {
+    private record OverviewFixture(UUID imageId, UUID olderJobId, UUID latestJobId) {
     }
 
     private static String loginCookie() {
@@ -1554,6 +1619,6 @@ class ApiIntegrationTest {
                 .body(Map.of("username", username, "password", password))
                 .when().post("/api/auth/login")
                 .then().statusCode(200)
-                .extract().cookie("tidecheck_session");
+                .extract().cookie("tc_access");
     }
 }

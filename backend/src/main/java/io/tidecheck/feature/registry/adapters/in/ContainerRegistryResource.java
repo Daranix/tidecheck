@@ -1,5 +1,6 @@
 package io.tidecheck.feature.registry.adapters.in;
 
+import java.util.UUID;
 import io.tidecheck.api.PageView;
 import io.tidecheck.api.PageQueryParams;
 import io.tidecheck.domain.ContainerRegistry;
@@ -78,7 +79,7 @@ public class ContainerRegistryResource {
     @Consumes(MediaType.APPLICATION_JSON)
     @APIResponse(responseCode = "200", description = "Registry updated", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ContainerRegistryView.class)))
     @APIResponse(responseCode = "404", description = "Registry not found")
-    public Response update(@PathParam("id") Long id, @Valid CreateContainerRegistry request) {
+    public Response update(@PathParam("id") UUID id, @Valid CreateContainerRegistry request) {
         return registryService.update(id, request)
                 .map(view -> Response.ok(view).build())
                 .orElseGet(() -> notFound("registry").build());
@@ -88,7 +89,7 @@ public class ContainerRegistryResource {
     @Path("/{id}")
     @APIResponse(responseCode = "204", description = "Registry deleted")
     @APIResponse(responseCode = "404", description = "Registry not found")
-    public Response delete(@PathParam("id") Long id) {
+    public Response delete(@PathParam("id") UUID id) {
         return registryService.delete(id)
                 ? Response.noContent().build()
                 : notFound("registry").build();
@@ -98,7 +99,7 @@ public class ContainerRegistryResource {
     @Path("/{id}/validate")
     @APIResponse(responseCode = "200", description = "Registry validated", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ContainerRegistryService.ValidationView.class)))
     @APIResponse(responseCode = "404", description = "Registry not found")
-    public Response validate(@PathParam("id") Long id) {
+    public Response validate(@PathParam("id") UUID id) {
         return registryService.validate(id)
                 .map(view -> Response.ok(view).build())
                 .orElseGet(() -> notFound("registry").build());
@@ -108,7 +109,7 @@ public class ContainerRegistryResource {
     @Path("/{id}/catalog")
     @APIResponse(responseCode = "200", description = "Discovered untracked images", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = RegistryCatalogService.CatalogResult.class)))
     @APIResponse(responseCode = "404", description = "Registry not found")
-    public Response catalog(@PathParam("id") Long id) {
+    public Response catalog(@PathParam("id") UUID id) {
         ContainerRegistry registry = ContainerRegistry.findById(id);
         if (registry == null) {
             return notFound("registry").build();
@@ -127,7 +128,7 @@ public class ContainerRegistryResource {
     @APIResponse(responseCode = "200", description = "Available image tags", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = Map.class)))
     @APIResponse(responseCode = "400", description = "Missing image query parameter")
     @APIResponse(responseCode = "404", description = "Registry not found")
-    public Response catalogTags(@PathParam("id") Long id, @QueryParam("image") String image) {
+    public Response catalogTags(@PathParam("id") UUID id, @QueryParam("image") String image) {
         ContainerRegistry registry = ContainerRegistry.findById(id);
         if (registry == null) {
             return notFound("registry").build();
@@ -145,7 +146,7 @@ public class ContainerRegistryResource {
     @Path("/{id}/sync")
     @APIResponse(responseCode = "200", description = "Registry catalog synchronized", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = SyncResult.class)))
     @APIResponse(responseCode = "404", description = "Registry not found")
-    public Response sync(@PathParam("id") Long id) {
+    public Response sync(@PathParam("id") UUID id) {
         ContainerRegistry registry = ContainerRegistry.findById(id);
         if (registry == null) {
             return notFound("registry").build();

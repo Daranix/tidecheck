@@ -1,5 +1,6 @@
 package io.tidecheck.domain;
 
+import java.util.UUID;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
@@ -10,7 +11,7 @@ import jakarta.persistence.Table;
 public class CodeAnalysisFile extends IdentityEntity {
 
     @Column(name = "job_id", nullable = false)
-    public Long jobId;
+    public UUID jobId;
 
     @Column(name = "file_path", nullable = false)
     public String filePath;

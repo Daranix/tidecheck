@@ -1,5 +1,6 @@
 package io.tidecheck.domain;
 
+import java.util.UUID;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -12,7 +13,7 @@ import java.time.Instant;
 public class CodeAnalysisJob extends IdentityEntity {
 
     @Column(name = "code_repository_id", nullable = false)
-    public Long codeRepositoryId;
+    public UUID codeRepositoryId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)

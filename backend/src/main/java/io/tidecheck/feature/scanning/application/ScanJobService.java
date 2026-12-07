@@ -1,5 +1,7 @@
 package io.tidecheck.feature.scanning.application;
 
+import io.tidecheck.domain.UuidValues;
+import java.util.UUID;
 import io.tidecheck.feature.scheduling.application.WorkerIdentity;
 import io.tidecheck.feature.scanning.domain.ScanQueued;
 import io.tidecheck.feature.scanning.ports.out.Scanner;
@@ -36,8 +38,8 @@ public class ScanJobService {
     private final Event<ScanQueued> scanQueued;
 
     @Transactional
-    public ScanJob enqueue(Long imageId, List<String> scanners, String triggeredBy, Long scheduleId) {
-        if (imageId == null || imageId <= 0) {
+    public ScanJob enqueue(UUID imageId, List<String> scanners, String triggeredBy, UUID scheduleId) {
+        if (imageId == null) {
             throw new IllegalArgumentException("Valid imageId is required");
         }
         if (Image.findById(imageId) == null) {
@@ -98,7 +100,7 @@ public class ScanJobService {
     }
 
     @Transactional
-    public void finish(Long jobId, byte[] rawReport, boolean succeeded, List<String> warnings) {
+    public void finish(UUID jobId, byte[] rawReport, boolean succeeded, List<String> warnings) {
         ScanJob job = ScanJob.findById(jobId);
         if (job == null) {
             return;
@@ -186,16 +188,15 @@ public class ScanJobService {
     }
 
     /** Number of jobs per image, resolved with a single grouped query. */
-    public Map<Long, Long> countsByImage() {
+    public Map<UUID, Long> countsByImage() {
         List<Object[]> rows = ScanJob.getEntityManager()
                 .createQuery("select j.imageId, count(j) from ScanJob j group by j.imageId", Object[].class)
                 .getResultList();
-        Map<Long, Long> counts = new HashMap<>();
+        Map<UUID, Long> counts = new HashMap<>();
         for (Object[] row : rows) {
-            if (row != null && row.length >= 2
-                    && row[0] instanceof Number imageId
-                    && row[1] instanceof Number count) {
-                counts.put(imageId.longValue(), count.longValue());
+            UUID imageId = row == null || row.length < 2 ? null : UuidValues.from(row[0]);
+            if (imageId != null && row[1] instanceof Number count) {
+                counts.put(imageId, count.longValue());
             }
         }
         return counts;
@@ -207,21 +208,21 @@ public class ScanJobService {
                 .list();
     }
 
-    public List<ScanJob> historyBySchedule(Long scheduleId) {
+    public List<ScanJob> historyBySchedule(UUID scheduleId) {
         return ScanJob.find("scheduleId", Sort.by("id").descending(), scheduleId)
                 .page(0, 100)
                 .list();
     }
 
-    public List<ScanJob> history(Long imageId) {
+    public List<ScanJob> history(UUID imageId) {
         return history(imageId, DEFAULT_HISTORY_LIMIT);
     }
 
-    public List<ScanJob> history(Long imageId, int limit) {
+    public List<ScanJob> history(UUID imageId, int limit) {
         return history(imageId, limit, null, null);
     }
 
-    public List<ScanJob> history(Long imageId, int limit, String sortBy, String sortDir) {
+    public List<ScanJob> history(UUID imageId, int limit, String sortBy, String sortDir) {
         String field = switch (sortBy == null ? "" : sortBy.trim()) {
             case "id" -> "id";
             case "status" -> "status";
@@ -243,9 +244,9 @@ public class ScanJobService {
 
     /** Removes all finished (COMPLETED/FAILED) scan jobs and their findings for an image. */
     @Transactional
-    public List<Long> clearFinishedForImage(Long imageId) {
+    public List<UUID> clearFinishedForImage(UUID imageId) {
         List<ScanJob.Status> finishedStatuses = List.of(ScanJob.Status.COMPLETED, ScanJob.Status.FAILED);
-        List<Long> jobIds = ScanJob.<ScanJob>list("imageId = ?1 and status in ?2", imageId, finishedStatuses)
+        List<UUID> jobIds = ScanJob.<ScanJob>list("imageId = ?1 and status in ?2", imageId, finishedStatuses)
                 .stream()
                 .map(job -> job.id)
                 .toList();
@@ -262,8 +263,8 @@ public class ScanJobService {
     }
 
     /** Batch-resolves image references for a list of jobs without N+1 queries. */
-    public Map<Long, String> imageReferencesFor(List<ScanJob> jobs) {
-        Set<Long> imageIds = jobs.stream()
+    public Map<UUID, String> imageReferencesFor(List<ScanJob> jobs) {
+        Set<UUID> imageIds = jobs.stream()
                 .map(job -> job.imageId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());

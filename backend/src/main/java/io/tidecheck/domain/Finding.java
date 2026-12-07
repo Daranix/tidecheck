@@ -1,5 +1,6 @@
 package io.tidecheck.domain;
 
+import java.util.UUID;
 import io.tidecheck.feature.scanning.domain.Severity;
 import io.tidecheck.feature.scanning.ports.out.Scanner;
 import jakarta.persistence.Column;
@@ -14,7 +15,7 @@ import java.time.Instant;
 public class Finding extends IdentityEntity {
 
     @Column(name = "scan_job_id", nullable = false)
-    public Long scanJobId;
+    public UUID scanJobId;
 
     @Column(nullable = false)
     public String scanner;

@@ -50,7 +50,7 @@ class OidcFlowIntegrationTest {
         assertNotNull(firstCookie);
 
         given()
-                .cookie("tidecheck_session", firstCookie)
+                .cookie("tc_access", firstCookie)
                 .when().get("/api/auth/me")
                 .then()
                 .statusCode(200)
@@ -60,14 +60,14 @@ class OidcFlowIntegrationTest {
                 .body("hasPassword", equalTo(false));
 
         given()
-                .cookie("tidecheck_session", firstCookie)
+                .cookie("tc_access", firstCookie)
                 .when().get("/api/users")
                 .then()
                 .statusCode(403)
                 .body("error", equalTo("forbidden"));
 
         given()
-                .cookie("tidecheck_session", firstCookie)
+                .cookie("tc_access", firstCookie)
                 .contentType("application/json")
                 .body(Map.of("currentPassword", "any", "newPassword", "valid-new-password-1"))
                 .when().post("/api/auth/password")
@@ -80,7 +80,7 @@ class OidcFlowIntegrationTest {
         assertNotNull(secondCookie);
 
         given()
-                .cookie("tidecheck_session", secondCookie)
+                .cookie("tc_access", secondCookie)
                 .when().get("/api/auth/me")
                 .then()
                 .statusCode(200)
@@ -144,7 +144,7 @@ class OidcFlowIntegrationTest {
                 .extract().response();
 
         assertEquals("/", URI.create(finalLogin.getHeader("Location")).getPath());
-        String sessionCookie = finalLogin.getCookie("tidecheck_session");
+        String sessionCookie = finalLogin.getCookie("tc_access");
         assertTrue(sessionCookie != null && !sessionCookie.isBlank());
         return sessionCookie;
     }

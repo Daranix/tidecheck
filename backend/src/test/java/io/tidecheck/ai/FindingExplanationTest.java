@@ -1,5 +1,6 @@
 package io.tidecheck.ai;
 
+import java.util.UUID;
 import io.tidecheck.feature.scanning.domain.Severity;
 import io.tidecheck.feature.scanning.ports.out.Scanner;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -40,7 +41,7 @@ class FindingExplanationTest {
                 id -> Optional.empty());
         FindingResource resource = new FindingResource(mock(TriageUseCase.class), svc);
 
-        Response notFound = resource.explain(999L);
+        Response notFound = resource.explain(UUID.randomUUID());
         assertEquals(404, notFound.getStatus());
         assertEquals(Map.of("error", "finding not found"), notFound.getEntity());
 
@@ -53,7 +54,7 @@ class FindingExplanationTest {
         when(settings.ai()).thenReturn(new SettingsService.AiProviderSettingsView(
                 AiProviderMode.NONE, "", "", "", false, "medium", false));
 
-        Response disabledResp = new FindingResource(mock(TriageUseCase.class), disabledSvc).explain(42L);
+        Response disabledResp = new FindingResource(mock(TriageUseCase.class), disabledSvc).explain(UUID.randomUUID());
         assertEquals(409, disabledResp.getStatus());
         assertEquals(Map.of("error", "ai provider is not configured"), disabledResp.getEntity());
     }
@@ -114,7 +115,7 @@ class FindingExplanationTest {
                     id -> Optional.of(new FindingExplanationService.FindingContext(finding, "nginx:1.25", "amd64")));
             FindingResource resource = new FindingResource(mock(TriageUseCase.class), svc);
 
-            Response response = resource.explain(42L);
+            Response response = resource.explain(UUID.randomUUID());
             assertEquals(200, response.getStatus());
             assertTrue(response.getMediaType().toString().startsWith("text/plain"));
 
@@ -136,8 +137,8 @@ class FindingExplanationTest {
 
     private static Finding sampleFinding(String detail) {
         Finding finding = new Finding();
-        finding.id = 42L;
-        finding.scanJobId = 7L;
+        finding.id = UUID.randomUUID();
+        finding.scanJobId = UUID.randomUUID();
         finding.scanner = "trivy";
         finding.vulnId = "CVE-2023-1234";
         finding.severity = Finding.Severity.HIGH;

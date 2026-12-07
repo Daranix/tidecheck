@@ -1,5 +1,6 @@
 package io.tidecheck.feature.triage.adapters.in;
 
+import java.util.UUID;
 import io.tidecheck.feature.scanning.domain.Severity;
 import io.smallrye.common.annotation.Blocking;
 import io.tidecheck.ai.FindingExplanationService;
@@ -48,10 +49,12 @@ public class FindingResource {
     public PageView<FindingView> search(
             @QueryParam("severity") String severity,
             @QueryParam("status") String status,
-            @QueryParam("imageId") Long imageId,
-            @QueryParam("scanJobId") Long scanJobId,
+            @QueryParam("imageId") UUID imageId,
+            @QueryParam("scanJobId") UUID scanJobId,
             @QueryParam("q") String q,
             @BeanParam @Valid PageQueryParams query) {
+        int pageNumber = query.page() == null ? 1 : Math.max(1, query.page());
+        int pageSize = query.size() == null ? 100 : Math.max(1, Math.min(500, query.size()));
         FindingPage page = triage.searchPage(
                 parseSeverity(severity),
                 parseStatus(status),
@@ -60,9 +63,9 @@ public class FindingResource {
                 q,
                 query.sortBy(),
                 query.sortDir(),
-                query.page(),
-                query.size());
-        return PageView.of(page.items(), page.totalItems(), query.page(), query.size());
+                pageNumber,
+                pageSize);
+        return PageView.of(page.items(), page.totalItems(), pageNumber, pageSize);
     }
 
     @PATCH
@@ -71,7 +74,7 @@ public class FindingResource {
     @Operation(summary = "Update finding triage status")
     @APIResponse(responseCode = "204", description = "Triage status updated")
     @APIResponse(responseCode = "404", description = "Finding not found")
-    public Response setStatus(@PathParam("id") Long id, @Valid StatusRequest request) {
+    public Response setStatus(@PathParam("id") UUID id, @Valid StatusRequest request) {
         if (request == null || request.status() == null || request.status().isBlank()) {
             throw new IllegalArgumentException("status is required");
         }
@@ -93,7 +96,7 @@ public class FindingResource {
     @APIResponse(responseCode = "404", description = "Finding not found")
     @APIResponse(responseCode = "409", description = "AI provider is not configured")
     @APIResponse(responseCode = "502", description = "AI provider request failed")
-    public Response explain(@PathParam("id") Long id) {
+    public Response explain(@PathParam("id") UUID id) {
         try {
             StreamingOutput output = explanationService.prepareExplanation(id);
             return Response.ok(output, "text/plain; charset=utf-8").build();

@@ -46,7 +46,16 @@ public class McpAuthFilter {
             UserService users,
             ApiKeyService apiKeyService,
             McpIdentityRegistry registry,
-            @ConfigProperty(name = "tidecheck.auth.allowed-origins", defaultValue = "") String allowedOrigins) {
+            @ConfigProperty(name = "tidecheck.auth.allowed-origins") Optional<String> allowedOrigins) {
+        this(authService, users, apiKeyService, registry, allowedOrigins.orElse(""));
+    }
+
+    McpAuthFilter(
+            AuthService authService,
+            UserService users,
+            ApiKeyService apiKeyService,
+            McpIdentityRegistry registry,
+            String allowedOrigins) {
         this.authService = authService;
         this.users = users;
         this.apiKeyService = apiKeyService;

@@ -1,5 +1,6 @@
 package io.tidecheck.feature.scheduling.application;
 
+import java.util.UUID;
 import io.tidecheck.feature.scheduling.domain.ScheduleChanged;
 import io.tidecheck.feature.scanning.application.ScanJobService;
 import io.tidecheck.feature.scanning.ports.out.Scanner;
@@ -42,16 +43,16 @@ public class ScheduleService {
 
     public record CreateSchedule(
             @NotBlank(message = "Schedule name is required") @Size(max = 120) String name,
-            @Positive(message = "Image ID must be positive") Long imageId,
+            UUID imageId,
             @NotBlank(message = "Cron expression is required") @Size(max = 100) String cron,
             @NotEmpty(message = "At least one scanner is required") List<@NotBlank String> scanners,
             Boolean enabled) {
     }
 
     public record ScheduleView(
-            Long id,
+            UUID id,
             String name,
-            Long imageId,
+            UUID imageId,
             String cron,
             List<String> scanners,
             boolean enabled,
@@ -125,7 +126,7 @@ public class ScheduleService {
     }
 
     @Transactional
-    public boolean delete(Long id) {
+    public boolean delete(UUID id) {
         boolean deleted = Schedule.deleteById(id);
         if (deleted) {
             scheduleChanged.fire(new ScheduleChanged(id, true));
@@ -134,7 +135,7 @@ public class ScheduleService {
     }
 
     @Transactional
-    public Optional<ScheduleView> update(Long id, CreateSchedule request) {
+    public Optional<ScheduleView> update(UUID id, CreateSchedule request) {
         if (request == null) {
             throw new IllegalArgumentException("Schedule payload is required");
         }
@@ -155,11 +156,11 @@ public class ScheduleService {
         return Optional.of(mapper.toScheduleView(schedule));
     }
 
-    private static void validateImageExists(Long imageId) {
+    private static void validateImageExists(UUID imageId) {
         if (imageId == null) {
             return;
         }
-        if (imageId <= 0 || Image.findById(imageId) == null) {
+        if (imageId == null || Image.findById(imageId) == null) {
             throw new IllegalArgumentException("Image not found: " + imageId);
         }
     }
@@ -189,7 +190,7 @@ public class ScheduleService {
                 .orElseThrow(() -> new IllegalStateException("No future cron execution found"));
     }
 
-    public Optional<Schedule> find(Long id) {
+    public Optional<Schedule> find(UUID id) {
         Schedule schedule = Schedule.findById(id);
         return Optional.ofNullable(schedule);
     }

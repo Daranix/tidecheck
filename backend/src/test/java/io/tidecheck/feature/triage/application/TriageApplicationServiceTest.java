@@ -1,5 +1,6 @@
 package io.tidecheck.feature.triage.application;
 
+import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -27,23 +28,26 @@ class TriageApplicationServiceTest {
 
     @Test
     void searchDelegatesToTheOutboundPort() {
+        UUID findingId = UUID.randomUUID();
+        UUID imageId = UUID.randomUUID();
         FindingView view = new FindingView(
-                7L, 3L, "trivy", "CVE-2026-0001", Finding.Severity.HIGH,
+                findingId, UUID.randomUUID(), "trivy", "CVE-2026-0001", Finding.Severity.HIGH,
                 "openssl", "3.0.1", "example", Finding.Status.OPEN, Instant.parse("2026-11-18T10:00:00Z"));
-        when(findings.search(Finding.Severity.HIGH, Finding.Status.OPEN, 2L, null, null, "id", "desc"))
+        when(findings.search(Finding.Severity.HIGH, Finding.Status.OPEN, imageId, null, null, "id", "desc"))
                 .thenReturn(List.of(view));
 
         List<FindingView> result = service.search(
-                Finding.Severity.HIGH, Finding.Status.OPEN, 2L, null, null, "id", "desc");
+                Finding.Severity.HIGH, Finding.Status.OPEN, imageId, null, null, "id", "desc");
 
         assertEquals(List.of(view), result);
     }
 
     @Test
     void setStatusDelegatesToTheOutboundPort() {
-        when(findings.updateStatus(9L, Finding.Status.IGNORED)).thenReturn(true);
+        UUID findingId = UUID.randomUUID();
+        when(findings.updateStatus(findingId, Finding.Status.IGNORED)).thenReturn(true);
 
-        assertTrue(service.setStatus(9L, Finding.Status.IGNORED));
-        verify(findings).updateStatus(9L, Finding.Status.IGNORED);
+        assertTrue(service.setStatus(findingId, Finding.Status.IGNORED));
+        verify(findings).updateStatus(findingId, Finding.Status.IGNORED);
     }
 }

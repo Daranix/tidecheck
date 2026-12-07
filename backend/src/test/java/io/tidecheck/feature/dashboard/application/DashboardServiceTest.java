@@ -1,5 +1,6 @@
 package io.tidecheck.feature.dashboard.application;
 
+import java.util.UUID;
 import io.tidecheck.feature.dashboard.domain.DashboardAggregates;
 import io.tidecheck.feature.dashboard.domain.ScanStatusBreakdown;
 import io.tidecheck.feature.dashboard.domain.ScannerActivity;
@@ -17,9 +18,9 @@ import org.junit.jupiter.api.Test;
 
 class DashboardServiceTest {
 
-    private static JobView job(long id, ScanJob.Status status, String... scanners) {
+    private static JobView job(UUID id, ScanJob.Status status, String... scanners) {
         Instant now = Instant.parse("2026-11-18T10:00:00Z");
-        return new JobView(id, 1L, "registry.example.com/app:1.0", null, status,
+        return new JobView(id, UUID.randomUUID(), "registry.example.com/app:1.0", null, status,
                 List.of(scanners), "user", null, now, now, now);
     }
 
@@ -70,11 +71,11 @@ class DashboardServiceTest {
     @Test
     void scanStatusBreakdownCountsStatusesAndSuccessRate() {
         List<JobView> jobs = List.of(
-                job(1, ScanJob.Status.COMPLETED, "trivy"),
-                job(2, ScanJob.Status.COMPLETED, "trivy"),
-                job(3, ScanJob.Status.COMPLETED, "trivy"),
-                job(4, ScanJob.Status.FAILED, "trivy"),
-                job(5, ScanJob.Status.RUNNING, "trivy"));
+                job(UUID.randomUUID(), ScanJob.Status.COMPLETED, "trivy"),
+                job(UUID.randomUUID(), ScanJob.Status.COMPLETED, "trivy"),
+                job(UUID.randomUUID(), ScanJob.Status.COMPLETED, "trivy"),
+                job(UUID.randomUUID(), ScanJob.Status.FAILED, "trivy"),
+                job(UUID.randomUUID(), ScanJob.Status.RUNNING, "trivy"));
 
         ScanStatusBreakdown breakdown = DashboardService.buildScanStatusBreakdown(jobs);
 
@@ -90,7 +91,7 @@ class DashboardServiceTest {
     @Test
     void scanStatusBreakdownWithoutFinishedJobsReportsZeroRate() {
         ScanStatusBreakdown breakdown = DashboardService.buildScanStatusBreakdown(
-                List.of(job(1, ScanJob.Status.QUEUED, "trivy")));
+                List.of(job(UUID.randomUUID(), ScanJob.Status.QUEUED, "trivy")));
 
         assertEquals(0, breakdown.successRate());
         assertEquals(1L, breakdown.total());
@@ -100,9 +101,9 @@ class DashboardServiceTest {
     @Test
     void scannerActivityGroupsByScannerAndSortsByTotal() {
         List<JobView> jobs = List.of(
-                job(1, ScanJob.Status.COMPLETED, "trivy", "grype"),
-                job(2, ScanJob.Status.FAILED, "grype"),
-                job(3, ScanJob.Status.COMPLETED, "grype"));
+                job(UUID.randomUUID(), ScanJob.Status.COMPLETED, "trivy", "grype"),
+                job(UUID.randomUUID(), ScanJob.Status.FAILED, "grype"),
+                job(UUID.randomUUID(), ScanJob.Status.COMPLETED, "grype"));
 
         List<ScannerActivity> activity = DashboardService.buildScannerActivity(jobs);
 

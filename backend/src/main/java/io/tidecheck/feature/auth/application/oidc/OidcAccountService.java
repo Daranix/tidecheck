@@ -1,5 +1,6 @@
 package io.tidecheck.feature.auth.application.oidc;
 
+import java.util.UUID;
 import io.tidecheck.feature.auth.application.OidcSettings;
 import io.tidecheck.domain.User;
 import io.tidecheck.domain.UserIdentity;
@@ -67,11 +68,11 @@ public class OidcAccountService {
     public interface Store {
         Optional<UserIdentity> findIdentity(String issuer, String subject);
 
-        Optional<User> findUserById(Long id);
+        Optional<User> findUserById(UUID id);
 
         Optional<User> findUserByEmailIgnoreCase(String normalizedEmail);
 
-        long countIdentitiesForUserAndIssuer(Long userId, String issuer);
+        long countIdentitiesForUserAndIssuer(UUID userId, String issuer);
 
         long countUsersByUsernameIgnoreCase(String lowercaseUsername);
 
@@ -221,7 +222,7 @@ public class OidcAccountService {
         }
 
         @Override
-        public Optional<User> findUserById(Long id) {
+        public Optional<User> findUserById(UUID id) {
             return Optional.ofNullable(User.findById(id));
         }
 
@@ -231,7 +232,7 @@ public class OidcAccountService {
         }
 
         @Override
-        public long countIdentitiesForUserAndIssuer(Long userId, String issuer) {
+        public long countIdentitiesForUserAndIssuer(UUID userId, String issuer) {
             return UserIdentity.countForUserAndIssuer(userId, issuer);
         }
 

@@ -1,5 +1,6 @@
 package io.tidecheck.feature.auth.application;
 
+import java.util.UUID;
 import io.tidecheck.feature.auth.application.SessionService;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -18,13 +19,15 @@ import org.junit.jupiter.api.Test;
 
 class SessionServiceTest {
 
+    private static final UUID USER_ID = UUID.randomUUID();
+
     private final Map<String, UserSession> rows = new LinkedHashMap<>();
     private final SessionService.Store store = new InMemoryStore(rows);
     private final SessionService service = new SessionService(store, Duration.ofDays(7));
 
     @Test
     void rotationKeepsTheSessionIdAndReplacesTheRefreshToken() {
-        SessionService.Issued created = service.create(1L, Duration.ofDays(30));
+        SessionService.Issued created = service.create(USER_ID, Duration.ofDays(30));
 
         SessionService.Issued rotated = service.rotate(created.refreshToken());
 
@@ -35,7 +38,7 @@ class SessionServiceTest {
 
     @Test
     void replayingARotatedTokenRevokesTheWholeSession() {
-        SessionService.Issued created = service.create(1L, Duration.ofDays(30));
+        SessionService.Issued created = service.create(USER_ID, Duration.ofDays(30));
         String firstToken = created.refreshToken();
         service.rotate(firstToken);
 
@@ -48,7 +51,7 @@ class SessionServiceTest {
 
     @Test
     void idleExpiryRevokesTheSession() {
-        SessionService.Issued created = service.create(1L, Duration.ofDays(30));
+        SessionService.Issued created = service.create(USER_ID, Duration.ofDays(30));
         created.session().lastSeenAt = Instant.now().minus(Duration.ofDays(8));
 
         SessionService.SessionRejected rejected =
@@ -60,7 +63,7 @@ class SessionServiceTest {
 
     @Test
     void absoluteExpiryIsNotRenewedByRotation() {
-        SessionService.Issued created = service.create(1L, Duration.ofDays(30));
+        SessionService.Issued created = service.create(USER_ID, Duration.ofDays(30));
         Instant absolute = created.session().expiresAt;
         service.rotate(created.refreshToken());
 
@@ -69,7 +72,7 @@ class SessionServiceTest {
 
     @Test
     void revokedSessionCannotRotate() {
-        SessionService.Issued created = service.create(1L, Duration.ofDays(30));
+        SessionService.Issued created = service.create(USER_ID, Duration.ofDays(30));
         service.revoke(created.refreshToken());
 
         SessionService.SessionRejected rejected =
@@ -80,10 +83,10 @@ class SessionServiceTest {
 
     @Test
     void revokeOthersKeepsOnlyTheCurrentSession() {
-        SessionService.Issued first = service.create(1L, Duration.ofDays(30));
-        SessionService.Issued second = service.create(1L, Duration.ofDays(30));
+        SessionService.Issued first = service.create(USER_ID, Duration.ofDays(30));
+        SessionService.Issued second = service.create(USER_ID, Duration.ofDays(30));
 
-        int revoked = service.revokeOthers(1L, second.session().jtid);
+        int revoked = service.revokeOthers(USER_ID, second.session().jtid);
 
         assertEquals(1, revoked);
         assertNotNull(rows.get(first.session().jtid).revokedAt);
@@ -109,7 +112,7 @@ class SessionServiceTest {
         }
 
         @Override
-        public List<UserSession> listActive(Long userId, Instant now) {
+        public List<UserSession> listActive(UUID userId, Instant now) {
             return rows.values().stream()
                     .filter(row -> userId.equals(row.userId) && row.isActive(now))
                     .toList();
@@ -121,7 +124,7 @@ class SessionServiceTest {
         }
 
         @Override
-        public int revokeAllForUser(Long userId, Instant now) {
+        public int revokeAllForUser(UUID userId, Instant now) {
             int count = 0;
             for (UserSession row : rows.values()) {
                 if (userId.equals(row.userId) && row.revokedAt == null) {
@@ -133,7 +136,7 @@ class SessionServiceTest {
         }
 
         @Override
-        public int revokeOthers(Long userId, String keepJtid, Instant now) {
+        public int revokeOthers(UUID userId, String keepJtid, Instant now) {
             int count = 0;
             for (UserSession row : rows.values()) {
                 if (userId.equals(row.userId) && !row.jtid.equals(keepJtid) && row.revokedAt == null) {
@@ -145,7 +148,7 @@ class SessionServiceTest {
         }
 
         @Override
-        public int revokeOwned(Long userId, String jtid, Instant now) {
+        public int revokeOwned(UUID userId, String jtid, Instant now) {
             UserSession row = rows.get(jtid);
             if (row != null && userId.equals(row.userId) && row.revokedAt == null) {
                 row.revokedAt = now;

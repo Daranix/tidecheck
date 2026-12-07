@@ -1,5 +1,6 @@
 package io.tidecheck.domain;
 
+import java.util.UUID;
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -22,7 +23,7 @@ public class UserSession extends PanacheEntityBase {
     public String jtid;
 
     @Column(name = "user_id", nullable = false)
-    public Long userId;
+    public UUID userId;
 
     @Column(name = "current_refresh_hash", nullable = false, unique = true)
     public String currentRefreshHash;

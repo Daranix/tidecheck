@@ -32,6 +32,9 @@ class ProcessImageFetcherTest {
         when(process.run(eq("skopeo"), org.mockito.ArgumentMatchers.anyList()))
                 .thenReturn(new ScannerProcess.ProcessResult(
                         1, new byte[0], "connection refused".getBytes(StandardCharsets.UTF_8)));
+        when(process.run(eq("docker"), org.mockito.ArgumentMatchers.anyList()))
+                .thenReturn(new ScannerProcess.ProcessResult(
+                        1, new byte[0], "docker unavailable".getBytes(StandardCharsets.UTF_8)));
         ProcessImageFetcher fetcher = new ProcessImageFetcher(process, "skopeo");
 
         IllegalStateException error = assertThrows(
@@ -40,6 +43,25 @@ class ProcessImageFetcherTest {
         assertTrue(error.getMessage().contains("connection refused"));
         verify(process).run("skopeo", List.of(
                 "inspect", "--override-os", "linux", "--override-arch", "amd64", "docker://registry.invalid/app:1"));
+    }
+
+    @Test
+    void fallsBackToDockerManifestWhenSkopeoFails() {
+        ScannerProcess process = mock(ScannerProcess.class);
+        when(process.run(eq("skopeo"), org.mockito.ArgumentMatchers.anyList()))
+                .thenReturn(new ScannerProcess.ProcessResult(
+                        1, new byte[0], "skopeo missing".getBytes(StandardCharsets.UTF_8)));
+        when(process.run(eq("docker"), org.mockito.ArgumentMatchers.anyList()))
+                .thenReturn(new ScannerProcess.ProcessResult(
+                        0,
+                        ("{\"manifests\":["
+                                + "{\"digest\":\"" + DIGEST + "\",\"platform\":{\"architecture\":\"amd64\",\"os\":\"linux\"}},"
+                                + "{\"digest\":\"sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"platform\":{\"architecture\":\"arm64\",\"os\":\"linux\"}}"
+                                + "]}").getBytes(StandardCharsets.UTF_8),
+                        new byte[0]));
+        ProcessImageFetcher fetcher = new ProcessImageFetcher(process, "skopeo");
+
+        assertEquals(DIGEST, fetcher.fetch("registry/app:1", "amd64").digest());
     }
 
     @Test

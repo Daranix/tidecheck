@@ -1,5 +1,6 @@
 package io.tidecheck.feature.scanning.application;
 
+import java.util.UUID;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.io.IOException;
@@ -26,7 +27,7 @@ public class ScanLogService {
         this.logDir = Path.of(logDir);
     }
 
-    public synchronized void append(long jobId, String message) {
+    public synchronized void append(UUID jobId, String message) {
         if (message == null || message.isBlank()) {
             return;
         }
@@ -44,7 +45,7 @@ public class ScanLogService {
         }
     }
 
-    public LogChunk readFrom(long jobId, long offset) {
+    public LogChunk readFrom(UUID jobId, long offset) {
         Path file = logFile(jobId);
         if (!Files.exists(file)) {
             return new LogChunk(0L, "");
@@ -62,7 +63,7 @@ public class ScanLogService {
         }
     }
 
-    public void delete(long jobId) {
+    public void delete(UUID jobId) {
         try {
             Files.deleteIfExists(logFile(jobId));
         } catch (IOException ignored) {
@@ -70,7 +71,7 @@ public class ScanLogService {
         }
     }
 
-    private Path logFile(long jobId) {
+    private Path logFile(UUID jobId) {
         return logDir.resolve("job-" + jobId + ".log");
     }
 

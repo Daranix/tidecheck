@@ -1,5 +1,6 @@
 package io.tidecheck.feature.scheduling.adapters.out;
 
+import java.util.UUID;
 import io.tidecheck.feature.scheduling.application.ScheduleJobRegistry;
 import io.quarkus.arc.Unremovable;
 import io.quarkus.runtime.annotations.RegisterForReflection;
@@ -38,7 +39,7 @@ public class ScheduledScanJob implements Job {
     @Override
     public void execute(JobExecutionContext context) {
         JobKey key = context.getJobDetail().getKey();
-        Long scheduleId = ScheduleJobRegistry.scheduleId(key);
+        UUID scheduleId = ScheduleJobRegistry.scheduleId(key);
         if (scheduleId == null) {
             LOG.warnf("Ignoring Quartz job with an unexpected identity: %s", key);
             return;

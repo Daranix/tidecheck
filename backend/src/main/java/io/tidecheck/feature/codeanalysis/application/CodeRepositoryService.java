@@ -1,5 +1,6 @@
 package io.tidecheck.feature.codeanalysis.application;
 
+import java.util.UUID;
 import io.tidecheck.feature.codeanalysis.ports.out.GitRemotePort;
 import io.tidecheck.feature.codeanalysis.adapters.out.GitRemoteInspector;
 import io.quarkus.hibernate.orm.panache.PanacheQuery;
@@ -32,7 +33,7 @@ public class CodeRepositoryService {
 
     /** Vulnerability summary of the newest completed analysis, absent until one succeeds. */
     public record LatestAnalysisView(
-            Long jobId,
+            UUID jobId,
             CodeAnalysisJob.Status status,
             Instant finishedAt,
             int totalFindings,
@@ -40,7 +41,7 @@ public class CodeRepositoryService {
     }
 
     public record CodeRepositoryView(
-            Long id,
+            UUID id,
             String name,
             String gitUrl,
             String branch,
@@ -56,7 +57,7 @@ public class CodeRepositoryService {
     public record GitConnectivityRequest(
             @NotBlank(message = "Git URL is required") @Size(max = 2048) String gitUrl,
             @Size(max = 2048) String credential,
-            Long codeRepositoryId) {
+            UUID codeRepositoryId) {
     }
 
     /** Result of the connectivity check: an unreachable remote is reported, not thrown. */
@@ -111,7 +112,7 @@ public class CodeRepositoryService {
         return PageView.of(items, totalItems, effectivePage, resolvedSize);
     }
 
-    public Optional<CodeRepositoryView> find(Long id) {
+    public Optional<CodeRepositoryView> find(UUID id) {
         return Optional.ofNullable(CodeRepository.<CodeRepository>findById(id))
                 .map(repository -> view(repository,
                         insights.completedSummaries(List.of(repository.id)).get(repository.id)));
@@ -141,12 +142,12 @@ public class CodeRepositoryService {
     }
 
     @Transactional
-    public boolean delete(Long id) {
+    public boolean delete(UUID id) {
         return CodeRepository.deleteById(id);
     }
 
     @Transactional
-    public Optional<CodeRepositoryView> update(Long id, CreateCodeRepository request) {
+    public Optional<CodeRepositoryView> update(UUID id, CreateCodeRepository request) {
         if (request == null) {
             throw new IllegalArgumentException("Code repository payload is required");
         }
@@ -215,7 +216,7 @@ public class CodeRepositoryService {
         if (repositories.isEmpty()) {
             return List.of();
         }
-        Map<Long, CodeAnalysisInsights.Snapshot> summaries = insights.completedSummaries(
+        Map<UUID, CodeAnalysisInsights.Snapshot> summaries = insights.completedSummaries(
                 repositories.stream().map(repository -> repository.id).toList());
         return repositories.stream()
                 .map(repository -> view(repository, summaries.get(repository.id)))

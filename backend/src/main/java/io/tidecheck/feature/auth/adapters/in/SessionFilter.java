@@ -57,7 +57,16 @@ public class SessionFilter implements ContainerRequestFilter {
             UserService users,
             ApiKeyService apiKeyService,
             ClientAccess clientAccess,
-            @ConfigProperty(name = "tidecheck.auth.allowed-origins", defaultValue = "") String allowedOrigins) {
+            @ConfigProperty(name = "tidecheck.auth.allowed-origins") Optional<String> allowedOrigins) {
+        this(authService, users, apiKeyService, clientAccess, allowedOrigins.orElse(""));
+    }
+
+    SessionFilter(
+            AuthService authService,
+            UserService users,
+            ApiKeyService apiKeyService,
+            ClientAccess clientAccess,
+            String allowedOrigins) {
         this.authService = authService;
         this.users = users;
         this.apiKeyService = apiKeyService;

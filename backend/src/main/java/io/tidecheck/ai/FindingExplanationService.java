@@ -1,5 +1,6 @@
 package io.tidecheck.ai;
 
+import java.util.UUID;
 import io.tidecheck.feature.scanning.domain.Severity;
 import io.tidecheck.feature.scanning.ports.out.Scanner;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -59,7 +60,7 @@ public class FindingExplanationService {
     }
 
     interface FindingLookup {
-        Optional<FindingContext> findByFindingId(Long findingId);
+        Optional<FindingContext> findByFindingId(UUID findingId);
     }
 
     private final SettingsService settingsService;
@@ -86,7 +87,7 @@ public class FindingExplanationService {
         this.findingLookup = Objects.requireNonNull(findingLookup, "findingLookup must not be null");
     }
 
-    public StreamingOutput prepareExplanation(Long findingId) {
+    public StreamingOutput prepareExplanation(UUID findingId) {
         FindingContext context = findingLookup.findByFindingId(findingId)
                 .orElseThrow(FindingNotFoundException::new);
 
@@ -194,7 +195,7 @@ public class FindingExplanationService {
 
     private static final class PanacheFindingLookup implements FindingLookup {
         @Override
-        public Optional<FindingContext> findByFindingId(Long findingId) {
+        public Optional<FindingContext> findByFindingId(UUID findingId) {
             if (findingId == null) {
                 return Optional.empty();
             }

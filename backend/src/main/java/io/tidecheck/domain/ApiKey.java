@@ -1,5 +1,6 @@
 package io.tidecheck.domain;
 
+import java.util.UUID;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
@@ -12,7 +13,7 @@ import java.time.Instant;
 public class ApiKey extends IdentityEntity {
 
     @Column(name = "user_id", nullable = false)
-    public Long userId;
+    public UUID userId;
 
     @Column(nullable = false)
     public String name;

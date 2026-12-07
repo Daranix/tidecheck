@@ -1,5 +1,6 @@
 package io.tidecheck.feature.auth.application;
 
+import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -62,7 +63,7 @@ class UserServiceTest {
         assertEquals("ada", filtered.items().getFirst().username());
 
         UserIdentity linked = new UserIdentity();
-        linked.id = 100L;
+        linked.id = UUID.randomUUID();
         linked.userId = ada.id();
         linked.issuer = "https://idp.test";
         linked.subject = "sub-ada";
@@ -241,7 +242,7 @@ class UserServiceTest {
         }
 
         @Override
-        public Optional<User> findById(Long id) {
+        public Optional<User> findById(UUID id) {
             return users.stream().filter(u -> u.id.equals(id)).findFirst();
         }
 
@@ -258,7 +259,7 @@ class UserServiceTest {
         }
 
         @Override
-        public long countByEmailIgnoreCase(String lowercaseEmail, Long exceptId) {
+        public long countByEmailIgnoreCase(String lowercaseEmail, UUID exceptId) {
             return users.stream()
                     .filter(u -> u.email != null && u.email.trim().toLowerCase(Locale.ROOT).equals(lowercaseEmail))
                     .filter(u -> exceptId == null || !u.id.equals(exceptId))
@@ -287,14 +288,14 @@ class UserServiceTest {
         }
 
         @Override
-        public List<UserIdentity> listIdentitiesForUsers(List<Long> userIds) {
+        public List<UserIdentity> listIdentitiesForUsers(List<UUID> userIds) {
             return identities.stream().filter(i -> userIds.contains(i.userId)).toList();
         }
 
         @Override
         public void persistUser(User user) {
             if (user.id == null) {
-                user.id = seq.getAndIncrement();
+                user.id = UUID.randomUUID();
             }
             users.add(user);
         }
