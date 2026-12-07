@@ -1,60 +1,298 @@
-# Tidecheck
+<div align="center">
 
-Container CVE analysis for registry images and docker-archive imports. Tidecheck runs Trivy, Grype, Syft and Dockle against an image, normalizes their findings into one model, and keeps the raw scanner reports as a job artifact.
+<img src="frontend/public/favicon.svg" width="96" height="96" alt="Tidecheck logo" />
 
-- **Backend**: Quarkus 3.40 on Java 21 bytecode / Java 25 LTS runtime (native GraalVM/Mandrel build, JVM fallback), PostgreSQL via Flyway.
-- **Frontend**: Vue 3 (`<script setup>`), TypeScript, Vue Router 5, Pinia 4, `@vueuse/core` (`useAsyncState` / `useAsyncData`), Tailwind CSS 4, `shadcn-vue`, `vee-validate` + Zod v4, `date-fns` v4, and `vue-i18n`.
-- **Packaging**: Unified single container image bundling the Vue SPA inside Quarkus (`META-INF/resources`), the backend runtime, and pinned `linux/amd64` / `linux/arm64` scanners on port `8080`; no Docker socket and no scanner downloads at runtime.
-- **Areas**: Dashboard, Images, Vulnerabilities, Container Registries, Code Repositories, Scheduled Scans, AI Chat (visible when an AI provider is configured in Settings), Settings, Users (admin), and Account.
-- **Access control & SSO**: Role-based local accounts (`ADMIN` / `MEMBER`), self-service password rotation at `/account`, admin account lifecycle management at `/users`, and optional single-provider OpenID Connect (OIDC) SSO via `TIDECHECK_OIDC_*` (`<base>/api/auth/oidc/callback`).
-- **Settings & AI assistance**: Database-backed settings (`app_settings`) managed by administrators at `/settings` (default scanners, AI provider mode `none` | `builtin` | `openai-compatible`, pinned model, and write-only server-side API key). AI Chat stays hidden from navigation until a provider is configured in Settings, and findings expose streaming advisory AI explanations in Vulnerabilities and Image Detail when enabled.
-- **Container registries**: Docker Hub, GHCR, GitLab, Gitea/Forgejo, generic OCI, Nexus3, Azure Container Registry and Google Artifact Registry, each with its own validation adapter (local checks only; no network calls during validation).
-- **Code repositories**: Code repositories are a separate concept from container registries. Each one stores a Git URL and branch, and queues Semgrep analysis from its own detail page. Findings and job history are kept separate from container-image findings; Git credentials are encrypted at rest and write-only.
+<h1>Tidecheck</h1>
 
-See [docs/configuration.md](docs/configuration.md) for environment variables, repository code-analysis setup and limits, roles, SSO, persisted settings, TLS and rollback, and [docs/license.md](docs/license.md) for provenance.
+<p><strong>Container CVE analysis, normalized.</strong><br/>
+Run Trivy, Grype, Syft and Dockle against an image, get one finding model and the raw reports as a job artifact.</p>
 
-## Repository layout
+<p>
+  <img alt="Java 21" src="https://img.shields.io/badge/Java-21-ED8B00?logo=openjdk&logoColor=white" />
+  <img alt="Quarkus 3.40" src="https://img.shields.io/badge/Quarkus-3.40-4695EB?logo=quarkus&logoColor=white" />
+  <img alt="Vue 3" src="https://img.shields.io/badge/Vue-3-4FC08D?logo=vue.js&logoColor=white" />
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white" />
+  <img alt="Docker multi-arch" src="https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ED?logo=docker&logoColor=white" />
+  <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-supported-4169E1?logo=postgresql&logoColor=white" />
+  <img alt="SQLite" src="https://img.shields.io/badge/SQLite-single--node-003B57?logo=sqlite&logoColor=white" />
+</p>
+
+</div>
+
+---
+
+Tidecheck is a self-hosted container security console. It scans registry images and
+`docker-archive` imports, normalizes every scanner into a single vulnerability model, and
+keeps the raw reports for audit. It also analyzes code repositories with Semgrep and exposes
+everything through a REST API, a Streamable HTTP **MCP** server, and a Vue SPA.
+
+## ✨ Highlights
+
+| | |
+|---|---|
+| 🛡️ **Multi-scanner** | Trivy, Grype, Syft and Dockle in one normalized finding model |
+| 🐳 **Registry-aware** | Docker Hub, GHCR, GitLab, Gitea/Forgejo, generic OCI, Nexus3, ACR and GAR |
+| 🔐 **Scoped access** | JWT access/refresh cookies, PAT-style API keys with scopes, `@RequiresRole` / `@RequiresScope` gates |
+| 🤖 **MCP server** | 14 declarative tools for external agents and the in-app AI Chat |
+| 🧠 **AI assistance** | Optional OpenAI-compatible provider for chat and per-finding explanations |
+| 🗓️ **Scheduling** | UTC cron scans with a clustered Quartz store |
+| 📦 **Two deliveries** | One nginx + Quarkus container, or a standalone binary with the SPA embedded |
+| 🧱 **Hexagonal slices** | `feature/<context>/{domain,application,ports,adapters}` enforced by ArchUnit |
+
+## 🏗️ Architecture
+
+```mermaid
+flowchart LR
+    B["Browser / MCP client"] --> N["nginx :8080<br/>SPA + reverse proxy"]
+    N --> Q["Quarkus backend<br/>127.0.0.1:8081"]
+    Q --> DB[("PostgreSQL<br/>or SQLite")]
+    Q --> S["Trivy · Grype<br/>Syft · Dockle"]
+    Q --> R["Registry / skopeo<br/>(Docker CLI fallback)"]
+    Q --> G["Git + Semgrep"]
+```
+
+In the container image, nginx serves the SPA and proxies `/api` and `/q` to the backend. With
+the `standalone` profile there is no nginx: the backend serves the embedded SPA itself.
+
+## 📚 Table of contents
+
+- [Quick start](#-quick-start)
+  - [Docker](#docker)
+  - [Standalone binary](#standalone-binary)
+- [Build from source](#-build-from-source)
+- [Requirements](#-requirements)
+- [Connecting to PostgreSQL](#-connecting-to-postgresql)
+- [Areas](#-areas)
+- [Configuration](#-configuration)
+- [Repository layout](#-repository-layout)
+- [Development](#-development)
+- [Tests](#-tests)
+- [Production stack](#-production-stack)
+- [Releases](#-releases)
+- [Status](#-status)
+
+## 🚀 Quick start
+
+### Docker
+
+Run the published image with the example stack (SQLite, no external database):
+
+```bash
+cp docker-compose.example.yml docker-compose.yml
+export TIDECHECK_SESSION_SECRET="$(openssl rand -hex 32)"
+export TIDECHECK_ADMIN_USERNAME=admin
+export TIDECHECK_ADMIN_PASSWORD='<strong admin password>'
+export TIDECHECK_IMAGE='ghcr.io/daranix/tidecheck:latest'
+docker compose up -d --no-build
+```
+
+Or run the image directly, keeping the database in a named volume:
+
+```bash
+docker run -d --name tidecheck -p 8080:8080 \
+  -e QUARKUS_PROFILE=sqlite \
+  -e TIDECHECK_SQLITE_PATH=/data/tidecheck.db \
+  -e TIDECHECK_SESSION_SECRET='<32+ random bytes>' \
+  -e TIDECHECK_ADMIN_PASSWORD='<admin password>' \
+  -v tidecheck-data:/data \
+  ghcr.io/daranix/tidecheck:latest
+```
+
+Open <http://localhost:8080>. nginx serves the SPA and proxies `/api/` and `/q/` to the
+backend inside the container.
+
+### Standalone binary
+
+Download the JVM distribution from the Releases page, extract it and run it (SQLite by default):
+
+```bash
+tar -xzf tidecheck-jvm-<version>.tar.gz
+cd tidecheck-jvm-<version>
+export TIDECHECK_SESSION_SECRET="$(openssl rand -hex 32)"
+export TIDECHECK_ADMIN_PASSWORD='<admin password>'
+QUARKUS_PROFILE=sqlite TIDECHECK_SQLITE_PATH=tidecheck.db java -jar quarkus-run.jar
+```
+
+Open <http://localhost:8080>; the SPA is embedded in the binary. To use PostgreSQL instead,
+see [Connecting to PostgreSQL](#-connecting-to-postgresql).
+
+> [!NOTE]
+> The standalone binary is self-contained for the web UI and the database drivers, but
+> scanners, the registry fetcher, git and Semgrep are still external processes. See
+> [Requirements](#-requirements).
+
+## 🔨 Build from source
+
+```bash
+# SPA
+cd frontend
+npm ci
+npm run build
+
+# Backend with the SPA embedded (standalone), or the API-only server
+cd ../backend
+mvn -Pstandalone package      # embeds frontend/dist into the backend
+mvn package                   # API only; serve the SPA separately
+
+# Container image (nginx + backend + scanners)
+cd ..
+docker build -f docker/Dockerfile -t tidecheck:local .
+```
+
+<details>
+<summary><strong>Native executable</strong></summary>
+
+```bash
+cd backend
+mvn -Pstandalone -Pnative package
+```
+
+The `native` profile uses a container build, so the result is a **Linux** executable.
+A Windows `.exe` must be built on Windows with GraalVM and the MSVC toolchain:
+
+```powershell
+mvn -Pstandalone -Pnative package -Dquarkus.native.container-build=false
+```
+
+</details>
+
+## 🧰 Requirements
+
+### Every platform
+
+| Need | Detail |
+|---|---|
+| Docker path | Docker Engine with Compose v2 (`docker compose`); Docker Desktop covers Windows and macOS |
+| Standalone JVM | Java 21+ (`maven.compiler.release=21`) |
+| Native standalone | The executable for your OS/arch; Windows needs GraalVM + MSVC build tools |
+| Database | SQLite by default (single node); PostgreSQL for multi-node/production ([details](#-connecting-to-postgresql)) |
+| Optional tools | `trivy`, `grype`, `syft`, `dockle` (scanning), `skopeo` or Docker CLI (registry fetch), `git` (code repositories), `semgrep` (code analysis) |
+
+The optional tools are already inside the Docker image; they only matter for a standalone run.
+
+### Per OS
+
+| OS | Notes |
+|---|---|
+| **Linux** | Everything is native: `skopeo`, `git`, scanner binaries, Semgrep via `pipx`. The native container build and the image are built here. |
+| **macOS** | Docker Desktop or Colima for containers. Homebrew for tooling (`skopeo`, `git`, scanners, `semgrep`). Apple Silicon runs the `linux/arm64` image. |
+| **Windows** | Docker Desktop with WSL2 is the recommended path. `skopeo` has **no native Windows build**: Tidecheck falls back to `docker manifest inspect` automatically, or use WSL. Scanner binaries ship for Windows; Git for Windows provides `git`; Semgrep is best under WSL. A native `.exe` must be built on Windows. |
+
+## 🔌 Connecting to PostgreSQL
+
+SQLite is the default for the example stack and the standalone quick start. Use PostgreSQL
+for several nodes, a shared database, or production.
+
+### Standalone
+
+```bash
+export DATABASE_URL='jdbc:postgresql://localhost:5432/tidecheck'
+export POSTGRES_USER=tidecheck
+export POSTGRES_PASSWORD='<database password>'
+# Do not set QUARKUS_PROFILE=sqlite
+java -jar quarkus-run.jar
+```
+
+### Docker Compose
+
+Add a database service and point Tidecheck at it, removing `QUARKUS_PROFILE: sqlite`:
+
+```yaml
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: tidecheck
+      POSTGRES_USER: tidecheck
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tidecheck -d tidecheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  tidecheck:
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: jdbc:postgresql://db:5432/tidecheck
+      POSTGRES_USER: tidecheck
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+
+volumes:
+  db-data:
+```
+
+On PostgreSQL Tidecheck uses the Quartz JDBC clustered store, so several replicas can share
+the scheduler; on SQLite Quartz runs in memory and is single node.
+
+## 🗺️ Areas
+
+| Area | What it does |
+|---|---|
+| **Dashboard** | Active images, open findings by severity, 24h scans, precomputed chart series |
+| **Images** | Tracked image inventory, OCI archive import, per-image scan history |
+| **Vulnerabilities** | Normalized finding search, triage status, AI explanation |
+| **Container Registries** | Provider connections, validation, catalog discovery |
+| **Code Repositories** | Git-backed Semgrep analysis, file and finding views |
+| **Scheduled Scans** | UTC cron schedules and their runs |
+| **AI Chat** | Natural-language scan and schedule actions over MCP (shown when a provider is configured) |
+| **Settings** | Default scanners and AI provider configuration (admin) |
+| **Users / Account** | Admin lifecycle management, self-service profile, password and active sessions |
+
+## ⚙️ Configuration
+
+Environment variables, roles, SSO, persisted settings, TLS and rollback live in
+[docs/configuration.md](docs/configuration.md). Provenance is documented in
+[docs/license.md](docs/license.md).
+
+> [!IMPORTANT]
+> The stack binds to `127.0.0.1:8080` by default. Terminate TLS at a reverse proxy and set
+> `TIDECHECK_SECURE_COOKIE=true` before exposing it.
+
+## 🗂️ Repository layout
 
 ```
-backend/                     Quarkus application, Flyway migrations, auth, SPA filter
-frontend/                    Vue 3 SPA (bundled into backend during container build)
-docker/Dockerfile             Unified JVM image (Vue SPA + Quarkus + scanners, pinned bases)
-docker/Dockerfile.native      Unified native image (Vue SPA + Mandrel + scanners, pinned bases)
-scanners/                     Pinned scanner versions and SHA-256 checksums
-docker-compose.example.yml    Local/production-style stack (PostgreSQL + unified Tidecheck)
-tools/HashPassword.java       Standalone PBKDF2 hash generator (not used by the bootstrap flow)
-openspec/changes/             SDD proposals, specs, designs and tasks
-.github/workflows/            CI, draft release and publish pipelines
+backend/                     Quarkus application, Flyway migrations, auth, MCP server
+frontend/                    Vue 3 SPA (nginx in the image, embedded in standalone builds)
+docker/Dockerfile            JVM image (nginx + Quarkus + scanners, pinned bases)
+docker/Dockerfile.native     Native image (nginx + Mandrel binary + scanners, pinned bases)
+docker/nginx.conf            SPA serving and /api, /q reverse proxy
+docker/entrypoint.sh         Starts nginx and the application in one container
+scanners/                    Pinned scanner versions and SHA-256 checksums
+docker-compose.example.yml   Local/production-style stack (PostgreSQL + Tidecheck)
+tools/HashPassword.java      Standalone PBKDF2 hash generator (not used by the bootstrap flow)
+openspec/changes/            SDD proposals, specs, designs and tasks
+.github/workflows/           CI, draft release and publish pipelines
 ```
 
-## Makefile quick start
+## 💻 Development
 
-`make help` lists every target. The first invocation generates local secrets in `.env` (Compose) and `backend/.env` (Quarkus dev mode), both gitignored, and prints the bootstrap admin password once.
+`make help` lists every target. The first invocation generates local secrets in `.env`
+(Compose) and `backend/.env` (Quarkus dev mode), both gitignored, and prints the bootstrap
+admin password once.
 
 ```bash
 make check          # verify Java, Maven, Node, npm and Docker
 make setup          # generate secrets and install frontend dependencies
 make dev            # API + SPA with hot reload; Docker provides Dev Services
-make up             # or build and start the unified stack at http://localhost:8080
+make up             # build and start the unified stack at http://localhost:8080
 make test           # backend tests + frontend typecheck and unit tests
 make build          # Quarkus package + Vite build
 make build-image    # build the unified JVM container image
 make down           # stop the stack, keep the database volume
 ```
 
-On Windows, `make dev` opens one terminal per service. Rotate local secrets with `make secrets-force`. Nothing in the Makefile pushes images or contacts registries.
+On Windows, `make dev` opens one terminal per service. Rotate local secrets with
+`make secrets-force`.
 
-## Local development
-
-Generate the session secret first:
-
-```bash
-openssl rand -hex 32
-```
-
-Backend:
+Manual setup:
 
 ```bash
+# Backend
 cd backend
 export TIDECHECK_ADMIN_PASSWORD='choose-a-password'
 export TIDECHECK_SESSION_SECRET='<32 random bytes>'
@@ -62,59 +300,72 @@ export DATABASE_URL=jdbc:postgresql://localhost:5432/tidecheck
 export POSTGRES_USER=tidecheck
 export POSTGRES_PASSWORD=tidecheck
 mvn quarkus:dev
-```
 
-The bootstrap password is hashed on first start and ignored once the operator exists. `make dev` generates it for you and prints it once.
-
-The API and bundled SPA listener runs on `http://localhost:8080`; readiness is exposed at `/q/health/ready`.
-
-Frontend (with hot reload during development):
-
-```bash
+# Frontend (hot reload)
 cd frontend
 npm ci
 npm run dev
 ```
 
-Vite serves the dev UI on `http://localhost:5173` and proxies `/api` to `http://localhost:8080`. Sign in with the bootstrap admin credentials.
+The API listens on `http://localhost:8080` (`/q/health/ready` for readiness). Vite serves the
+dev UI on `http://localhost:5173` and proxies `/api` and `/q` to the backend.
 
-## Tests
+## ✅ Tests
 
 ```bash
 cd backend
 mvn -B verify                  # unit tests, JaCoCo, Quarkus augmentation
-mvn -B verify -Pintegration    # adds @QuarkusTest scenarios via Dev Services (needs Docker)
+mvn -B verify -Pintegration    # adds @QuarkusTest scenarios via Testcontainers (needs Docker)
 
 cd frontend
 npm run typecheck              # vue-tsc --noEmit
 npm run build                  # vue-tsc + Vite
 npm run test:unit              # Vitest with coverage
-npm run test:e2e               # Playwright (install Chromium once with npx playwright install chromium)
+npm run test:e2e               # Playwright (install Chromium once)
 npm audit --audit-level=high
 ```
 
-The integration profile uses Testcontainers/Dev Services and cannot run without a Docker daemon. Playwright stubs `/api/**`, so E2E runs without a backend or database.
+> [!NOTE]
+> The integration profile uses Testcontainers/Dev Services and needs a Docker daemon.
+> Playwright stubs `/api/**`, so E2E runs without a backend or database.
 
-## Production stack
+## 🐳 Production stack
+
+The example Compose stack runs on SQLite for a single node:
 
 ```bash
 cp docker-compose.example.yml docker-compose.yml
-# Set POSTGRES_PASSWORD, TIDECHECK_ADMIN_PASSWORD and TIDECHECK_SESSION_SECRET
+# Set TIDECHECK_SESSION_SECRET and TIDECHECK_ADMIN_PASSWORD
 docker compose up -d --build
 ```
 
-The stack binds Tidecheck to `127.0.0.1:8080` only. Terminate TLS at a reverse proxy and set `TIDECHECK_SECURE_COOKIE=true` before exposing it. See [docs/configuration.md](docs/configuration.md#tls).
+For production with PostgreSQL (multi-node, shared database), follow
+[Connecting to PostgreSQL](#-connecting-to-postgresql) and terminate TLS at a reverse proxy,
+setting `TIDECHECK_SECURE_COOKIE=true` before exposing it. See
+[docs/configuration.md](docs/configuration.md#tls).
 
-To enable single-provider OpenID Connect SSO, configure the `TIDECHECK_OIDC_*` variables shown in `docker-compose.example.yml` and register `<base>/api/auth/oidc/callback` at your provider. Application settings (default scanners and AI provider configuration) are managed by administrators in `/settings` and persisted in PostgreSQL/SQLite (`app_settings`), not in browser storage.
+To enable single-provider OpenID Connect SSO, configure the `TIDECHECK_OIDC_*` variables
+shown in `docker-compose.example.yml` and register `<base>/api/auth/oidc/callback` at your
+provider.
 
-## Releases
+## 📦 Releases
 
-1. Push a `v*.*.*` tag. `.github/workflows/release.yml` builds the Vue SPA into `backend/src/main/resources/META-INF/resources`, packages Quarkus, and creates a **draft** release with source, unified JVM (`tidecheck-jvm-*.tar.gz`), and a CycloneDX SBOM.
-2. Publish that draft. `.github/workflows/publish.yml` builds unified native amd64/arm64 images, pushes them by digest, creates multi-arch manifests (`<version>` and `latest`), signs digests with cosign, attests the SBOM and publishes `ghcr.io/<owner>/tidecheck`.
+1. Push a `v*.*.*` tag. `.github/workflows/release.yml` builds the Vite SPA, packages
+   Quarkus, and creates a **draft** release with source, unified JVM
+   (`tidecheck-jvm-*.tar.gz`), and a CycloneDX SBOM.
+2. Publish that draft. `.github/workflows/publish.yml` builds unified native amd64/arm64
+   images, pushes them by digest, creates multi-arch manifests (`<version>` and `latest`),
+   signs digests with cosign, attests the SBOM and publishes `ghcr.io/daranix/tidecheck`.
 3. Normal CI builds the unified image with `push: false`; only a published release can push.
 
-All workflow actions are SHA-pinned, jobs declare least-privilege `permissions:`, and event data reaches shell scripts only through `env:` (never interpolated into `run:`).
+All workflow actions are SHA-pinned, jobs declare least-privilege `permissions:`, and event
+data reaches shell scripts only through `env:` (never interpolated into `run:`).
 
-## Status
+## 📈 Status
 
-`openspec/changes/tidecheck-mvp` and `openspec/changes/image-scan-visibility` form the implemented core platform with unified single-container packaging, while `openspec/changes/user-accounts-and-sso` and `openspec/changes/ai-provider-settings` cover operator roles, self-service passwords, OIDC SSO, centralized Settings, AI Chat gating, and per-finding AI explanations. PostgreSQL is the supported production datasource; SQLite is available for single-node local usage via `QUARKUS_PROFILE=sqlite` or `TIDECHECK_DATASOURCE_KIND=sqlite`.
+`openspec/changes/tidecheck-mvp` and `openspec/changes/image-scan-visibility` form the
+implemented core platform with single-container packaging. `openspec/changes/user-accounts-and-sso`
+and `openspec/changes/ai-provider-settings` cover operator roles, self-service passwords,
+OIDC SSO, centralized Settings, AI Chat gating, and per-finding AI explanations. PostgreSQL is
+the supported production datasource; SQLite is available for single-node local usage via
+`QUARKUS_PROFILE=sqlite`.

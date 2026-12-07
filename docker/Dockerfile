@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
-# Unified JVM image bundling the Vue SPA inside Quarkus META-INF/resources,
-# the backend runtime, and pinned multi-arch scanners on port 8080.
+# Unified JVM image: nginx serves the Vue SPA and proxies /api and /q to the
+# Quarkus backend (loopback only), plus the pinned multi-arch scanners.
 ARG NODE_IMAGE=node:24-alpine
 ARG MAVEN_IMAGE=maven:3.9-eclipse-temurin-21
 ARG ALPINE_IMAGE=alpine:3.21
@@ -18,7 +18,6 @@ WORKDIR /workspace
 COPY backend/pom.xml backend/lombok.config ./
 RUN --mount=type=cache,target=/root/.m2 mvn -B -q dependency:go-offline
 COPY backend/src ./src
-COPY --from=frontend-build /workspace/dist ./src/main/resources/META-INF/resources
 RUN --mount=type=cache,target=/root/.m2 mvn -B -DskipTests package
 
 FROM --platform=$BUILDPLATFORM ${ALPINE_IMAGE} AS scanner-download
@@ -28,25 +27,39 @@ COPY scanners /opt/tidecheck/scanner-source
 RUN sh /opt/tidecheck/scanner-source/download.sh "$TARGETARCH" /opt/tidecheck/scanners \
     && rm -rf /opt/tidecheck/scanner-source
 
-FROM ${JRE_IMAGE} AS runtime
-ARG TARGETARCH
+FROM ${JRE_IMAGE} AS semgrep-build
 ARG SEMGREP_VERSION=1.144.0
-LABEL org.opencontainers.image.title="Tidecheck" \
-      org.opencontainers.image.description="Unified container CVE analysis platform (Quarkus + Vue SPA + pinned scanners)"
-RUN mkdir -p /opt/tidecheck \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl git python3 python3-venv skopeo \
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 python3-venv gcc python3-dev \
     && python3 -m venv /opt/semgrep \
     && /opt/semgrep/bin/pip install --no-cache-dir "semgrep==${SEMGREP_VERSION}" \
+    && rm -rf /var/lib/apt/lists/*
+
+FROM ${JRE_IMAGE} AS runtime
+ARG TARGETARCH
+LABEL org.opencontainers.image.title="Tidecheck" \
+      org.opencontainers.image.description="Unified container CVE analysis platform (Quarkus + Vue SPA behind nginx + pinned scanners)"
+RUN mkdir -p /opt/tidecheck \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl git nginx python3 skopeo \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 tidecheck \
     && useradd --uid 10001 --gid tidecheck --home-dir /opt/tidecheck --no-create-home --shell /usr/sbin/nologin tidecheck \
-    && chown -R 10001:10001 /opt/tidecheck
+    && chown -R 10001:10001 /opt/tidecheck \
+    && mkdir -p /data \
+    && chown 10001:10001 /data
+COPY --link --from=semgrep-build /opt/semgrep /opt/semgrep
 COPY --link --chown=10001:10001 --from=backend-build /workspace/target/quarkus-app /opt/tidecheck/quarkus-app
 COPY --link --chown=10001:10001 --from=scanner-download /opt/tidecheck/scanners /opt/tidecheck/scanners
+COPY --link --from=frontend-build /workspace/dist /usr/share/nginx/html
+COPY --link docker/nginx.conf /etc/nginx/nginx.conf
+COPY --link --chmod=755 docker/entrypoint.sh /opt/tidecheck/entrypoint.sh
+RUN nginx -t && rm -f /tmp/nginx.pid
 ENV PATH="/opt/tidecheck/scanners/${TARGETARCH}:/opt/semgrep/bin:${PATH}" \
-    TIDECHECK_IMAGE_FETCHER=skopeo
+    TIDECHECK_IMAGE_FETCHER=skopeo \
+    QUARKUS_HTTP_HOST=127.0.0.1 \
+    QUARKUS_HTTP_PORT=8081
 WORKDIR /opt/tidecheck
 USER 10001:10001
 EXPOSE 8080
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75.0", "-jar", "/opt/tidecheck/quarkus-app/quarkus-run.jar"]
+ENTRYPOINT ["/opt/tidecheck/entrypoint.sh", "java", "-XX:MaxRAMPercentage=75.0", "-jar", "/opt/tidecheck/quarkus-app/quarkus-run.jar"]

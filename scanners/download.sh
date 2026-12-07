@@ -2,7 +2,7 @@
 # Downloads and verifies the pinned scanner binaries at image build time.
 # Usage: download.sh <amd64|arm64> <destination-root>
 # Nothing is downloaded at container runtime.
-set -eu
+set -e -u
 
 if [ "$#" -ne 2 ]; then
   echo "usage: $0 <amd64|arm64> <destination-root>" >&2
