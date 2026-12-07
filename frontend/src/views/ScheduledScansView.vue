@@ -72,7 +72,7 @@ const deleteTarget = shallowRef<ScheduleView | null>(null)
 const deleting = shallowRef(false)
 
 const imageReferences = computed(() => {
-  const map = new Map<number, string>()
+  const map = new Map<string, string>()
   for (const image of images.items) {
     map.set(image.id, image.reference)
   }
@@ -136,7 +136,7 @@ const sortedSchedules = computed(() => {
   return [...schedules.items].sort((a, b) => {
     const diff = compareSchedules(a, b, sortBy.value)
     if (diff !== 0) return diff * dir
-    return a.name.localeCompare(b.name) || a.id - b.id
+    return a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
   })
 })
 

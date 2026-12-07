@@ -62,7 +62,7 @@ const { t } = useTidecheckI18n()
 
 const formOpen = shallowRef(false)
 const editingRepository = shallowRef<CodeRepositoryView | null>(null)
-const analysisStartingId = shallowRef<number | null>(null)
+const analysisStartingId = shallowRef<string | null>(null)
 const deleteDialogOpen = shallowRef(false)
 const deleteTarget = shallowRef<CodeRepositoryView | null>(null)
 const deleting = shallowRef(false)
@@ -116,7 +116,7 @@ const sortedRepositories = computed(() => {
   return [...codeRepositories.items].sort((a, b) => {
     const diff = compareRepositories(a, b, sortBy.value)
     if (diff !== 0) return diff * dir
-    return a.name.localeCompare(b.name) || a.id - b.id
+    return a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
   })
 })
 

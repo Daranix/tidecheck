@@ -61,7 +61,7 @@ const images = useImagesStore()
 const scans = useScansStore()
 const { t } = useTidecheckI18n()
 
-const registryId = computed(() => Number(route.params.id))
+const registryId = computed(() => String(route.params.id))
 const registry = computed<ContainerRegistryView | null>(
   () => registries.items.find((item) => item.id === registryId.value) ?? null,
 )
@@ -72,7 +72,7 @@ const catalogOpen = shallowRef(false)
 const scanSheetOpen = shallowRef(false)
 const scanTarget = shallowRef<ImageView | null>(null)
 const scanTargets = shallowRef<ImageView[]>([])
-const selectedIds = ref<Set<number>>(new Set())
+const selectedIds = ref<Set<string>>(new Set())
 const deleteDialogOpen = shallowRef(false)
 const deleteTarget = shallowRef<ImageView | null>(null)
 const bulkDeleteMode = shallowRef(false)
@@ -114,7 +114,7 @@ watch(registryId, (id) => {
 })
 
 const overviewByImageId = computed(() => {
-  const map = new Map<number, ImageScanOverviewView>()
+  const map = new Map<string, ImageScanOverviewView>()
   for (const item of scans.overview) {
     map.set(item.imageId, item)
   }
@@ -180,7 +180,7 @@ function toggleAllVisible(checked: boolean | 'indeterminate'): void {
   selectedIds.value = next
 }
 
-function toggleSelect(id: number, checked: boolean | 'indeterminate'): void {
+function toggleSelect(id: string, checked: boolean | 'indeterminate'): void {
   const next = new Set(selectedIds.value)
   if (checked === true) next.add(id)
   else next.delete(id)

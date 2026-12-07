@@ -9,7 +9,7 @@ vi.mock('@/api/client', () => ({ apiFetch: vi.fn() }))
 const mockedApiFetch = vi.mocked(apiFetch)
 
 const sampleUser: UserView = {
-  id: 3,
+  id: '3',
   username: 'ada',
   email: 'ada@acme.test',
   role: 'MEMBER',
@@ -84,7 +84,7 @@ describe('useUsersStore', () => {
       role: 'MEMBER',
       password: 'correct-horse-battery',
     })
-    expect(created.id).toBe(3)
+    expect(created.id).toBe('3')
     expect(mockedApiFetch).toHaveBeenNthCalledWith(1, '/users', {
       method: 'POST',
       body: JSON.stringify({
@@ -95,20 +95,20 @@ describe('useUsersStore', () => {
       }),
     })
 
-    const updated = await users.update(3, { status: 'DISABLED' })
+    const updated = await users.update('3', { status: 'DISABLED' })
     expect(updated.status).toBe('DISABLED')
     expect(mockedApiFetch).toHaveBeenNthCalledWith(3, '/users/3', {
       method: 'PATCH',
       body: JSON.stringify({ status: 'DISABLED' }),
     })
 
-    await users.resetPassword(3, 'another-valid-password')
+    await users.resetPassword('3', 'another-valid-password')
     expect(mockedApiFetch).toHaveBeenNthCalledWith(5, '/users/3/password', {
       method: 'POST',
       body: JSON.stringify({ password: 'another-valid-password' }),
     })
 
-    await users.remove(3)
+    await users.remove('3')
     expect(mockedApiFetch).toHaveBeenNthCalledWith(6, '/users/3', {
       method: 'DELETE',
     })

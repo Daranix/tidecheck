@@ -103,7 +103,7 @@ const listQuery = useListQuery({
       : 'desc',
 })
 const { sortBy, sortDir, page, pageSize } = listQuery
-const selectedIds = ref<Set<number>>(new Set())
+const selectedIds = ref<Set<string>>(new Set())
 const deleteDialogOpen = shallowRef(false)
 const deleteTarget = shallowRef<ImageView | null>(null)
 const bulkDeleteMode = shallowRef(false)
@@ -141,7 +141,7 @@ const { data, pending, error } = useListData(
 )
 
 const overviewByImageId = computed(() => {
-  const map = new Map<number, ImageScanOverviewView>()
+  const map = new Map<string, ImageScanOverviewView>()
   for (const item of scans.overview) {
     map.set(item.imageId, item)
   }
@@ -278,7 +278,7 @@ function toggleAllVisible(checked: boolean | 'indeterminate'): void {
   selectedIds.value = next
 }
 
-function toggleSelect(id: number, checked: boolean | 'indeterminate'): void {
+function toggleSelect(id: string, checked: boolean | 'indeterminate'): void {
   const next = new Set(selectedIds.value)
   if (checked === true) next.add(id)
   else next.delete(id)

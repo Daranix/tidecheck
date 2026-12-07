@@ -96,7 +96,7 @@ describe('apiFetch', () => {
         imageCalls += 1
         return imageCalls === 1
           ? new HttpResponse(null, { status: 401 })
-          : HttpResponse.json([{ id: 1 }])
+          : HttpResponse.json([{ id: '1' }])
       }),
       http.post(`${BASE_URL}/api/auth/refresh`, () => {
         refreshCalls += 1
@@ -106,7 +106,7 @@ describe('apiFetch', () => {
 
     const result = await apiFetch<Array<{ id: number }>>('/images')
 
-    expect(result).toEqual([{ id: 1 }])
+    expect(result).toEqual([{ id: '1' }])
     expect(imageCalls).toBe(2)
     expect(refreshCalls).toBe(1)
   })

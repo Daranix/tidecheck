@@ -12,8 +12,8 @@ vi.mock('@/api/client', () => ({ apiFetch: vi.fn() }))
 const mockedApiFetch = vi.mocked(apiFetch)
 
 const job: JobView = {
-  id: 1,
-  imageId: 7,
+  id: '1',
+  imageId: '7',
   imageReference: 'registry.example.com/app:1.0',
   scheduleId: null,
   status: 'COMPLETED',

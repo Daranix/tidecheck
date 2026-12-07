@@ -22,21 +22,21 @@ export interface FindingExplanationState {
 export const useFindingsStore = defineStore('findings', () => {
   const severity = shallowRef<Severity | ''>('')
   const status = shallowRef<FindingStatus | ''>('')
-  const imageId = shallowRef<number | null>(null)
+  const imageId = shallowRef<string | null>(null)
   const searchQuery = shallowRef('')
   const sortBy = shallowRef<FindingSort | ''>('')
   const sortDir = shallowRef<SortDirection | ''>('')
   const page = shallowRef<number | null>(null)
   const pageSize = shallowRef<number | null>(null)
 
-  const explanations = ref<Record<number, FindingExplanationState>>({})
-  const explanationControllers = new Map<number, AbortController>()
+  const explanations = ref<Record<string, FindingExplanationState>>({})
+  const explanationControllers = new Map<string, AbortController>()
 
   const queryPath = computed(() => {
     const params = new URLSearchParams()
     if (severity.value) params.set('severity', severity.value)
     if (status.value) params.set('status', status.value)
-    if (imageId.value !== null && imageId.value > 0) params.set('imageId', String(imageId.value))
+    if (imageId.value) params.set('imageId', imageId.value)
     if (searchQuery.value.trim()) params.set('q', searchQuery.value.trim())
     if (sortBy.value) params.set('sortBy', sortBy.value)
     if (sortDir.value) params.set('sortDir', sortDir.value)
@@ -73,7 +73,7 @@ export const useFindingsStore = defineStore('findings', () => {
     await list.refresh()
   }
 
-  async function setStatus(id: number, next: FindingStatus): Promise<void> {
+  async function setStatus(id: string, next: FindingStatus): Promise<void> {
     await apiFetch<void>(`/findings/${id}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ status: next }),
@@ -81,7 +81,7 @@ export const useFindingsStore = defineStore('findings', () => {
     await list.refresh()
   }
 
-  async function explain(id: number, options?: { force?: boolean }): Promise<void> {
+  async function explain(id: string, options?: { force?: boolean }): Promise<void> {
     const existing = explanations.value[id]
     if (existing?.status === 'streaming') return
     if (existing?.status === 'done' && !options?.force) return
@@ -186,7 +186,7 @@ export const useFindingsStore = defineStore('findings', () => {
     }
   }
 
-  function stopExplanation(id: number): void {
+  function stopExplanation(id: string): void {
     const controller = explanationControllers.get(id)
     if (controller) {
       controller.abort()

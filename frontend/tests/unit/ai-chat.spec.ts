@@ -72,7 +72,7 @@ const configuredAiSettings: AppSettingsView = {
 
 const sampleImages: ImageView[] = [
   {
-    id: 1,
+    id: '1',
     reference: 'alpine:3.20',
     digest: 'sha256:abc123',
     sourceType: 'REGISTRY',
@@ -82,7 +82,7 @@ const sampleImages: ImageView[] = [
     createdAt: '2026-11-18T10:00:00Z',
   },
   {
-    id: 2,
+    id: '2',
     reference: 'nginx:latest',
     digest: 'sha256:def456',
     sourceType: 'REGISTRY',
@@ -95,9 +95,9 @@ const sampleImages: ImageView[] = [
 
 const sampleSchedules: ScheduleView[] = [
   {
-    id: 10,
+    id: '10',
     name: 'nightly-alpine',
-    imageId: 1,
+    imageId: '1',
     cron: '0 3 * * *',
     scanners: ['trivy', 'grype'],
     enabled: true,
@@ -181,7 +181,7 @@ describe('Natural Language Parser', () => {
     expect(schedIntent.kind).toBe('schedule_create')
     if (schedIntent.kind === 'schedule_create') {
       expect(schedIntent.cron).toBe('0 2 * * 1')
-      expect(schedIntent.targetImages.map((i) => i.id)).toEqual([2])
+      expect(schedIntent.targetImages.map((i) => i.id)).toEqual(['2'])
       expect(schedIntent.scanners).toEqual(['grype'])
     }
   })
@@ -370,8 +370,8 @@ describe('AI Elements & AI Chat Integration', () => {
     await router.isReady()
 
     const queuedJob: JobView = {
-      id: 101,
-      imageId: 1,
+      id: '101',
+      imageId: '1',
       imageReference: 'alpine:3.20',
       scheduleId: null,
       status: 'COMPLETED',
@@ -390,7 +390,7 @@ describe('AI Elements & AI Chat Integration', () => {
       if (path === '/scans' && init?.method === 'POST') return queuedJob
       if (path.startsWith('/scans/101/logs')) {
         return {
-          jobId: 101,
+          jobId: '101',
           status: 'COMPLETED',
           offset: 0,
           content: '[trivy] scan finished with 0 critical findings\n[syft] SBOM generated',
@@ -400,9 +400,9 @@ describe('AI Elements & AI Chat Integration', () => {
       if (path === '/scans/overview') return []
       if (path === '/schedules' && init?.method === 'POST') {
         return {
-          id: 11,
+          id: '11',
           name: 'alpine-3-20-daily',
-          imageId: 1,
+          imageId: '1',
           cron: '0 3 * * *',
           scanners: ['trivy', 'grype'],
           enabled: true,
@@ -436,7 +436,7 @@ describe('AI Elements & AI Chat Integration', () => {
     await vi.waitFor(() => {
       expect(mockedApiFetch).toHaveBeenCalledWith('/scans', {
         method: 'POST',
-        body: JSON.stringify({ imageId: 1, scanners: ['trivy', 'syft'] }),
+        body: JSON.stringify({ imageId: '1', scanners: ['trivy', 'syft'] }),
       })
       expect(wrapper.text()).toContain('Scan #101')
       expect(wrapper.text()).toContain('[trivy] scan finished')
@@ -467,7 +467,7 @@ describe('AI Elements & AI Chat Integration', () => {
         method: 'POST',
         body: JSON.stringify({
           name: 'alpine-3-20-daily',
-          imageId: 1,
+          imageId: '1',
           cron: '0 3 * * *',
           scanners: ['trivy', 'grype'],
           enabled: true,
@@ -506,8 +506,8 @@ describe('AI Elements & AI Chat Integration', () => {
       if (path === '/schedules' && (!init || !init.method)) return sampleSchedules
       if (path === '/scans' && init?.method === 'POST') {
         return {
-          id: 202,
-          imageId: 2,
+          id: '202',
+          imageId: '2',
           imageReference: 'nginx:latest',
           scheduleId: null,
           status: 'QUEUED',
@@ -520,7 +520,7 @@ describe('AI Elements & AI Chat Integration', () => {
         }
       }
       if (path.startsWith('/scans/202/logs')) {
-        return { jobId: 202, status: 'QUEUED', offset: 0, content: '', finished: false }
+        return { jobId: '202', status: 'QUEUED', offset: 0, content: '', finished: false }
       }
       return []
     })
@@ -561,7 +561,7 @@ describe('AI Elements & AI Chat Integration', () => {
     await vi.waitFor(() => {
       expect(mockedApiFetch).toHaveBeenCalledWith('/scans', {
         method: 'POST',
-        body: JSON.stringify({ imageId: 2, scanners: ['trivy'] }),
+        body: JSON.stringify({ imageId: '2', scanners: ['trivy'] }),
       })
     })
   })
@@ -699,8 +699,8 @@ describe('AI Elements & AI Chat Integration', () => {
               id: rpc.id,
               result: {
                 structuredContent: {
-                  jobId: 5,
-                  imageId: 1,
+                  jobId: '5',
+                  imageId: '1',
                   imageReference: 'alpine:3.20',
                   scanners: ['trivy', 'grype'],
                   status: 'COMPLETED',

@@ -20,7 +20,7 @@ export interface ValidationResult {
 }
 
 export const useRegistriesStore = defineStore('registries', () => {
-  const validationResults = ref<Record<number, ValidationResult>>({})
+  const validationResults = ref<Record<string, ValidationResult>>({})
   const queryParams = shallowRef<ListQueryParams>({})
 
   const list = useAsyncData<
@@ -66,7 +66,7 @@ export const useRegistriesStore = defineStore('registries', () => {
     await list.refresh()
   }
 
-  async function update(id: number, input: ContainerRegistryInput): Promise<void> {
+  async function update(id: string, input: ContainerRegistryInput): Promise<void> {
     await apiFetch<ContainerRegistryView>(`/registries/${id}`, {
       method: 'PUT',
       body: JSON.stringify(input),
@@ -75,13 +75,13 @@ export const useRegistriesStore = defineStore('registries', () => {
     await list.refresh()
   }
 
-  async function remove(id: number): Promise<void> {
+  async function remove(id: string): Promise<void> {
     await apiFetch<void>(`/registries/${id}`, { method: 'DELETE' })
     delete validationResults.value[id]
     await list.refresh()
   }
 
-  async function validate(id: number): Promise<ValidationResult> {
+  async function validate(id: string): Promise<ValidationResult> {
     const result = await apiFetch<ValidationResult>(`/registries/${id}/validate`, {
       method: 'POST',
     })
@@ -92,11 +92,11 @@ export const useRegistriesStore = defineStore('registries', () => {
     return result
   }
 
-  async function discoverCatalog(id: number): Promise<RegistryCatalogView> {
+  async function discoverCatalog(id: string): Promise<RegistryCatalogView> {
     return apiFetch<RegistryCatalogView>(`/registries/${id}/catalog`)
   }
 
-  async function fetchImageTags(id: number, image: string): Promise<string[]> {
+  async function fetchImageTags(id: string, image: string): Promise<string[]> {
     const params = new URLSearchParams({ image })
     const res = await apiFetch<{ image: string; tags: string[] }>(
       `/registries/${id}/catalog/tags?${params.toString()}`,
@@ -104,7 +104,7 @@ export const useRegistriesStore = defineStore('registries', () => {
     return res.tags ?? []
   }
 
-  async function sync(id: number): Promise<RegistrySyncView> {
+  async function sync(id: string): Promise<RegistrySyncView> {
     return apiFetch<RegistrySyncView>(`/registries/${id}/sync`, { method: 'POST' })
   }
 

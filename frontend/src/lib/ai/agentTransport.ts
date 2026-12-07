@@ -44,16 +44,16 @@ import {
 export interface TidecheckAgentDeps {
   getConfig: () => AiRuntimeConfig
   getLanguageModel?: () => LanguageModel | null
-  getAttachedImageIds: () => number[]
+  getAttachedImageIds: () => string[]
   getImages: () => ImageView[]
   loadImages: () => Promise<void>
   registerImage: (reference: string, architecture: string) => Promise<void>
-  triggerScan: (imageId: number, scanners: string[]) => Promise<JobView>
+  triggerScan: (imageId: string, scanners: string[]) => Promise<JobView>
   getSchedules: () => ScheduleView[]
   loadSchedules: () => Promise<void>
   createSchedule: (input: ScheduleInput) => Promise<void>
-  updateSchedule: (id: number, input: ScheduleInput) => Promise<void>
-  removeSchedule: (id: number) => Promise<void>
+  updateSchedule: (id: string, input: ScheduleInput) => Promise<void>
+  removeSchedule: (id: string) => Promise<void>
   recordUsage: (usage: Partial<AiTokenUsage>) => void
   onJobsTriggered?: (jobs: JobView[]) => void
   pollIntervalMs?: number
@@ -143,7 +143,7 @@ function buildFindingsSummary(findings: FindingView[]): ScanFindingsSummary {
   }
   const sorted = [...findings].sort((a, b) => {
     const rankDiff = order.indexOf(a.severity) - order.indexOf(b.severity)
-    return rankDiff !== 0 ? rankDiff : b.id - a.id
+    return rankDiff !== 0 ? rankDiff : b.id.localeCompare(a.id)
   })
   return {
     total: findings.length,
@@ -689,7 +689,7 @@ export function createTidecheckChatTransport(
                 'Queue vulnerability scans for one or more tracked container image IDs. '
                 + 'Waits for scan completion by default (waitForCompletion=true) and returns jobs, terminal logs, and findingsSummary.',
               inputSchema: z.object({
-                imageIds: z.array(z.number().int().positive()).min(1),
+                imageIds: z.array(z.string()).min(1),
                 scanners: z.array(z.string()).default(['trivy', 'grype']),
                 waitForCompletion: z.boolean().default(true),
                 timeoutSeconds: z.number().int().min(1).max(300).default(120),
@@ -769,7 +769,7 @@ export function createTidecheckChatTransport(
             waitForScan: tool({
               description: 'Wait for a queued or running scan job to finish and return its final status, logs, and findingsSummary.',
               inputSchema: z.object({
-                jobId: z.number().int().positive(),
+                jobId: z.string(),
                 timeoutSeconds: z.number().int().min(1).max(300).default(120),
               }),
               execute: async ({ jobId, timeoutSeconds }) => {
@@ -807,8 +807,8 @@ export function createTidecheckChatTransport(
             getScanStatus: tool({
               description: 'Get the current status of a specific scan job or recent scan jobs for an image.',
               inputSchema: z.object({
-                jobId: z.number().int().positive().optional(),
-                imageId: z.number().int().positive().optional(),
+                jobId: z.string().optional(),
+                imageId: z.string().optional(),
                 limit: z.number().int().min(1).max(100).default(10),
               }),
               execute: async ({ jobId, imageId, limit }) => {
@@ -838,8 +838,8 @@ export function createTidecheckChatTransport(
             searchFindings: tool({
               description: 'Search vulnerability findings by imageId, scanJobId, severity, status, or keyword.',
               inputSchema: z.object({
-                imageId: z.number().int().positive().optional(),
-                scanJobId: z.number().int().positive().optional(),
+                imageId: z.string().optional(),
+                scanJobId: z.string().optional(),
                 severity: z.enum(['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO', 'UNKNOWN']).optional(),
                 status: z.enum(['OPEN', 'TRIAGED', 'RESOLVED', 'IGNORED']).optional(),
                 q: z.string().optional(),
@@ -883,7 +883,7 @@ export function createTidecheckChatTransport(
             triageFinding: tool({
               description: 'Update the triage status of a vulnerability finding.',
               inputSchema: z.object({
-                findingId: z.number().int().positive(),
+                findingId: z.string(),
                 status: z.enum(['OPEN', 'TRIAGED', 'RESOLVED', 'IGNORED']),
               }),
               needsApproval: () => deps.getConfig().requireConfirmation,
@@ -922,7 +922,7 @@ export function createTidecheckChatTransport(
               description: 'Create a recurring UTC cron scan schedule for one or more tracked images, or all tracked images.',
               inputSchema: z.object({
                 name: z.string().min(2).max(120),
-                imageIds: z.array(z.number().int().positive()).optional(),
+                imageIds: z.array(z.string()).optional(),
                 allImages: z.boolean().optional(),
                 cron: z.string().min(5),
                 cronDescription: z.string().optional(),
@@ -1079,13 +1079,13 @@ export function createTidecheckChatTransport(
             toggleScanSchedule: tool({
               description: 'Enable or disable an existing scan schedule.',
               inputSchema: z.object({
-                scheduleId: z.number().int().positive(),
+                scheduleId: z.string(),
                 enabled: z.boolean(),
               }),
               needsApproval: () => deps.getConfig().requireConfirmation,
               execute: async ({ scheduleId, enabled }) => {
                 invokedTools.push('toggleScanSchedule')
-                const res = await runMcpOrFallback<{ id: number; name: string; enabled: boolean }>(
+                const res = await runMcpOrFallback<{ id: string; name: string; enabled: boolean }>(
                   'toggle_scan_schedule',
                   { scheduleId, enabled },
                   async () => {
@@ -1111,7 +1111,7 @@ export function createTidecheckChatTransport(
             deleteScanSchedule: tool({
               description: 'Delete an existing scan schedule.',
               inputSchema: z.object({
-                scheduleId: z.number().int().positive(),
+                scheduleId: z.string(),
               }),
               needsApproval: () => deps.getConfig().requireConfirmation,
               execute: async ({ scheduleId }) => {
@@ -1135,8 +1135,8 @@ export function createTidecheckChatTransport(
             inspectScanLogs: tool({
               description: 'Fetch live scanner terminal logs and verification check results for a scan job.',
               inputSchema: z.object({
-                jobId: z.number().int().positive().optional(),
-                imageId: z.number().int().positive().optional(),
+                jobId: z.string().optional(),
+                imageId: z.string().optional(),
               }),
               execute: async ({ jobId, imageId }) => {
                 invokedTools.push('inspectScanLogs')
@@ -1166,7 +1166,7 @@ export function createTidecheckChatTransport(
                     }
                     if (!targetJobId) {
                       return {
-                        jobId: 0,
+                        jobId: '',
                         status: 'QUEUED' as const,
                         offset: 0,
                         content: '',

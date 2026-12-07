@@ -68,7 +68,7 @@ const router = useRouter()
 const codeRepositories = useCodeRepositoriesStore()
 const { t } = useTidecheckI18n()
 
-const codeRepositoryId = computed(() => Number(route.params.id))
+const codeRepositoryId = computed(() => String(route.params.id))
 const repository = computed<CodeRepositoryView | null>(
   () => codeRepositories.items.find((item) => item.id === codeRepositoryId.value) ?? null,
 )
@@ -230,7 +230,7 @@ function schedulePolling(): void {
 }
 
 async function loadSummary(): Promise<void> {
-  if (!Number.isSafeInteger(codeRepositoryId.value) || codeRepositoryId.value <= 0) return
+  if (!codeRepositoryId.value) return
   summaryLoading.value = true
   summaryError.value = null
   try {
@@ -243,7 +243,7 @@ async function loadSummary(): Promise<void> {
 }
 
 async function loadHistory(): Promise<void> {
-  if (!Number.isSafeInteger(codeRepositoryId.value) || codeRepositoryId.value <= 0) return
+  if (!codeRepositoryId.value) return
   historyLoading.value = true
   try {
     const page = await codeRepositories.loadCodeAnalysisHistory(

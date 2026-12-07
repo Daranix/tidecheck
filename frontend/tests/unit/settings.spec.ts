@@ -162,7 +162,7 @@ describe('useSettingsStore & SettingsView', () => {
       if (path === '/api-keys' && (!init || !init.method)) return []
       if (path === '/api-keys' && init?.method === 'POST') {
         return {
-          id: 99,
+          id: '99',
           name: 'Cursor MCP',
           keyPrefix: 'tc_a1b2c3d4',
           secretKey: 'tc_a1b2c3d4_secretvalue123456',
@@ -307,7 +307,7 @@ describe('useSettingsStore & SettingsView', () => {
     mount(TriggerScanSheet, {
       props: {
         open: true,
-        image: { id: 1, reference: 'alpine:3.20', architecture: 'amd64' },
+        image: { id: '1', reference: 'alpine:3.20', architecture: 'amd64' },
       },
       global: { plugins: [i18n] },
     })

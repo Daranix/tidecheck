@@ -54,7 +54,7 @@ export const useCodeRepositoriesStore = defineStore('codeRepositories', () => {
     await list.refresh()
   }
 
-  async function update(id: number, input: CodeRepositoryInput): Promise<void> {
+  async function update(id: string, input: CodeRepositoryInput): Promise<void> {
     await apiFetch<CodeRepositoryView>(`/code-repositories/${id}`, {
       method: 'PUT',
       body: JSON.stringify(input),
@@ -62,7 +62,7 @@ export const useCodeRepositoriesStore = defineStore('codeRepositories', () => {
     await list.refresh()
   }
 
-  async function remove(id: number): Promise<void> {
+  async function remove(id: string): Promise<void> {
     await apiFetch<void>(`/code-repositories/${id}`, { method: 'DELETE' })
     await list.refresh()
   }
@@ -76,14 +76,14 @@ export const useCodeRepositoriesStore = defineStore('codeRepositories', () => {
     })
   }
 
-  async function runCodeAnalysis(id: number): Promise<CodeAnalysisJobView> {
+  async function runCodeAnalysis(id: string): Promise<CodeAnalysisJobView> {
     return apiFetch<CodeAnalysisJobView>(`/code-repositories/${id}/code-analysis`, {
       method: 'POST',
     })
   }
 
   async function loadCodeAnalysisHistory(
-    id: number,
+    id: string,
     page = 1,
     size = 100,
   ): Promise<PageView<CodeAnalysisJobView>> {
@@ -94,17 +94,17 @@ export const useCodeRepositoriesStore = defineStore('codeRepositories', () => {
   }
 
   async function loadCodeAnalysisDetail(
-    id: number,
-    jobId: number,
+    id: string,
+    jobId: string,
   ): Promise<CodeAnalysisDetailView> {
     return apiFetch<CodeAnalysisDetailView>(`/code-repositories/${id}/code-analysis/${jobId}`)
   }
 
-  async function loadCodeAnalysisSummary(id: number): Promise<CodeAnalysisSummary> {
+  async function loadCodeAnalysisSummary(id: string): Promise<CodeAnalysisSummary> {
     return apiFetch<CodeAnalysisSummary>(`/code-repositories/${id}/code-analysis/summary`)
   }
 
-  async function clearOldCodeAnalyses(id: number): Promise<number> {
+  async function clearOldCodeAnalyses(id: string): Promise<number> {
     const result = await apiFetch<{ deleted: number }>(
       `/code-repositories/${id}/code-analysis/old`,
       { method: 'DELETE' },
@@ -113,8 +113,8 @@ export const useCodeRepositoriesStore = defineStore('codeRepositories', () => {
   }
 
   async function loadCodeAnalysisFile(
-    id: number,
-    jobId: number,
+    id: string,
+    jobId: string,
     path: string,
   ): Promise<CodeAnalysisFileContent> {
     const params = new URLSearchParams({ path })

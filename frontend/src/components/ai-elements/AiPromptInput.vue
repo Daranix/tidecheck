@@ -48,7 +48,7 @@ const emit = defineEmits<{
   submit: [text: string]
   stop: []
   attachImage: [image: ImageView]
-  removeAttachment: [imageId: number]
+  removeAttachment: [imageId: string]
   'update:reasoningEffort': [effort: ReasoningEffort]
 }>()
 

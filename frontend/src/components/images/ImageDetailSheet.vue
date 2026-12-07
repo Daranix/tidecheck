@@ -67,14 +67,14 @@ const { findingStatusLabels } = useDomainLabels()
 
 const activeTab = shallowRef<'scans' | 'vulnerabilities'>('scans')
 const clearingHistory = shallowRef(false)
-const logJobId = shallowRef<number | null>(null)
+const logJobId = shallowRef<string | null>(null)
 const logContent = shallowRef('')
 const logOffset = shallowRef(0)
 const logFinished = shallowRef(false)
 const logError = shallowRef<string | null>(null)
 const logPreRef = useTemplateRef<HTMLPreElement>('logPre')
 
-const findingsResource = useAsyncData<FindingView[], FindingView[], [id: number]>(
+const findingsResource = useAsyncData<FindingView[], FindingView[], [id: string]>(
   ({ signal }, id) => apiFetch<FindingView[]>(`/findings?imageId=${id}`, { signal }),
   {
     default: () => [] as FindingView[],
@@ -160,7 +160,7 @@ watch(
   { immediate: true },
 )
 
-function openLogs(jobId: number): void {
+function openLogs(jobId: string): void {
   pauseLogs()
   logJobId.value = jobId
   logContent.value = ''

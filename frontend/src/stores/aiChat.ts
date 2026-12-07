@@ -63,7 +63,7 @@ export const useAiChatStore = defineStore('aiChat', () => {
     ]
   }
 
-  function removeAttachment(imageId: number): void {
+  function removeAttachment(imageId: string): void {
     attachedImages.value = attachedImages.value.filter((item) => item.id !== imageId)
   }
 

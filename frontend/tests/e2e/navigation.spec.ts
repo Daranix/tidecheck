@@ -46,7 +46,7 @@ test('registry names are real links with native link behavior', async ({ page })
       contentType: 'application/json',
       body: JSON.stringify({
         items: [{
-          id: 7,
+          id: '7',
           name: 'Acme Registry',
           url: 'https://registry.acme.test',
           registryType: 'DOCKER_HUB',

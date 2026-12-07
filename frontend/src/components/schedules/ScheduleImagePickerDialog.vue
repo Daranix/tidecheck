@@ -30,12 +30,12 @@ import { cn } from '@/lib/utils'
 const open = defineModel<boolean>('open', { default: false })
 
 const { modelValue = null, images } = defineProps<{
-  modelValue?: number | null
+  modelValue?: string | null
   images: ImageView[]
 }>()
 
 const emit = defineEmits<{
-  'update:modelValue': [value: number | null]
+  'update:modelValue': [value: string | null]
 }>()
 
 const { t } = useTidecheckI18n()
@@ -72,7 +72,7 @@ watch(searchQuery, () => {
   page.value = 1
 })
 
-function choose(value: number | null): void {
+function choose(value: string | null): void {
   emit('update:modelValue', value)
   open.value = false
 }

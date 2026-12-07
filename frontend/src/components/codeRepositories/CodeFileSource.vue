@@ -70,7 +70,7 @@ const dockPanel = shallowRef<HTMLElement | null>(null)
 const dockHeight = shallowRef(DOCK_DEFAULT_HEIGHT)
 let stopDockResize: (() => void) | null = null
 
-const copiedId = shallowRef<number | null>(null)
+const copiedId = shallowRef<string | null>(null)
 const { copy } = useClipboard({ copiedDuring: 1600, legacy: true })
 
 const pinnedLineLabel = computed(() =>

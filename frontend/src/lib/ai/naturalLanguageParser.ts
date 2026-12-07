@@ -36,7 +36,7 @@ export type ParsedIntent =
     }
   | {
       kind: 'logs'
-      jobId: number | null
+      jobId: string | null
       targetImage: ImageView | null
     }
   | {
@@ -226,7 +226,7 @@ export function extractImageReferencesFromText(text: string): string[] {
 function resolveTargetImages(
   text: string,
   knownImages: ImageView[],
-  attachedImageIds: number[] = [],
+  attachedImageIds: string[] = [],
 ): { scanAll: boolean; targetImages: ImageView[]; unregisteredRefs: string[] } {
   const lower = text.toLowerCase()
   const scanAll = /\b(all\s+(?:tracked\s+)?images|every\s+image|todas\s+las\s+im[aá]genes|todas)\b/i.test(lower)
@@ -239,7 +239,7 @@ function resolveTargetImages(
     }
   }
 
-  const matched = new Map<number, ImageView>()
+  const matched = new Map<string, ImageView>()
   for (const id of attachedImageIds) {
     const img = knownImages.find((item) => item.id === id)
     if (img) matched.set(img.id, img)
@@ -248,7 +248,7 @@ function resolveTargetImages(
   // Match by explicit "image #ID" or "image ID"
   const idMatches = lower.matchAll(/\b(?:image|imagen)\s*#?(\d+)\b/gi)
   for (const match of idMatches) {
-    const id = Number.parseInt(match[1] ?? '', 10)
+    const id = match[1] ?? ''
     const img = knownImages.find((item) => item.id === id)
     if (img) matched.set(img.id, img)
   }
@@ -313,7 +313,7 @@ export function parseNaturalLanguageIntent(
   text: string,
   knownImages: ImageView[],
   knownSchedules: ScheduleView[],
-  attachedImageIds: number[] = [],
+  attachedImageIds: string[] = [],
 ): ParsedIntent {
   const trimmed = text.trim()
   const lower = trimmed.toLowerCase()
@@ -373,7 +373,7 @@ export function parseNaturalLanguageIntent(
     const jobMatch = lower.match(/\b(?:job|scan)\s*#?(\d+)\b/i)
     return {
       kind: 'logs',
-      jobId: jobMatch ? Number.parseInt(jobMatch[1] ?? '', 10) : null,
+      jobId: jobMatch ? (jobMatch[1] ?? null) : null,
       targetImage: targetImages[0] ?? null,
     }
   }

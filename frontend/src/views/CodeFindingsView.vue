@@ -40,14 +40,12 @@ const route = useRoute()
 const codeRepositories = useCodeRepositoriesStore()
 const { t } = useTidecheckI18n()
 
-const codeRepositoryId = computed(() => Number(route.params.id))
-const scanId = computed(() => Number(route.params.scanId))
+const codeRepositoryId = computed(() => String(route.params.id))
+const scanId = computed(() => String(route.params.scanId))
 const validParams = computed(
   () =>
-    Number.isSafeInteger(codeRepositoryId.value)
-    && codeRepositoryId.value > 0
-    && Number.isSafeInteger(scanId.value)
-    && scanId.value > 0,
+    codeRepositoryId.value.length > 0
+    && scanId.value.length > 0,
 )
 
 const repository = computed(

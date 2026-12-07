@@ -32,7 +32,7 @@ export interface ListQueryParams {
   sortDir?: SortDirection
   page?: number
   size?: number
-  registryId?: number
+  registryId?: string
 }
 
 export function buildListQueryString(params?: ListQueryParams): string {
@@ -42,7 +42,7 @@ export function buildListQueryString(params?: ListQueryParams): string {
   if (params.sortDir) search.set('sortDir', params.sortDir)
   if (params.page !== undefined && params.page > 0) search.set('page', String(params.page))
   if (params.size !== undefined && params.size > 0) search.set('size', String(params.size))
-  if (params.registryId !== undefined && params.registryId > 0) {
+  if (params.registryId !== undefined && params.registryId !== '') {
     search.set('registryId', String(params.registryId))
   }
   const qs = search.toString()
@@ -123,7 +123,7 @@ function compareImageColumn(
 
 export function sortImages(
   items: readonly ImageView[],
-  overviewByImageId: ReadonlyMap<number, ImageScanOverviewView>,
+  overviewByImageId: ReadonlyMap<string, ImageScanOverviewView>,
   sortBy: ImageSort,
   direction: SortDirection = 'desc',
 ): ImageView[] {
@@ -137,7 +137,7 @@ export function sortImages(
       overviewByImageId.get(b.id),
     )
     if (diff !== 0) return diff * dir
-    return a.reference.localeCompare(b.reference) || a.id - b.id
+    return a.reference.localeCompare(b.reference) || a.id.localeCompare(b.id)
   })
 }
 
@@ -169,7 +169,7 @@ export function sortFindings(
     if (diff !== 0) return diff * dir
     const rankDiff = (SEVERITY_RANK[b.severity] ?? 0) - (SEVERITY_RANK[a.severity] ?? 0)
     if (rankDiff !== 0) return rankDiff
-    return a.vulnId.localeCompare(b.vulnId) || a.id - b.id
+    return a.vulnId.localeCompare(b.vulnId) || a.id.localeCompare(b.id)
   })
 }
 
@@ -183,7 +183,7 @@ function jobDurationMs(job: JobView): number {
 function compareJobColumn(a: JobView, b: JobView, sortBy: JobSort): number {
   switch (sortBy) {
     case 'id':
-      return a.id - b.id
+      return a.id.localeCompare(b.id)
     case 'image':
       return (a.imageReference ?? `#${a.imageId}`).localeCompare(b.imageReference ?? `#${b.imageId}`)
     case 'status':
@@ -210,6 +210,6 @@ export function sortJobs(
   return [...items].sort((a, b) => {
     const diff = compareJobColumn(a, b, sortBy)
     if (diff !== 0) return diff * dir
-    return b.id - a.id
+    return b.id.localeCompare(a.id)
   })
 }

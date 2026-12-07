@@ -101,7 +101,7 @@ const resetTarget = shallowRef<UserView | null>(null)
 const deleteOpen = shallowRef(false)
 const deleteTarget = shallowRef<UserView | null>(null)
 const deleting = shallowRef(false)
-const togglingId = shallowRef<number | null>(null)
+const togglingId = shallowRef<string | null>(null)
 
 function isSelf(user: UserView): boolean {
   return Boolean(auth.username && user.username === auth.username)

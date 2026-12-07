@@ -103,7 +103,7 @@ const settings = useSettingsStore()
 const { t, n } = useTidecheckI18n()
 const { severityLabels, findingStatusLabels } = useDomainLabels()
 
-const imageId = computed(() => Number(route.params.id))
+const imageId = computed(() => String(route.params.id))
 const image = computed<ImageView | null>(
   () => images.items.find((item) => item.id === imageId.value) ?? null,
 )
@@ -113,7 +113,7 @@ const activeTab = shallowRef<'scans' | 'vulnerabilities'>(
 )
 const scanSheetOpen = shallowRef(false)
 const clearingHistory = shallowRef(false)
-const selectedScanId = shallowRef<number | null>(null)
+const selectedScanId = shallowRef<string | null>(null)
 const logContent = shallowRef('')
 const logOffset = shallowRef(0)
 const logFinished = shallowRef(false)
@@ -125,7 +125,7 @@ const findingsTotalItems = shallowRef(0)
 const findingsResource = useAsyncData<
   PageView<FindingView> | FindingView[],
   FindingView[],
-  [id: number, params?: ListQueryParams]
+  [id: string, params?: ListQueryParams]
 >(
   ({ signal }, id, params) => {
     const qs = buildListQueryString(params).replace(/^\?/, '&')
@@ -208,7 +208,7 @@ function buildFindingParams(): ListQueryParams {
 }
 
 const findingDetailOpen = shallowRef(false)
-const selectedFindingId = shallowRef<number | null>(null)
+const selectedFindingId = shallowRef<string | null>(null)
 const selectedFinding = computed<FindingView | null>(
   () => findingsResource.data.value.find((item) => item.id === selectedFindingId.value) ?? null,
 )
@@ -223,13 +223,13 @@ function explainFinding(finding: FindingView): void {
   void findings.explain(finding.id)
 }
 
-async function changeFindingStatus(id: number, next: FindingStatus): Promise<void> {
+async function changeFindingStatus(id: string, next: FindingStatus): Promise<void> {
   try {
     await apiFetch<void>(`/findings/${id}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ status: next }),
     })
-    if (imageId.value > 0) {
+    if (imageId.value) {
       await findingsResource.execute(imageId.value, buildFindingParams())
     }
     toast.success(t('findings.statusUpdated'))
@@ -247,7 +247,7 @@ function syncScanRouteAndFetch(): void {
       scanPage: String(scansPagination.page.value),
     },
   })
-  if (imageId.value > 0) {
+  if (imageId.value) {
     void scans.loadHistory(imageId.value, buildScanParams())
   }
 }
@@ -261,7 +261,7 @@ function syncFindingRouteAndFetch(): void {
       page: String(findingsPagination.page.value),
     },
   })
-  if (imageId.value > 0) {
+  if (imageId.value) {
     void findingsResource.execute(imageId.value, buildFindingParams())
   }
 }
@@ -415,7 +415,7 @@ async function fetchLogChunk(): Promise<void> {
     logOffset.value = chunk.offset
     logFinished.value = chunk.finished
     logError.value = null
-    if (!wasFinished && chunk.finished && imageId.value > 0) {
+    if (!wasFinished && chunk.finished && imageId.value) {
       void scans.loadHistory(imageId.value)
       void findingsResource.execute(imageId.value)
     }
@@ -446,7 +446,7 @@ watch(
   imageId,
   (id) => {
     closeScanDetail()
-    if (id > 0) {
+    if (id) {
       if (hasInitialScanQuery) {
         void scans.loadHistory(id, buildScanParams())
       } else {
@@ -463,7 +463,7 @@ watch(
 )
 
 watch(scanSheetOpen, (isOpen, wasOpen) => {
-  if (wasOpen && !isOpen && imageId.value > 0) {
+  if (wasOpen && !isOpen && imageId.value) {
     void scans.loadHistory(imageId.value)
   }
 })
@@ -492,7 +492,7 @@ function closeScanDetail(): void {
 }
 
 async function clearHistory(): Promise<void> {
-  if (imageId.value <= 0 || clearingHistory.value) return
+  if (!imageId.value || clearingHistory.value) return
   clearingHistory.value = true
   try {
     closeScanDetail()

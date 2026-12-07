@@ -29,7 +29,7 @@ export const useScansStore = defineStore('scans', () => {
   const historyResource = useAsyncData<
     PageView<JobView> | JobView[],
     PageView<JobView>,
-    [id: number, params?: ListQueryParams]
+    [id: string, params?: ListQueryParams]
   >(
     ({ signal }, id, params) => {
       const extra = buildListQueryString(params).replace(/^\?/, '&')
@@ -65,11 +65,11 @@ export const useScansStore = defineStore('scans', () => {
     await overviewResource.refresh()
   }
 
-  async function loadHistory(id: number, params?: ListQueryParams): Promise<void> {
+  async function loadHistory(id: string, params?: ListQueryParams): Promise<void> {
     await historyResource.execute(id, params)
   }
 
-  async function clearHistory(id: number): Promise<void> {
+  async function clearHistory(id: string): Promise<void> {
     await apiFetch<{ deleted: number }>(`/scans?imageId=${id}`, { method: 'DELETE' })
     await Promise.all([historyResource.execute(id), overviewResource.refresh()])
   }

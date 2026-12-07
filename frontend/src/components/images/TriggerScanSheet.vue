@@ -63,7 +63,7 @@ const validationSchema = computed(() => toZodTypedSchema(createTriggerScanSchema
 const { handleSubmit, errors, isSubmitting, resetForm, setFieldValue, values } = useForm({
   validationSchema,
   initialValues: {
-    imageId: effectiveTargets.value[0]?.id ?? 0,
+    imageId: effectiveTargets.value[0]?.id ?? '',
     scanners: resolveDefaultScanners(),
   },
   validateOnMount: false,

@@ -120,7 +120,7 @@ watch(
   { immediate: true },
 )
 
-async function loadCatalog(repoId: number): Promise<void> {
+async function loadCatalog(repoId: string): Promise<void> {
   loading.value = true
   error.value = null
   selected.value = new Set()

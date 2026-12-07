@@ -109,7 +109,7 @@ describe('Zod validation schemas and vee-validate TypedSchema bridge', () => {
     expect(
       scheduleSchema.safeParse({
         name: 'nightly',
-        imageId: 4,
+        imageId: '4',
         cron: '0 3 * * *',
         scanners: ['trivy', 'grype'],
         enabled: true,
@@ -127,7 +127,7 @@ describe('Zod validation schemas and vee-validate TypedSchema bridge', () => {
     expect(
       scheduleSchema.safeParse({
         name: 'n',
-        imageId: 0,
+        imageId: '0',
         cron: 'invalid',
         scanners: [],
         enabled: true,
@@ -135,7 +135,7 @@ describe('Zod validation schemas and vee-validate TypedSchema bridge', () => {
     ).toBe(false)
 
     const scanSchema = createTriggerScanSchema(t)
-    expect(scanSchema.safeParse({ imageId: 1, scanners: ['syft'] }).success).toBe(true)
-    expect(scanSchema.safeParse({ imageId: 0, scanners: [] }).success).toBe(false)
+    expect(scanSchema.safeParse({ imageId: '1', scanners: ['syft'] }).success).toBe(true)
+    expect(scanSchema.safeParse({ imageId: '0', scanners: [] }).success).toBe(false)
   })
 })

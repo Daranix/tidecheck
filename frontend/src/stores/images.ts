@@ -58,14 +58,14 @@ export const useImagesStore = defineStore('images', () => {
     return created
   }
 
-  async function triggerScan(imageId: number, scanners: string[]): Promise<JobView> {
+  async function triggerScan(imageId: string, scanners: string[]): Promise<JobView> {
     return await apiFetch<JobView>('/scans', {
       method: 'POST',
       body: JSON.stringify({ imageId, scanners }),
     })
   }
 
-  async function remove(id: number): Promise<void> {
+  async function remove(id: string): Promise<void> {
     await apiFetch<void>(`/images/${id}`, { method: 'DELETE' })
     await list.refresh()
   }

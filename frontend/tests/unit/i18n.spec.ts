@@ -47,7 +47,7 @@ describe('i18n', () => {
     expect(i18n.global.t('nav.dashboard')).toBe('Panel')
     expect(i18n.global.t('registries.types.DOCKER_HUB')).toBe('Docker Hub')
     expect(i18n.global.t('registries.types.GENERIC')).toBe('Registro OCI genérico')
-    expect(i18n.global.t('schedules.runSummary', { id: 9, imageId: 4 })).toBe(
+    expect(i18n.global.t('schedules.runSummary', { id: '9', imageId: '4' })).toBe(
       'Ejecución #9 — imagen 4',
     )
   })

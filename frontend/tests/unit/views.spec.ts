@@ -251,7 +251,7 @@ describe('Views and AppShell', () => {
     mockedApiFetch.mockResolvedValue({
       items: [
         {
-          id: 1,
+          id: '1',
           username: 'admin',
           email: 'admin@acme.test',
           role: 'ADMIN',
@@ -263,7 +263,7 @@ describe('Views and AppShell', () => {
           updatedAt: '2026-11-22T09:00:00Z',
         },
         {
-          id: 2,
+          id: '2',
           username: 'ada',
           email: 'ada@acme.test',
           role: 'MEMBER',
@@ -372,7 +372,7 @@ describe('Views and AppShell', () => {
     mockedApiFetch.mockResolvedValue({
       items: [
         {
-          id: 1,
+          id: '1',
           reference: 'ghcr.io/tidecheck/sample:1.0',
           digest: 'sha256:1234567890abcdef',
           sourceType: 'REGISTRY',
@@ -408,8 +408,8 @@ describe('Views and AppShell', () => {
       if (path.startsWith('/findings')) {
         return [
           {
-            id: 5,
-            scanJobId: 1,
+            id: '5',
+            scanJobId: '1',
             scanner: 'trivy',
             vulnId: 'CVE-2026-1000',
             severity: 'CRITICAL',
@@ -501,8 +501,8 @@ describe('Views and AppShell', () => {
     await router.isReady()
 
     const failedJob = {
-      id: 42,
-      imageId: 1,
+      id: '42',
+      imageId: '1',
       imageReference: 'ghcr.io/tidecheck/api:1.4.0',
       scheduleId: null,
       status: 'FAILED',
@@ -518,7 +518,7 @@ describe('Views and AppShell', () => {
       if (path === '/scans/overview') {
         return {
           items: [{
-            imageId: 1,
+            imageId: '1',
             reference: 'ghcr.io/tidecheck/api:1.4.0',
             architecture: 'amd64',
             sourceType: 'REGISTRY',
@@ -584,8 +584,8 @@ describe('Views and AppShell', () => {
     await router.isReady()
 
     const baseJob = {
-      id: 1,
-      imageId: 1,
+      id: '1',
+      imageId: '1',
       imageReference: 'ghcr.io/acme/api:1.4.0',
       scheduleId: null,
       status: 'FAILED',
@@ -601,7 +601,7 @@ describe('Views and AppShell', () => {
       if (path === '/scans/overview') {
         return {
           items: [{
-            imageId: 1,
+            imageId: '1',
             reference: 'ghcr.io/acme/api:1.4.0',
             architecture: 'amd64',
             sourceType: 'REGISTRY',
@@ -609,15 +609,15 @@ describe('Views and AppShell', () => {
             lastJob: baseJob,
           },
           {
-            imageId: 2,
+            imageId: '2',
             reference: 'ghcr.io/acme/worker:2.0.1',
             architecture: 'arm64',
             sourceType: 'ARCHIVE',
             scanCount: 2,
-            lastJob: { ...baseJob, id: 2, status: 'COMPLETED', errorMessage: null },
+            lastJob: { ...baseJob, id: '2', status: 'COMPLETED', errorMessage: null },
           },
           {
-            imageId: 3,
+            imageId: '3',
             reference: 'alpine:3.20',
             architecture: 'amd64',
             sourceType: 'REGISTRY',
@@ -665,8 +665,8 @@ describe('Views and AppShell', () => {
     await router.isReady()
 
     const job = {
-      id: 42,
-      imageId: 1,
+      id: '42',
+      imageId: '1',
       imageReference: 'ghcr.io/tidecheck/api:1.4.0',
       scheduleId: null,
       status: 'FAILED',
@@ -682,7 +682,7 @@ describe('Views and AppShell', () => {
       if (path === '/scans/overview') {
         return {
           items: [{
-            imageId: 1,
+            imageId: '1',
             reference: 'ghcr.io/tidecheck/api:1.4.0',
             architecture: 'amd64',
             sourceType: 'REGISTRY',
@@ -725,7 +725,7 @@ describe('Views and AppShell', () => {
       if (path === '/registries') {
         return {
           items: [{
-            id: 1,
+            id: '1',
             name: 'prod-ghcr',
             url: 'https://ghcr.io',
             registryType: 'GHCR',
@@ -744,9 +744,9 @@ describe('Views and AppShell', () => {
       if (path === '/schedules') {
         return [
           {
-            id: 2,
+            id: '2',
             name: 'nightly',
-            imageId: 1,
+            imageId: '1',
             cron: '0 3 * * *',
             scanners: ['trivy'],
             enabled: true,
@@ -754,7 +754,7 @@ describe('Views and AppShell', () => {
             lastRunAt: null,
           },
           {
-            id: 3,
+            id: '3',
             name: 'fleet-nightly',
             imageId: null,
             cron: '0 4 * * *',
@@ -768,7 +768,7 @@ describe('Views and AppShell', () => {
       if (path === '/images') {
         return [
           {
-            id: 1,
+            id: '1',
             reference: 'alpine:3.20',
             digest: null,
             sourceType: 'REGISTRY',
@@ -800,14 +800,14 @@ describe('Views and AppShell', () => {
   it('runs code analysis for a code repository and opens findings as route links', async () => {
     const i18n = createTestI18n('en')
     const repository = {
-      id: 1,
+      id: '1',
       name: 'checkout-service',
       gitUrl: 'https://github.com/acme/service.git',
       branch: 'main',
       credentialFingerprint: null,
       createdAt: '2026-11-18T10:00:00Z',
       latestAnalysis: {
-        jobId: 44,
+        jobId: '44',
         status: 'COMPLETED',
         finishedAt: '2026-11-18T10:05:00Z',
         totalFindings: 1,
@@ -815,7 +815,7 @@ describe('Views and AppShell', () => {
       },
     }
     const queuedJob = {
-      id: 44,
+      id: '44',
       status: 'QUEUED',
       branch: 'main',
       commit: null,
@@ -865,7 +865,7 @@ describe('Views and AppShell', () => {
         return {
           job: completedJob,
           findings: [{
-            id: 77,
+            id: '77',
             ruleId: 'javascript.lang.security.audit.eval-detected',
             severity: 'HIGH',
             filePath: 'src/server.ts',
@@ -935,7 +935,7 @@ describe('Views and AppShell', () => {
   it('renders a registry detail with its associated images', async () => {
     const i18n = createTestI18n('en')
     const registry = {
-      id: 1,
+      id: '1',
       name: 'prod-ghcr',
       url: 'https://ghcr.io',
       registryType: 'GHCR',
@@ -946,7 +946,7 @@ describe('Views and AppShell', () => {
       if (path === '/registries' || path.startsWith('/registries?')) return [registry]
       if (path.startsWith('/images?')) {
         return [{
-          id: 3,
+          id: '3',
           reference: 'ghcr.io/acme/api:1.0',
           digest: null,
           sourceType: 'REGISTRY',
@@ -980,7 +980,7 @@ describe('Views and AppShell', () => {
     const imagesStore = useImagesStore()
     mockedApiFetch.mockResolvedValue([
       {
-        id: 1,
+        id: '1',
         reference: 'alpine:3.20',
         digest: null,
         sourceType: 'REGISTRY',
@@ -990,7 +990,7 @@ describe('Views and AppShell', () => {
         createdAt: '2026-11-18T10:00:00Z',
       },
       {
-        id: 2,
+        id: '2',
         reference: 'nginx:1.27',
         digest: null,
         sourceType: 'ARCHIVE',
@@ -1041,7 +1041,7 @@ describe('Views and AppShell', () => {
       if (path === '/images') {
         return {
           items: [{
-            id: 1,
+            id: '1',
             reference: 'ghcr.io/tidecheck/already-added:1.0',
             digest: null,
             sourceType: 'REGISTRY',
@@ -1072,7 +1072,7 @@ describe('Views and AppShell', () => {
       props: {
         open: true,
         registry: {
-          id: 1,
+          id: '1',
           name: 'prod-ghcr',
           url: 'https://ghcr.io',
           registryType: 'GHCR',

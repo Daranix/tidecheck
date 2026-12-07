@@ -9,14 +9,14 @@ import {
 
 function makeItem(overrides: Partial<ImageScanOverviewView> = {}): ImageScanOverviewView {
   return {
-    imageId: 1,
+    imageId: '1',
     reference: 'ghcr.io/acme/api:1.4.0',
     architecture: 'amd64',
     sourceType: 'REGISTRY',
     scanCount: 1,
     lastJob: {
-      id: 1,
-      imageId: 1,
+      id: '1',
+      imageId: '1',
       imageReference: 'ghcr.io/acme/api:1.4.0',
       scheduleId: null,
       status: 'COMPLETED',
@@ -32,9 +32,9 @@ function makeItem(overrides: Partial<ImageScanOverviewView> = {}): ImageScanOver
 }
 
 describe('scanFilters', () => {
-  const failing = makeItem({ imageId: 2, lastJob: { ...makeItem().lastJob!, status: 'FAILED' } })
-  const healthy = makeItem({ imageId: 3 })
-  const never = makeItem({ imageId: 4, scanCount: 0, lastJob: null })
+  const failing = makeItem({ imageId: '2', lastJob: { ...makeItem().lastJob!, status: 'FAILED' } })
+  const healthy = makeItem({ imageId: '3' })
+  const never = makeItem({ imageId: '4', scanCount: 0, lastJob: null })
   const items = [failing, healthy, never]
 
   it('classifies failing and never scanned images', () => {

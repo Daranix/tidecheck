@@ -310,7 +310,7 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
     }
     if (path.endsWith('/code-analysis') && method === 'POST') {
       const queued = {
-        id: 44,
+        id: '44',
         status: 'QUEUED',
         branch: 'main',
         commit: null,
@@ -356,7 +356,7 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
         content: `${lines.join('\n')}\n`,
         truncated: false,
         findings: [{
-          id: 77,
+          id: '77',
           ruleId: 'javascript.lang.security.audit.eval-detected',
           severity: 'HIGH',
           filePath,
@@ -371,7 +371,7 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
       return route.fulfill(json({
         job: codeAnalysisJobs[0],
         findings: [{
-          id: 77,
+          id: '77',
           ruleId: 'javascript.lang.security.audit.eval-detected',
           severity: 'HIGH',
           filePath: 'src/server.ts',
@@ -496,8 +496,8 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
     }
     if (path.endsWith('/runs')) {
       return route.fulfill(json([{
-        id: 99,
-        imageId: 1,
+        id: '99',
+        imageId: '1',
         imageReference: 'alpine:3.20',
         scheduleId: Number(path.split('/')[2]),
         status: 'COMPLETED',
@@ -511,7 +511,7 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
     }
     if (path === '/scans/overview' && method === 'GET') return route.fulfill(json(scanOverview))
     if (path === '/scans' && method === 'GET') return route.fulfill(json(scanHistory))
-    if (path === '/scans' && method === 'POST') return route.fulfill(json({ id: 100 }, 202))
+    if (path === '/scans' && method === 'POST') return route.fulfill(json({ id: '100' }, 202))
     if (path.startsWith('/schedules/') && method === 'DELETE') {
       const id = Number(path.split('/')[2])
       const index = schedules.findIndex((item) => Number(item.id) === id)
@@ -654,7 +654,7 @@ test('code repository form suggests a name and offers the remote branches after 
 test('code analysis is queued and listed inline with its findings', async ({ page }) => {
   await stubApi(page, {
     codeRepositories: [{
-      id: 1,
+      id: '1',
       name: 'checkout-service',
       gitUrl: 'https://github.com/acme/service.git',
       branch: 'main',
@@ -709,7 +709,7 @@ test('code analysis is queued and listed inline with its findings', async ({ pag
 test('clearing old scans keeps the latest completed analysis', async ({ page }) => {
   await stubApi(page, {
     codeRepositories: [{
-      id: 1,
+      id: '1',
       name: 'checkout-service',
       gitUrl: 'https://github.com/acme/service.git',
       branch: 'main',
@@ -718,7 +718,7 @@ test('clearing old scans keeps the latest completed analysis', async ({ page }) 
     }],
     codeAnalysisJobs: [
       {
-        id: 50,
+        id: '50',
         status: 'COMPLETED',
         branch: 'main',
         commit: 'newest000000',
@@ -728,7 +728,7 @@ test('clearing old scans keeps the latest completed analysis', async ({ page }) 
         findingCounts: { HIGH: 1 },
       },
       {
-        id: 49,
+        id: '49',
         status: 'COMPLETED',
         branch: 'main',
         commit: 'older1111111',
@@ -738,7 +738,7 @@ test('clearing old scans keeps the latest completed analysis', async ({ page }) 
         findingCounts: { LOW: 2 },
       },
       {
-        id: 48,
+        id: '48',
         status: 'FAILED',
         branch: 'main',
         commit: 'broken222222',
@@ -770,7 +770,7 @@ test('clearing old scans keeps the latest completed analysis', async ({ page }) 
 test('clicking a flagged file previews its source inline in the Files tab', async ({ page }) => {
   await stubApi(page, {
     codeRepositories: [{
-      id: 1,
+      id: '1',
       name: 'checkout-service',
       gitUrl: 'https://github.com/acme/service.git',
       branch: 'main',
@@ -778,7 +778,7 @@ test('clicking a flagged file previews its source inline in the Files tab', asyn
       createdAt: '2026-11-18T10:00:00Z',
     }],
     codeAnalysisJobs: [{
-      id: 44,
+      id: '44',
       status: 'COMPLETED',
       branch: 'main',
       commit: 'abc123def456',
@@ -864,7 +864,7 @@ test('clicking a flagged file previews its source inline in the Files tab', asyn
 test('a numbered file URL renders the scan tree beside the source', async ({ page }) => {
   await stubApi(page, {
     codeRepositories: [{
-      id: 1,
+      id: '1',
       name: 'checkout-service',
       gitUrl: 'https://github.com/acme/service.git',
       branch: 'main',
@@ -872,7 +872,7 @@ test('a numbered file URL renders the scan tree beside the source', async ({ pag
       createdAt: '2026-11-18T10:00:00Z',
     }],
     codeAnalysisJobs: [{
-      id: 44,
+      id: '44',
       status: 'COMPLETED',
       branch: 'main',
       commit: 'abc123def456',
@@ -901,8 +901,8 @@ test('a numbered file URL renders the scan tree beside the source', async ({ pag
 test('triage opens finding details and changes status', async ({ page }) => {
   await stubApi(page, {
     findings: [{
-      id: 5,
-      scanJobId: 1,
+      id: '5',
+      scanJobId: '1',
       scanner: 'trivy',
       vulnId: 'CVE-2026-0001',
       severity: 'HIGH',
@@ -932,8 +932,8 @@ test('triage opens finding details and changes status', async ({ page }) => {
 test('code findings are separately filtered and triaged without changing container findings', async ({ page }) => {
   await stubApi(page, {
     findings: [{
-      id: 5,
-      scanJobId: 1,
+      id: '5',
+      scanJobId: '1',
       scanner: 'trivy',
       vulnId: 'CVE-2026-0001',
       severity: 'HIGH',
@@ -945,10 +945,10 @@ test('code findings are separately filtered and triaged without changing contain
     }],
     codeFindings: [{
       source: 'CODE',
-      id: 77,
-      codeRepositoryId: 1,
+      id: '77',
+      codeRepositoryId: '1',
       codeRepositoryName: 'Acme source',
-      analysisJobId: 44,
+      analysisJobId: '44',
       ruleId: 'javascript.lang.security.audit.eval-detected',
       severity: 'HIGH',
       filePath: 'src/server.ts',
@@ -989,8 +989,8 @@ test('code findings are separately filtered and triaged without changing contain
 
 test('vulnerabilities images tab shows last scan status, failure reason, and history', async ({ page }) => {
   const failedJob = {
-    id: 42,
-    imageId: 1,
+    id: '42',
+    imageId: '1',
     imageReference: 'ghcr.io/acme/api:1.4.0',
     scheduleId: null,
     status: 'FAILED',
@@ -1004,7 +1004,7 @@ test('vulnerabilities images tab shows last scan status, failure reason, and his
 
   await stubApi(page, {
     scanOverview: [{
-      imageId: 1,
+      imageId: '1',
       reference: 'ghcr.io/acme/api:1.4.0',
       architecture: 'amd64',
       sourceType: 'REGISTRY',
@@ -1035,7 +1035,7 @@ test('schedule creation, toggle, run history, and removal work', async ({ page }
   await stubApi(page, {
     images: [
       {
-        id: 1,
+        id: '1',
         reference: 'alpine:3.20',
         digest: null,
         sourceType: 'REGISTRY',
@@ -1045,7 +1045,7 @@ test('schedule creation, toggle, run history, and removal work', async ({ page }
         createdAt: '2026-11-18T10:00:00Z',
       },
       {
-        id: 2,
+        id: '2',
         reference: 'nginx:1.27',
         digest: null,
         sourceType: 'REGISTRY',
@@ -1060,7 +1060,7 @@ test('schedule creation, toggle, run history, and removal work', async ({ page }
     if (route.request().method() === 'POST') {
       const body = route.request().postDataJSON() as { imageId: number }
       queuedImageIds.push(body.imageId)
-      return route.fulfill(json({ id: 100 + queuedImageIds.length }, 202))
+      return route.fulfill(json({ id: '100' + queuedImageIds.length }, 202))
     }
     return route.fallback()
   })
@@ -1136,8 +1136,8 @@ test('theme and language preferences persist across reloads', async ({ page }) =
 test('configuring AI provider unlocks AI Chat without reload and enables finding explanations', async ({ page }) => {
   await stubApi(page, {
     findings: [{
-      id: 5,
-      scanJobId: 1,
+      id: '5',
+      scanJobId: '1',
       scanner: 'trivy',
       vulnId: 'CVE-2026-0001',
       severity: 'HIGH',
@@ -1189,7 +1189,7 @@ test('configuring AI provider unlocks AI Chat without reload and enables finding
 test('admin user creation and member read-only gating across Users and Settings', async ({ page }) => {
   await stubApi(page, {
     users: [{
-      id: 1,
+      id: '1',
       username: 'admin',
       email: 'admin@acme.test',
       role: 'ADMIN',

@@ -6,7 +6,7 @@ import { useAsyncData } from '@/composables/useAsyncData'
 import { buildListQueryString, type ListQueryParams } from '@/lib/imageSort'
 
 export const useSchedulesStore = defineStore('schedules', () => {
-  const selectedScheduleId = shallowRef<number | null>(null)
+  const selectedScheduleId = shallowRef<string | null>(null)
   const queryParams = shallowRef<ListQueryParams>({})
 
   const list = useAsyncData<PageView<ScheduleView> | ScheduleView[], PageView<ScheduleView>>(
@@ -36,7 +36,7 @@ export const useSchedulesStore = defineStore('schedules', () => {
   const runsResource = useAsyncData<
     PageView<JobView> | JobView[],
     PageView<JobView>,
-    [id: number]
+    [id: string]
   >(
     ({ signal }, id) =>
       apiFetch<PageView<JobView> | JobView[]>(`/schedules/${id}/runs`, { signal }),
@@ -60,7 +60,7 @@ export const useSchedulesStore = defineStore('schedules', () => {
     await list.refresh()
   }
 
-  async function update(id: number, input: ScheduleInput): Promise<void> {
+  async function update(id: string, input: ScheduleInput): Promise<void> {
     await apiFetch<ScheduleView>(`/schedules/${id}`, {
       method: 'PUT',
       body: JSON.stringify(input),
@@ -68,7 +68,7 @@ export const useSchedulesStore = defineStore('schedules', () => {
     await list.refresh()
   }
 
-  async function remove(id: number): Promise<void> {
+  async function remove(id: string): Promise<void> {
     await apiFetch<void>(`/schedules/${id}`, { method: 'DELETE' })
     if (selectedScheduleId.value === id) {
       selectedScheduleId.value = null
@@ -77,15 +77,15 @@ export const useSchedulesStore = defineStore('schedules', () => {
     await list.refresh()
   }
 
-  async function loadRuns(id: number): Promise<void> {
+  async function loadRuns(id: string): Promise<void> {
     selectedScheduleId.value = id
     await runsResource.execute(id)
   }
 
   async function enqueueScan(
-    imageId: number | null,
+    imageId: string | null,
     scanners: string[],
-    targetImageIds: number[] = [],
+    targetImageIds: string[] = [],
   ): Promise<void> {
     const ids = imageId === null ? targetImageIds : [imageId]
     if (ids.length === 0) return

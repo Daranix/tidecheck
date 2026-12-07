@@ -112,8 +112,8 @@ const activeTab = shallowRef<VulnerabilityTab>(
 )
 const findingSource = shallowRef<FindingSource>('CONTAINER')
 const detailOpen = shallowRef(false)
-const selectedFindingId = shallowRef<number | null>(null)
-const selectedCodeFindingId = shallowRef<number | null>(null)
+const selectedFindingId = shallowRef<string | null>(null)
+const selectedCodeFindingId = shallowRef<string | null>(null)
 const codeFindings = shallowRef<CodeFindingView[]>([])
 const codeFindingsLoading = shallowRef(false)
 const codeFindingsError = shallowRef<string | null>(null)
@@ -124,7 +124,7 @@ const codeFindingsTotalPages = shallowRef(1)
 const scanSheetOpen = shallowRef(false)
 const scanTarget = shallowRef<Pick<ImageView, 'id' | 'reference' | 'architecture'> | null>(null)
 const historyOpen = shallowRef(false)
-const historyTarget = shallowRef<{ id: number; reference: string } | null>(null)
+const historyTarget = shallowRef<{ id: string; reference: string } | null>(null)
 const scanFilter = shallowRef<ScanFilter>('all')
 
 const selectedFinding = computed<FindingView | CodeFindingView | null>(() => {
@@ -281,7 +281,7 @@ function applyRouteFilters(): void {
     typeof sev === 'string' && SEVERITIES.includes(sev as Severity) ? (sev as Severity) : ''
   findings.status =
     typeof status === 'string' ? status as typeof findings.status : ''
-  findings.imageId = typeof img === 'string' && Number(img) > 0 ? Number(img) : null
+  findings.imageId = typeof img === 'string' && img.length > 0 ? img : null
 }
 
 function syncRouteQuery(): void {
@@ -407,8 +407,8 @@ function onImageFilter(value: AcceptableValue): void {
     findings.imageId = null
     return
   }
-  const numeric = Number(value)
-  findings.imageId = Number.isFinite(numeric) && numeric > 0 ? numeric : null
+  const numeric = value
+  findings.imageId = numeric
 }
 
 function resetFilters(): void {
@@ -451,7 +451,7 @@ watch(
   [() => route.query.findingId, () => findings.items],
   ([findingId]) => {
     if (typeof findingId !== 'string') return
-    const id = Number(findingId)
+    const id = findingId
     const finding = findings.items.find((item) => item.id === id)
     if (finding) openDetails(finding)
   },
@@ -461,7 +461,7 @@ watch(
   [() => route.query.codeFindingId, codeFindings],
   ([findingId]) => {
     if (typeof findingId !== 'string') return
-    const id = Number(findingId)
+    const id = findingId
     const finding = codeFindings.value.find((item) => item.id === id)
     if (finding) openCodeDetails(finding)
   },

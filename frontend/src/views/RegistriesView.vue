@@ -71,8 +71,8 @@ const formOpen = shallowRef(false)
 const editingRegistry = shallowRef<ContainerRegistryView | null>(null)
 const catalogOpen = shallowRef(false)
 const catalogRegistry = shallowRef<ContainerRegistryView | null>(null)
-const validatingId = shallowRef<number | null>(null)
-const syncingId = shallowRef<number | null>(null)
+const validatingId = shallowRef<string | null>(null)
+const syncingId = shallowRef<string | null>(null)
 const deleteDialogOpen = shallowRef(false)
 const deleteTarget = shallowRef<ContainerRegistryView | null>(null)
 const deleting = shallowRef(false)
@@ -137,7 +137,7 @@ const sortedRegistries = computed(() => {
   return [...registries.items].sort((a, b) => {
     const diff = compareRegistries(a, b, sortBy.value)
     if (diff !== 0) return diff * dir
-    return a.name.localeCompare(b.name) || a.id - b.id
+    return a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
   })
 })
 
@@ -160,7 +160,7 @@ function onPageChange(nextPage: number): void {
   listQuery.setPage(nextPage)
 }
 
-async function syncRegistry(id: number): Promise<void> {
+async function syncRegistry(id: string): Promise<void> {
   syncingId.value = id
   try {
     const res = await registries.sync(id)
@@ -192,7 +192,7 @@ function openCatalog(repo: ContainerRegistryView): void {
   catalogOpen.value = true
 }
 
-async function validate(id: number): Promise<void> {
+async function validate(id: string): Promise<void> {
   validatingId.value = id
   try {
     const result = await registries.validate(id)

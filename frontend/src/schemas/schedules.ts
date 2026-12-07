@@ -19,9 +19,7 @@ export function createScheduleSchema(t: Translate) {
       .min(2, t('validation.scheduleNameTooShort'))
       .max(120),
     imageId: z
-      .number({ error: () => t('validation.scheduleImageRequired') })
-      .int()
-      .positive(t('validation.scheduleImageRequired'))
+      .string({ error: () => t('validation.scheduleImageRequired') })
       .nullable(),
     cron: z
       .string()

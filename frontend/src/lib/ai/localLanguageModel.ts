@@ -15,7 +15,7 @@ const LOCAL_MODEL_ID = 'tidecheck-assistant'
 export interface LocalModelContextProvider {
   getImages: () => ImageView[]
   getSchedules: () => ScheduleView[]
-  getAttachedImageIds: () => number[]
+  getAttachedImageIds: () => string[]
 }
 
 function emptyUsage(inputTokens = 120, outputTokens = 85, reasoningTokens = 45): LanguageModelV4Usage {
@@ -220,7 +220,7 @@ export function createLocalTidecheckModel(context: LocalModelContextProvider): L
 
       // If we just triggered a scan, automatically fetch logs for the first job to populate Terminal & Test Results.
       if (lastResult?.toolName === 'triggerImageScan' && !lastResult.isError) {
-        const payload = lastResult.output as { jobs?: Array<{ id: number }> } | null
+        const payload = lastResult.output as { jobs?: Array<{ id: string }> } | null
         const firstJobId = payload?.jobs?.[0]?.id
         if (firstJobId && !turnToolResults.some((r) => r.toolName === 'inspectScanLogs')) {
           return {

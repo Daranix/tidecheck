@@ -87,11 +87,11 @@ describe('Pinia stores', () => {
   it('registers, imports archives, scans, and removes images', async () => {
     const file = new File(['archive-bytes'], 'offline.tar', { type: 'application/x-tar' })
     mockedApiFetch
-      .mockResolvedValueOnce({ id: 1 })
+      .mockResolvedValueOnce({ id: '1' })
       .mockResolvedValueOnce([])
-      .mockResolvedValueOnce({ id: 2, reference: 'app/offline:1.0' })
-      .mockResolvedValueOnce([{ id: 2 }])
-      .mockResolvedValueOnce({ id: 12, status: 'QUEUED' })
+      .mockResolvedValueOnce({ id: '2', reference: 'app/offline:1.0' })
+      .mockResolvedValueOnce([{ id: '2' }])
+      .mockResolvedValueOnce({ id: '12', status: 'QUEUED' })
       .mockResolvedValueOnce(undefined)
       .mockResolvedValueOnce([])
 
@@ -103,7 +103,7 @@ describe('Pinia stores', () => {
     })
 
     const imported = await images.importArchive(file, 'app/offline:1.0', 'amd64')
-    expect(imported.id).toBe(2)
+    expect(imported.id).toBe('2')
     expect(mockedApiFetch).toHaveBeenCalledWith(
       '/images/import?architecture=amd64&reference=app%2Foffline%3A1.0',
       expect.objectContaining({
@@ -113,22 +113,22 @@ describe('Pinia stores', () => {
       }),
     )
 
-    const job = await images.triggerScan(2, ['trivy', 'grype'])
-    expect(job.id).toBe(12)
+    const job = await images.triggerScan('2', ['trivy', 'grype'])
+    expect(job.id).toBe('12')
     expect(mockedApiFetch).toHaveBeenCalledWith('/scans', {
       method: 'POST',
-      body: JSON.stringify({ imageId: 2, scanners: ['trivy', 'grype'] }),
+      body: JSON.stringify({ imageId: '2', scanners: ['trivy', 'grype'] }),
     })
 
-    await images.remove(1)
+    await images.remove('1')
     expect(mockedApiFetch).toHaveBeenCalledWith('/images/1', { method: 'DELETE' })
   })
 
   it('filters findings across API params and local searchQuery', async () => {
     const sampleFindings: FindingView[] = [
       {
-        id: 5,
-        scanJobId: 1,
+        id: '5',
+        scanJobId: '1',
         scanner: 'trivy',
         vulnId: 'CVE-2026-0001',
         severity: 'CRITICAL',
@@ -139,8 +139,8 @@ describe('Pinia stores', () => {
         createdAt: '2026-11-18T10:00:00Z',
       },
       {
-        id: 6,
-        scanJobId: 1,
+        id: '6',
+        scanJobId: '1',
         scanner: 'grype',
         vulnId: 'CVE-2026-0002',
         severity: 'CRITICAL',
@@ -160,7 +160,7 @@ describe('Pinia stores', () => {
     const findings = useFindingsStore()
     findings.severity = 'CRITICAL'
     findings.status = 'OPEN'
-    findings.imageId = 9
+    findings.imageId = '9'
     findings.searchQuery = 'openssl'
     await findings.load()
 
@@ -172,7 +172,7 @@ describe('Pinia stores', () => {
     expect(findings.filteredItems).toHaveLength(1)
     expect(findings.filteredItems[0].vulnId).toBe('CVE-2026-0001')
 
-    await findings.setStatus(5, 'IGNORED')
+    await findings.setStatus('5', 'IGNORED')
     expect(mockedApiFetch).toHaveBeenCalledWith('/findings/5/status', {
       method: 'PATCH',
       body: JSON.stringify({ status: 'IGNORED' }),
@@ -193,7 +193,7 @@ describe('Pinia stores', () => {
         message: 'ok',
         credentialFingerprint: 'fp-1',
       })
-      .mockResolvedValueOnce({ id: 3 })
+      .mockResolvedValueOnce({ id: '3' })
       .mockResolvedValueOnce([])
 
     const registries = useRegistriesStore()
@@ -203,11 +203,11 @@ describe('Pinia stores', () => {
       signal: expect.any(AbortSignal),
     })
 
-    const result = await registries.validate(3)
+    const result = await registries.validate('3')
     expect(result.credentialFingerprint).toBe('fp-1')
     expect(registries.validationResults[3]).toEqual(result)
 
-    await registries.update(3, {
+    await registries.update('3', {
       name: 'prod',
       url: 'https://ghcr.io',
       registryType: 'GHCR',
@@ -219,20 +219,20 @@ describe('Pinia stores', () => {
 
   it('loads schedule runs, updates schedules, and enqueues a scan', async () => {
     mockedApiFetch
-      .mockResolvedValueOnce([{ id: 8 }])
-      .mockResolvedValueOnce({ id: 2, enabled: false })
+      .mockResolvedValueOnce([{ id: '8' }])
+      .mockResolvedValueOnce({ id: '2', enabled: false })
       .mockResolvedValueOnce([])
-      .mockResolvedValueOnce({ id: 9, status: 'QUEUED' })
+      .mockResolvedValueOnce({ id: '9', status: 'QUEUED' })
       .mockResolvedValueOnce([])
 
     const schedules = useSchedulesStore()
-    await schedules.loadRuns(2)
-    expect(schedules.selectedScheduleId).toBe(2)
-    expect(schedules.runs).toEqual([{ id: 8 }])
+    await schedules.loadRuns('2')
+    expect(schedules.selectedScheduleId).toBe('2')
+    expect(schedules.runs).toEqual([{ id: '8' }])
 
-    await schedules.update(2, {
+    await schedules.update('2', {
       name: 'nightly',
-      imageId: 7,
+      imageId: '7',
       cron: '0 3 * * *',
       scanners: ['trivy'],
       enabled: false,
@@ -241,38 +241,38 @@ describe('Pinia stores', () => {
       method: 'PUT',
       body: JSON.stringify({
         name: 'nightly',
-        imageId: 7,
+        imageId: '7',
         cron: '0 3 * * *',
         scanners: ['trivy'],
         enabled: false,
       }),
     })
 
-    await schedules.enqueueScan(7, ['trivy'])
+    await schedules.enqueueScan('7', ['trivy'])
     expect(mockedApiFetch).toHaveBeenCalledWith('/scans', {
       method: 'POST',
-      body: JSON.stringify({ imageId: 7, scanners: ['trivy'] }),
+      body: JSON.stringify({ imageId: '7', scanners: ['trivy'] }),
     })
 
     mockedApiFetch
-      .mockResolvedValueOnce({ id: 10, status: 'QUEUED' })
-      .mockResolvedValueOnce({ id: 11, status: 'QUEUED' })
+      .mockResolvedValueOnce({ id: '10', status: 'QUEUED' })
+      .mockResolvedValueOnce({ id: '11', status: 'QUEUED' })
       .mockResolvedValueOnce([])
-    await schedules.enqueueScan(null, ['trivy'], [1, 2])
+    await schedules.enqueueScan(null, ['trivy'], ['1', '2'])
     expect(mockedApiFetch).toHaveBeenCalledWith('/scans', {
       method: 'POST',
-      body: JSON.stringify({ imageId: 1, scanners: ['trivy'] }),
+      body: JSON.stringify({ imageId: '1', scanners: ['trivy'] }),
     })
     expect(mockedApiFetch).toHaveBeenCalledWith('/scans', {
       method: 'POST',
-      body: JSON.stringify({ imageId: 2, scanners: ['trivy'] }),
+      body: JSON.stringify({ imageId: '2', scanners: ['trivy'] }),
     })
   })
 
   it('loads the scan overview and per-image history', async () => {
     const job: JobView = {
-      id: 42,
-      imageId: 1,
+      id: '42',
+      imageId: '1',
       imageReference: 'alpine:3.20',
       scheduleId: null,
       status: 'RUNNING',
@@ -285,7 +285,7 @@ describe('Pinia stores', () => {
     }
     const overview: ImageScanOverviewView[] = [
       {
-        imageId: 1,
+        imageId: '1',
         reference: 'alpine:3.20',
         architecture: 'amd64',
         sourceType: 'REGISTRY',
@@ -307,7 +307,7 @@ describe('Pinia stores', () => {
     expect(scans.overview).toEqual(overview)
     expect(scans.hasActiveJob).toBe(true)
 
-    await scans.loadHistory(1)
+    await scans.loadHistory('1')
 
     expect(mockedApiFetch).toHaveBeenCalledWith('/scans?imageId=1&limit=100', {
       signal: expect.any(AbortSignal),
@@ -338,7 +338,7 @@ describe('Pinia stores', () => {
 
     const findings = useFindingsStore()
 
-    await findings.explain(42)
+    await findings.explain('42')
     expect(findings.explanations[42]).toEqual({
       text: 'OpenSSL buffer overflow. Upgrade to 3.0.12.',
       status: 'done',
@@ -347,10 +347,10 @@ describe('Pinia stores', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
 
     // Subsequent call uses session cache unless force is true
-    await findings.explain(42)
+    await findings.explain('42')
     expect(fetchMock).toHaveBeenCalledTimes(1)
 
-    await findings.explain(42, { force: true })
+    await findings.explain('42', { force: true })
     expect(fetchMock).toHaveBeenCalledTimes(2)
 
     // HTTP error surfaces readable error
@@ -360,7 +360,7 @@ describe('Pinia stores', () => {
         headers: { 'Content-Type': 'application/json' },
       }),
     )
-    await findings.explain(77)
+    await findings.explain('77')
     expect(findings.explanations[77]).toEqual({
       text: '',
       status: 'error',
@@ -383,13 +383,13 @@ describe('Pinia stores', () => {
       return new Response(stream, { status: 200 })
     })
 
-    const pending = findings.explain(99)
+    const pending = findings.explain('99')
     await vi.waitFor(() => expect(emitChunk).toBeTypeOf('function'))
     emitChunk('Partial explanation ')
     await vi.waitFor(() =>
       expect(findings.explanations[99]?.text).toBe('Partial explanation '),
     )
-    findings.stopExplanation(99)
+    findings.stopExplanation('99')
     await pending
     expect(abortCalled).toBe(true)
     expect(findings.explanations[99]?.text).toBe('Partial explanation ')

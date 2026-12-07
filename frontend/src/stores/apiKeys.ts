@@ -30,7 +30,7 @@ export const useApiKeysStore = defineStore('apiKeys', () => {
     return created
   }
 
-  async function revoke(id: number): Promise<void> {
+  async function revoke(id: string): Promise<void> {
     await apiFetch<void>(`/api-keys/${id}`, {
       method: 'DELETE',
     })

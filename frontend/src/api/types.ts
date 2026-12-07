@@ -4,7 +4,7 @@ export type UserStatus = 'ACTIVE' | 'DISABLED'
 export type AuthSource = 'LOCAL' | 'OIDC' | 'API_KEY'
 
 export interface ApiKeyView {
-  id: number
+  id: string
   name: string
   keyPrefix: string
   createdBy: string
@@ -17,7 +17,7 @@ export interface ApiKeyView {
 }
 
 export interface CreatedApiKeyView {
-  id: number
+  id: string
   name: string
   keyPrefix: string
   secretKey: string
@@ -53,7 +53,7 @@ export interface AuthConfigView {
 }
 
 export interface UserView {
-  id: number
+  id: string
   username: string
   displayName?: string | null
   email: string | null
@@ -139,7 +139,7 @@ export type RegistryType =
   | 'GAR'
 
 export interface ImageView {
-  id: number
+  id: string
   reference: string
   digest: string | null
   sourceType: 'REGISTRY' | 'ARCHIVE'
@@ -151,8 +151,8 @@ export interface ImageView {
 
 export interface FindingView {
   source?: 'CONTAINER'
-  id: number
-  scanJobId: number
+  id: string
+  scanJobId: string
   scanner: string
   vulnId: string
   severity: Severity
@@ -165,10 +165,10 @@ export interface FindingView {
 
 export interface CodeFindingView {
   source: 'CODE'
-  id: number
-  codeRepositoryId: number
+  id: string
+  codeRepositoryId: string
   codeRepositoryName: string
-  analysisJobId: number
+  analysisJobId: string
   ruleId: string
   severity: Severity
   filePath: string
@@ -181,7 +181,7 @@ export interface CodeFindingView {
 }
 
 export interface ContainerRegistryView {
-  id: number
+  id: string
   name: string
   url: string
   registryType: RegistryType
@@ -198,7 +198,7 @@ export interface ContainerRegistryInput {
 }
 
 export interface CodeRepositoryView {
-  id: number
+  id: string
   name: string
   gitUrl: string
   branch: string
@@ -218,7 +218,7 @@ export interface CodeRepositoryInput {
 export interface CodeRepositoryConnectivityInput {
   gitUrl: string
   credential?: string
-  codeRepositoryId?: number
+  codeRepositoryId?: string
 }
 
 export interface CodeRepositoryConnectivity {
@@ -230,7 +230,7 @@ export interface CodeRepositoryConnectivity {
 }
 
 export interface CodeAnalysisJobView {
-  id: number
+  id: string
   status: JobStatus
   branch: string
   commit: string | null
@@ -241,7 +241,7 @@ export interface CodeAnalysisJobView {
 }
 
 export interface CodeAnalysisFindingView {
-  id: number
+  id: string
   ruleId: string
   severity: Severity
   filePath: string
@@ -258,7 +258,7 @@ export interface CodeAnalysisDetailView {
 
 /** Vulnerability summary of a repository's newest completed analysis. */
 export interface LatestAnalysisView {
-  jobId: number
+  jobId: string
   status: JobStatus
   finishedAt: string | null
   totalFindings: number
@@ -314,9 +314,9 @@ export interface RegistrySyncView {
 }
 
 export interface ScheduleView {
-  id: number
+  id: string
   name: string
-  imageId: number | null
+  imageId: string | null
   cron: string
   scanners: string[]
   enabled: boolean
@@ -326,17 +326,17 @@ export interface ScheduleView {
 
 export interface ScheduleInput {
   name: string
-  imageId: number | null
+  imageId: string | null
   cron: string
   scanners: string[]
   enabled: boolean
 }
 
 export interface JobView {
-  id: number
-  imageId: number
+  id: string
+  imageId: string
   imageReference?: string | null
-  scheduleId: number | null
+  scheduleId: string | null
   status: JobStatus
   scanners: string[]
   triggeredBy: string
@@ -347,7 +347,7 @@ export interface JobView {
 }
 
 export interface ScanLogsView {
-  jobId: number
+  jobId: string
   status: JobStatus
   offset: number
   content: string
@@ -355,7 +355,7 @@ export interface ScanLogsView {
 }
 
 export interface ImageScanOverviewView {
-  imageId: number
+  imageId: string
   reference: string
   architecture: string
   sourceType: 'REGISTRY' | 'ARCHIVE'

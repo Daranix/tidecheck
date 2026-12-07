@@ -32,7 +32,7 @@ import { useScansStore } from '@/stores/scans'
 const open = defineModel<boolean>('open', { default: false })
 
 const { image } = defineProps<{
-  image: { id: number; reference: string } | null
+  image: { id: string; reference: string } | null
 }>()
 
 const scans = useScansStore()

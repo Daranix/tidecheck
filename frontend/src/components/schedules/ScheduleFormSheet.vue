@@ -71,7 +71,7 @@ const { handleSubmit, errors, isSubmitting, resetForm, setFieldValue, values } =
   validationSchema,
   initialValues: {
     name: '',
-    imageId: null as number | null,
+    imageId: null as string | null,
     cron: '0 3 * * *',
     scanners: resolveDefaultScanners(),
     enabled: true,
@@ -130,7 +130,7 @@ function onPresetChange(value: AcceptableValue | AcceptableValue[]): void {
   }
 }
 
-function onImageSelected(value: number | null): void {
+function onImageSelected(value: string | null): void {
   setFieldValue('imageId', value, true)
 }
 
@@ -235,7 +235,7 @@ const submit = handleSubmit(
                   <Badge variant="outline" class="shrink-0">{{ selectedImage.architecture }}</Badge>
                 </span>
                 <span v-else class="text-muted-foreground">
-                  {{ values.imageId != null && values.imageId > 0 ? `#${values.imageId}` : t('schedules.selectImage') }}
+                  {{ values.imageId != null ? `#${values.imageId}` : t('schedules.selectImage') }}
                 </span>
                 <ChevronsUpDown class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               </Button>

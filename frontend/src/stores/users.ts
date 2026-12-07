@@ -71,7 +71,7 @@ export const useUsersStore = defineStore('users', () => {
     return created
   }
 
-  async function update(id: number, input: UpdateUserInput): Promise<UserView> {
+  async function update(id: string, input: UpdateUserInput): Promise<UserView> {
     const updated = await apiFetch<UserView>(`/users/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(input),
@@ -80,12 +80,12 @@ export const useUsersStore = defineStore('users', () => {
     return updated
   }
 
-  async function remove(id: number): Promise<void> {
+  async function remove(id: string): Promise<void> {
     await apiFetch<void>(`/users/${id}`, { method: 'DELETE' })
     await list.refresh(query.value, page.value, size.value)
   }
 
-  async function resetPassword(id: number, password: string): Promise<void> {
+  async function resetPassword(id: string, password: string): Promise<void> {
     await apiFetch<void>(`/users/${id}/password`, {
       method: 'POST',
       body: JSON.stringify({ password }),

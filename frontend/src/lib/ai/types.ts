@@ -88,7 +88,7 @@ export interface AiTaskItem {
 
 export interface AiTerminalEntry {
   id: string
-  jobId: number
+  jobId: string
   title: string
   command: string
   status: JobStatus
@@ -107,7 +107,7 @@ export interface AiTestCheck {
 export interface AiTestResultSuite {
   id: string
   imageReference: string
-  jobId: number
+  jobId: string
   status: JobStatus
   checks: AiTestCheck[]
 }
@@ -120,7 +120,7 @@ export interface AiStackTraceInfo {
 }
 
 export interface AiAttachedImage {
-  id: number
+  id: string
   reference: string
   architecture: string
 }
