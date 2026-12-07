@@ -3,10 +3,24 @@ set -e
 
 # One container runs both processes: nginx serves the SPA and proxies /api and /q to
 # the application, which only listens on loopback.
+# The image carries two Quarkus builds because the datasource kind is a build-time
+# decision; TIDECHECK_DATABASE selects one at startup (SQLite by default).
+DATABASE="${TIDECHECK_DATABASE:-sqlite}"
+if [ "$DATABASE" = "postgres" ] || [ "$DATABASE" = "postgresql" ]; then
+    export QUARKUS_PROFILE="${QUARKUS_PROFILE:-prod}"
+    APP_ARGS=(java -XX:MaxRAMPercentage=75.0 -jar /opt/tidecheck/app-postgres/quarkus-run.jar)
+else
+    export QUARKUS_PROFILE="${QUARKUS_PROFILE:-sqlite}"
+    APP_ARGS=(java -XX:MaxRAMPercentage=75.0 -jar /opt/tidecheck/app-sqlite/quarkus-run.jar)
+fi
+if [ "$#" -gt 0 ]; then
+    APP_ARGS=("$@")
+fi
+
 nginx -g 'daemon off;' &
 NGINX_PID=$!
 
-"$@" &
+"${APP_ARGS[@]}" &
 APP_PID=$!
 
 terminate() {

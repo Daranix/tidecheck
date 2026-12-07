@@ -18,7 +18,11 @@ WORKDIR /workspace
 COPY backend/pom.xml backend/lombok.config ./
 RUN --mount=type=cache,target=/root/.m2 mvn -B -q dependency:go-offline
 COPY backend/src ./src
-RUN --mount=type=cache,target=/root/.m2 mvn -B -DskipTests package
+# The datasource kind is build-time, so the image ships one build per database.
+RUN --mount=type=cache,target=/root/.m2 mvn -B -DskipTests package -Dquarkus.profile=sqlite \
+    && mv target/quarkus-app target/quarkus-app-sqlite
+RUN --mount=type=cache,target=/root/.m2 mvn -B -DskipTests package -Dquarkus.profile=prod \
+    && mv target/quarkus-app target/quarkus-app-postgres
 
 FROM --platform=$BUILDPLATFORM ${ALPINE_IMAGE} AS scanner-download
 ARG TARGETARCH
@@ -49,7 +53,8 @@ RUN mkdir -p /opt/tidecheck \
     && mkdir -p /data \
     && chown 10001:10001 /data
 COPY --link --from=semgrep-build /opt/semgrep /opt/semgrep
-COPY --link --chown=10001:10001 --from=backend-build /workspace/target/quarkus-app /opt/tidecheck/quarkus-app
+COPY --link --chown=10001:10001 --from=backend-build /workspace/target/quarkus-app-sqlite /opt/tidecheck/app-sqlite
+COPY --link --chown=10001:10001 --from=backend-build /workspace/target/quarkus-app-postgres /opt/tidecheck/app-postgres
 COPY --link --chown=10001:10001 --from=scanner-download /opt/tidecheck/scanners /opt/tidecheck/scanners
 COPY --link --from=frontend-build /workspace/dist /usr/share/nginx/html
 COPY --link docker/nginx.conf /etc/nginx/nginx.conf
@@ -62,4 +67,4 @@ ENV PATH="/opt/tidecheck/scanners/${TARGETARCH}:/opt/semgrep/bin:${PATH}" \
 WORKDIR /opt/tidecheck
 USER 10001:10001
 EXPOSE 8080
-ENTRYPOINT ["/opt/tidecheck/entrypoint.sh", "java", "-XX:MaxRAMPercentage=75.0", "-jar", "/opt/tidecheck/quarkus-app/quarkus-run.jar"]
+ENTRYPOINT ["/opt/tidecheck/entrypoint.sh"]
