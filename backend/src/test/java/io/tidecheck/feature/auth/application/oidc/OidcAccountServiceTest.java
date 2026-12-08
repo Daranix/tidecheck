@@ -1,5 +1,9 @@
 package io.tidecheck.feature.auth.application.oidc;
 
+import io.tidecheck.feature.auth.ports.out.OidcAccountStore;
+import io.tidecheck.feature.auth.domain.OidcClaims;
+import io.tidecheck.feature.auth.domain.OidcDeniedException;
+import io.tidecheck.feature.auth.domain.OidcDenial;
 import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -41,7 +45,7 @@ class OidcAccountServiceTest {
         User existing = store.addUser("ada", "ada@acme.test", User.Role.ADMIN, User.Status.ACTIVE, "hash");
         store.addIdentity(existing.id, ISSUER, "sub-1");
 
-        User resolved = service(true, false).resolve(new OidcAccountService.Claims(
+        User resolved = service(true, false).resolve(new OidcClaims(
                 ISSUER + "/", "sub-1", "ada@acme.test", true, "ada", "Ada Lovelace"));
 
         assertEquals(existing.id, resolved.id);
@@ -54,7 +58,7 @@ class OidcAccountServiceTest {
     void verifiedEmailLinksLocalAccountWhenFlagEnabled() {
         User existing = store.addUser("local-ada", "Ada@Acme.Test", User.Role.MEMBER, User.Status.ACTIVE, "hash");
 
-        User resolved = service(false, true).resolve(new OidcAccountService.Claims(
+        User resolved = service(false, true).resolve(new OidcClaims(
                 ISSUER, "sub-new", "ada@acme.test", true, "different-name", "Ada"));
 
         assertEquals(existing.id, resolved.id);
@@ -67,12 +71,12 @@ class OidcAccountServiceTest {
     void unverifiedEmailDoesNotLinkEvenWhenFlagEnabled() {
         store.addUser("ada", "ada@acme.test", User.Role.MEMBER, User.Status.ACTIVE, "hash");
 
-        OidcAccountService.DeniedException denied = assertThrows(
-                OidcAccountService.DeniedException.class,
-                () -> service(false, true).resolve(new OidcAccountService.Claims(
+        OidcDeniedException denied = assertThrows(
+                OidcDeniedException.class,
+                () -> service(false, true).resolve(new OidcClaims(
                         ISSUER, "sub-new", "ada@acme.test", false, "ada", "Ada")));
 
-        assertEquals(OidcAccountService.Denial.NOT_PROVISIONED, denied.denial());
+        assertEquals(OidcDenial.NOT_PROVISIONED, denied.denial());
         assertTrue(store.identities.isEmpty());
     }
 
@@ -80,7 +84,7 @@ class OidcAccountServiceTest {
     void verifiedEmailIsIgnoredWhenLinkByEmailIsDisabled() {
         User existing = store.addUser("ada", "ada@acme.test", User.Role.MEMBER, User.Status.ACTIVE, "hash");
 
-        User provisioned = service(true, false).resolve(new OidcAccountService.Claims(
+        User provisioned = service(true, false).resolve(new OidcClaims(
                 ISSUER, "sub-new", "ada@acme.test", true, "ada", "Ada"));
 
         assertEquals("ada-2", provisioned.username);
@@ -92,9 +96,9 @@ class OidcAccountServiceTest {
     void jitProvisioningCreatesMemberWithNullPasswordAndUniqueSanitizedUsername() {
         store.addUser("ada", "other@acme.test", User.Role.ADMIN, User.Status.ACTIVE, "hash");
 
-        User first = service(true, false).resolve(new OidcAccountService.Claims(
+        User first = service(true, false).resolve(new OidcClaims(
                 ISSUER, "sub-10", "ada.byron@acme.test", true, "ada!", "Ada"));
-        User second = service(true, false).resolve(new OidcAccountService.Claims(
+        User second = service(true, false).resolve(new OidcClaims(
                 ISSUER, "sub-11", "grace@acme.test", true, null, "Grace"));
 
         assertEquals("ada-2", first.username);
@@ -108,12 +112,12 @@ class OidcAccountServiceTest {
 
     @Test
     void jitDisabledDeniesUnknownIdentity() {
-        OidcAccountService.DeniedException denied = assertThrows(
-                OidcAccountService.DeniedException.class,
-                () -> service(false, false).resolve(new OidcAccountService.Claims(
+        OidcDeniedException denied = assertThrows(
+                OidcDeniedException.class,
+                () -> service(false, false).resolve(new OidcClaims(
                         ISSUER, "sub-unknown", "new@acme.test", true, "newbie", "Newbie")));
 
-        assertEquals(OidcAccountService.Denial.NOT_PROVISIONED, denied.denial());
+        assertEquals(OidcDenial.NOT_PROVISIONED, denied.denial());
         assertEquals("not_provisioned", denied.denial().queryValue());
         assertTrue(store.users.isEmpty());
     }
@@ -123,23 +127,23 @@ class OidcAccountServiceTest {
         User disabled = store.addUser("ada", "ada@acme.test", User.Role.MEMBER, User.Status.DISABLED, null);
         store.addIdentity(disabled.id, ISSUER, "sub-disabled");
 
-        OidcAccountService.DeniedException denied = assertThrows(
-                OidcAccountService.DeniedException.class,
-                () -> service(true, true).resolve(new OidcAccountService.Claims(
+        OidcDeniedException denied = assertThrows(
+                OidcDeniedException.class,
+                () -> service(true, true).resolve(new OidcClaims(
                         ISSUER, "sub-disabled", "ada@acme.test", true, "ada", "Ada")));
 
-        assertEquals(OidcAccountService.Denial.ACCOUNT_DISABLED, denied.denial());
+        assertEquals(OidcDenial.ACCOUNT_DISABLED, denied.denial());
         assertEquals("account_disabled", denied.denial().queryValue());
     }
 
     @Test
     void foreignIssuerIsRejectedBeforeResolution() {
-        OidcAccountService.DeniedException denied = assertThrows(
-                OidcAccountService.DeniedException.class,
-                () -> service(true, true).resolve(new OidcAccountService.Claims(
+        OidcDeniedException denied = assertThrows(
+                OidcDeniedException.class,
+                () -> service(true, true).resolve(new OidcClaims(
                         "https://evil.example.test", "sub-1", "ada@acme.test", true, "ada", "Ada")));
 
-        assertEquals(OidcAccountService.Denial.NOT_PROVISIONED, denied.denial());
+        assertEquals(OidcDenial.NOT_PROVISIONED, denied.denial());
         assertTrue(store.users.isEmpty());
     }
 
@@ -166,7 +170,7 @@ class OidcAccountServiceTest {
         assertTrue(errSecret.getMessage().contains("TIDECHECK_OIDC_CLIENT_SECRET"));
     }
 
-    private static final class InMemoryAccountStore implements OidcAccountService.Store {
+    private static final class InMemoryAccountStore implements OidcAccountStore {
         private final AtomicLong seq = new AtomicLong(1);
         private final List<User> users = new ArrayList<>();
         private final List<UserIdentity> identities = new ArrayList<>();

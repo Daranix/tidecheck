@@ -1,5 +1,7 @@
 package io.tidecheck.feature.auth.adapters.in.oidc;
 
+import io.tidecheck.feature.auth.domain.OidcClaims;
+import io.tidecheck.feature.auth.domain.OidcDeniedException;
 import io.tidecheck.feature.auth.domain.IssuedSession;
 import io.tidecheck.feature.auth.domain.AuthSource;
 import io.tidecheck.feature.auth.application.OidcSettings;
@@ -100,7 +102,7 @@ public class OidcLoginResource {
                 userInfo != null ? userInfo.getName() : null,
                 userInfo != null ? userInfo.getDisplayName() : null);
 
-        OidcAccountService.Claims claims = new OidcAccountService.Claims(
+        OidcClaims claims = new OidcClaims(
                 issuer, subject, email, emailVerified, preferredUsername, displayName);
 
         try {
@@ -114,7 +116,7 @@ public class OidcLoginResource {
                     .cookie(authService.refreshCookie(
                             issued.refreshToken(), Math.toIntExact(SessionService.ABSOLUTE_TTL.getSeconds())))
                     .build();
-        } catch (OidcAccountService.DeniedException denied) {
+        } catch (OidcDeniedException denied) {
             return Response.status(Response.Status.FOUND)
                     .location(URI.create("/login?error=" + denied.denial().queryValue()))
                     .build();

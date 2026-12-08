@@ -1,10 +1,11 @@
 package io.tidecheck.feature.auth.adapters.in;
 
+import io.tidecheck.feature.auth.domain.CreatedApiKeyView;
 import java.util.UUID;
 import io.tidecheck.feature.auth.domain.ApiScope;
 import io.tidecheck.feature.auth.application.ApiKeyService;
-import io.tidecheck.feature.auth.application.ApiKeyService.ApiKeyView;
-import io.tidecheck.feature.auth.application.ApiKeyService.CreateApiKeyRequest;
+import io.tidecheck.feature.auth.domain.ApiKeyView;
+import io.tidecheck.feature.auth.domain.CreateApiKeyRequest;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
 import jakarta.ws.rs.Consumes;
@@ -59,7 +60,7 @@ public class ApiKeyResource {
     @POST
     @Consumes(MediaType.APPLICATION_JSON)
     @Operation(summary = "Create API key", description = "Creates a PAT owned by the caller with the requested scopes and returns the plaintext tc_... secret once.")
-    @APIResponse(responseCode = "201", description = "API key created", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ApiKeyService.CreatedApiKeyView.class)))
+    @APIResponse(responseCode = "201", description = "API key created", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = CreatedApiKeyView.class)))
     @APIResponse(responseCode = "400", description = "Validation failed")
     public Response create(
             @Valid CreateApiKeyRequest request,

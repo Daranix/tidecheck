@@ -1,5 +1,6 @@
 package io.tidecheck.feature.auth.application;
 
+import io.tidecheck.feature.auth.ports.out.ApiKeyStore;
 import io.tidecheck.feature.auth.domain.Rejected;
 import java.util.UUID;
 import io.tidecheck.feature.auth.domain.AuthenticatedKey;
@@ -12,9 +13,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.tidecheck.domain.ApiKey;
 import io.tidecheck.domain.User;
-import io.tidecheck.feature.auth.application.ApiKeyService.ApiKeyView;
-import io.tidecheck.feature.auth.application.ApiKeyService.CreateApiKeyRequest;
-import io.tidecheck.feature.auth.application.ApiKeyService.CreatedApiKeyView;
+import io.tidecheck.feature.auth.domain.ApiKeyView;
+import io.tidecheck.feature.auth.domain.CreateApiKeyRequest;
+import io.tidecheck.feature.auth.domain.CreatedApiKeyView;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -126,7 +127,7 @@ class ApiKeyServiceTest {
         assertFalse(service.authenticate("tc_short").isPresent());
     }
 
-    private static final class InMemoryStore implements ApiKeyService.Store {
+    private static final class InMemoryStore implements ApiKeyStore {
         private final AtomicLong seq = new AtomicLong(1);
         private final Map<UUID, User> users = new HashMap<>();
         private final Map<UUID, ApiKey> keys = new HashMap<>();

@@ -1,5 +1,9 @@
 package io.tidecheck.feature.auth.application;
 
+import io.tidecheck.feature.auth.ports.out.ApiKeyStore;
+import io.tidecheck.feature.auth.domain.CreatedApiKeyView;
+import io.tidecheck.feature.auth.domain.ApiKeyView;
+import io.tidecheck.feature.auth.domain.CreateApiKeyRequest;
 import java.util.UUID;
 import io.tidecheck.feature.auth.domain.ApiScope;
 import io.tidecheck.feature.auth.domain.AuthenticatedKey;
@@ -41,74 +45,22 @@ public class ApiKeyService {
     private static final int MAX_EXPIRY_DAYS = 3650;
     private static final Duration LAST_USED_THROTTLE = Duration.ofSeconds(60);
 
-    public record CreateApiKeyRequest(
-            @NotBlank(message = "API key name is required")
-            @Size(min = 2, max = 120, message = "API key name must be between 2 and 120 characters")
-            String name,
-            @Positive(message = "Expiration days must be positive")
-            Integer expiresInDays,
-            List<String> scopes) {
-    }
 
-    public record ApiKeyView(
-            UUID id,
-            String name,
-            String keyPrefix,
-            String createdBy,
-            Instant createdAt,
-            Instant expiresAt,
-            Instant lastUsedAt,
-            Instant revokedAt,
-            boolean active,
-            List<String> scopes) {
-    }
-
-    public record CreatedApiKeyView(
-            UUID id,
-            String name,
-            String keyPrefix,
-            String secretKey,
-            String createdBy,
-            Instant createdAt,
-            Instant expiresAt,
-            List<String> scopes) {
-    }
-
-    interface Store {
-        Optional<User> findUserByUsername(String username);
-
-        Optional<User> findUserById(UUID id);
-
-        Map<UUID, String> usernamesByIds(Set<UUID> userIds);
-
-        List<ApiKey> listAll();
-
-        List<ApiKey> listByUserId(UUID userId);
-
-        Optional<ApiKey> findById(UUID id);
-
-        Optional<ApiKey> findByKeyHash(String keyHash);
-
-        void persist(ApiKey key);
-
-        void touchLastUsed(UUID keyId, Instant timestamp);
-    }
-
-    private final Store store;
+    private final ApiKeyStore ApiKeyStore;
 
     @Inject
     public ApiKeyService() {
         this(new PanacheStore());
     }
 
-    ApiKeyService(Store store) {
-        this.store = Objects.requireNonNull(store, "store must not be null");
+    ApiKeyService(ApiKeyStore ApiKeyStore) {
+        this.ApiKeyStore = Objects.requireNonNull(ApiKeyStore, "ApiKeyStore must not be null");
     }
 
     public List<ApiKeyView> listAll() {
-        List<ApiKey> keys = store.listAll();
+        List<ApiKey> keys = ApiKeyStore.listAll();
         Set<UUID> userIds = keys.stream().map(k -> k.userId).filter(Objects::nonNull).collect(Collectors.toSet());
-        Map<UUID, String> usernames = userIds.isEmpty() ? Map.of() : store.usernamesByIds(userIds);
+        Map<UUID, String> usernames = userIds.isEmpty() ? Map.of() : ApiKeyStore.usernamesByIds(userIds);
         Instant now = Instant.now();
         return keys.stream()
                 .map(key -> toView(key, usernames.getOrDefault(key.userId, "admin"), now))
@@ -116,12 +68,12 @@ public class ApiKeyService {
     }
 
     public List<ApiKeyView> listForUser(String username) {
-        Optional<User> user = store.findUserByUsername(username);
+        Optional<User> user = ApiKeyStore.findUserByUsername(username);
         if (user.isEmpty()) {
             return List.of();
         }
         Instant now = Instant.now();
-        return store.listByUserId(user.get().id).stream()
+        return ApiKeyStore.listByUserId(user.get().id).stream()
                 .map(key -> toView(key, user.get().username, now))
                 .toList();
     }
@@ -139,7 +91,7 @@ public class ApiKeyService {
             throw new IllegalArgumentException("Expiration days must be between 1 and " + MAX_EXPIRY_DAYS);
         }
 
-        User owner = store.findUserByUsername(username)
+        User owner = ApiKeyStore.findUserByUsername(username)
                 .filter(user -> user.status == User.Status.ACTIVE)
                 .orElseThrow(() -> new IllegalStateException("Active account required"));
         List<String> scopes = validateScopes(request.scopes(), owner);
@@ -162,7 +114,7 @@ public class ApiKeyService {
         entity.createdAt = now;
         entity.expiresAt = expiresAt;
         entity.scopes = scopes.toArray(String[]::new);
-        store.persist(entity);
+        ApiKeyStore.persist(entity);
 
         return new CreatedApiKeyView(
                 entity.id,
@@ -202,13 +154,13 @@ public class ApiKeyService {
         if (id == null) {
             return false;
         }
-        Optional<ApiKey> found = store.findById(id);
+        Optional<ApiKey> found = ApiKeyStore.findById(id);
         if (found.isEmpty()) {
             return false;
         }
         ApiKey key = found.get();
         if (!admin) {
-            Optional<User> owner = store.findUserByUsername(actor);
+            Optional<User> owner = ApiKeyStore.findUserByUsername(actor);
             if (owner.isEmpty() || !Objects.equals(owner.get().id, key.userId)) {
                 return false;
             }
@@ -234,7 +186,7 @@ public class ApiKeyService {
         }
         String trimmed = rawKey.trim();
         String hash = sha256Hex(trimmed);
-        Optional<ApiKey> candidate = store.findByKeyHash(hash);
+        Optional<ApiKey> candidate = ApiKeyStore.findByKeyHash(hash);
         if (candidate.isEmpty()) {
             return Optional.empty();
         }
@@ -250,14 +202,14 @@ public class ApiKeyService {
         }
         Optional<User> owner = key.userId == null
                 ? Optional.empty()
-                : store.findUserById(key.userId)
+                : ApiKeyStore.findUserById(key.userId)
                         .filter(user -> user.status == User.Status.ACTIVE);
         if (owner.isEmpty()) {
             return Optional.empty();
         }
         if (key.id != null && (key.lastUsedAt == null || key.lastUsedAt.isBefore(now.minus(LAST_USED_THROTTLE)))) {
             try {
-                store.touchLastUsed(key.id, now);
+                ApiKeyStore.touchLastUsed(key.id, now);
             } catch (RuntimeException ignored) {
                 // Tracking lastUsedAt must never break API key authentication.
             }
@@ -310,7 +262,7 @@ public class ApiKeyService {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(buf);
     }
 
-    private static final class PanacheStore implements Store {
+    private static final class PanacheStore implements ApiKeyStore {
 
         @Override
         public Optional<User> findUserByUsername(String username) {
