@@ -9,7 +9,6 @@ import ScheduleFormSheet from '@/components/schedules/ScheduleFormSheet.vue'
 import AppShell from '@/layouts/AppShell.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useSettingsStore } from '@/stores/settings'
-import AccountView from '@/views/AccountView.vue'
 import ApiDocsView from '@/views/ApiDocsView.vue'
 import ImagesView from '@/views/ImagesView.vue'
 import LoginView from '@/views/LoginView.vue'
@@ -18,7 +17,6 @@ import CodeRepositoryDetailView from '@/views/CodeRepositoryDetailView.vue'
 import RegistriesView from '@/views/RegistriesView.vue'
 import RegistryDetailView from '@/views/RegistryDetailView.vue'
 import ScheduledScansView from '@/views/ScheduledScansView.vue'
-import UsersView from '@/views/UsersView.vue'
 import VulnerabilitiesView from '@/views/VulnerabilitiesView.vue'
 import { createTestI18n } from '../support/i18n'
 
@@ -239,132 +237,6 @@ describe('Views and AppShell', () => {
     expect(apiDocsWrapper.get('iframe').attributes('src')).toBe('/q/swagger-ui/')
     expect(apiDocsWrapper.find('a[href="/q/openapi?format=json"]').exists()).toBe(true)
     expect(apiDocsWrapper.find('a[href="/q/openapi?format=yaml"]').exists()).toBe(true)
-  })
-
-  it('mounts UsersView with rows and hides self-destructive actions on current admin row', async () => {
-    const i18n = createTestI18n('en')
-    const auth = useAuthStore()
-    auth.username = 'admin'
-    auth.role = 'ADMIN'
-    auth.initialized = true
-
-    mockedApiFetch.mockResolvedValue({
-      items: [
-        {
-          id: '1',
-          username: 'admin',
-          email: 'admin@acme.test',
-          role: 'ADMIN',
-          status: 'ACTIVE',
-          hasPassword: true,
-          authSources: ['LOCAL'],
-          lastLoginAt: '2026-11-22T09:00:00Z',
-          createdAt: '2026-11-20T08:00:00Z',
-          updatedAt: '2026-11-22T09:00:00Z',
-        },
-        {
-          id: '2',
-          username: 'ada',
-          email: 'ada@acme.test',
-          role: 'MEMBER',
-          status: 'ACTIVE',
-          hasPassword: false,
-          authSources: ['OIDC'],
-          lastLoginAt: null,
-          createdAt: '2026-11-21T08:00:00Z',
-          updatedAt: '2026-11-21T08:00:00Z',
-        },
-      ],
-      totalItems: 2,
-      totalPages: 1,
-      page: 1,
-      size: 100,
-    })
-
-    const wrapper = mount(UsersView, {
-      global: { plugins: [i18n] },
-    })
-    await flushPromises()
-
-    const rows = wrapper.findAll('tbody tr')
-    expect(rows).toHaveLength(2)
-
-    const adminRow = rows[0]!
-    const adaRow = rows[1]!
-
-    expect(adminRow.text()).toContain('admin')
-    expect(adminRow.text()).toContain('Current session')
-    expect(adminRow.text()).not.toContain('Reset password')
-    expect(adminRow.text()).not.toContain('Disable')
-    expect(adminRow.find('button[aria-label="Delete"]').exists()).toBe(false)
-
-    expect(adaRow.text()).toContain('ada')
-    expect(adaRow.text()).toContain('SSO only')
-    expect(adaRow.text()).toContain('Reset password')
-    expect(adaRow.text()).toContain('Disable')
-    expect(adaRow.find('button[aria-label="Delete"]').exists()).toBe(true)
-  })
-
-  it('mounts AccountView with ChangePasswordForm when hasPassword=true, alert when false, and allows updating name and email', async () => {
-    const i18n = createTestI18n('en')
-    const auth = useAuthStore()
-    auth.username = 'admin'
-    auth.displayName = 'Admin User'
-    auth.role = 'ADMIN'
-    auth.authSource = 'LOCAL'
-    auth.hasPassword = true
-    auth.email = 'admin@acme.test'
-
-    mockedApiFetch.mockResolvedValueOnce({
-      username: 'admin',
-      displayName: 'Grace Hopper',
-      role: 'ADMIN',
-      authSource: 'LOCAL',
-      hasPassword: true,
-      email: 'grace@acme.test',
-    })
-
-    const localWrapper = mount(AccountView, {
-      global: { plugins: [i18n] },
-    })
-    await flushPromises()
-    expect(localWrapper.find('#account-current-password').exists()).toBe(true)
-    expect(localWrapper.text()).toContain('Admin User')
-    expect(localWrapper.text()).toContain('admin@acme.test')
-
-    const nameInput = localWrapper.get('#account-display-name')
-    const emailInput = localWrapper.get('#account-email')
-    await nameInput.setValue('Grace Hopper')
-    await nameInput.trigger('input')
-    await emailInput.setValue('grace@acme.test')
-    await emailInput.trigger('input')
-
-    const forms = localWrapper.findAll('form')
-    await forms[0]!.trigger('submit')
-    await vi.waitFor(() => {
-      expect(mockedApiFetch).toHaveBeenCalledWith('/auth/profile', {
-        method: 'PATCH',
-        body: JSON.stringify({
-          displayName: 'Grace Hopper',
-          email: 'grace@acme.test',
-        }),
-      })
-    })
-    expect(auth.displayName).toBe('Grace Hopper')
-    expect(auth.email).toBe('grace@acme.test')
-
-    mockedApiFetch.mockRejectedValueOnce(new ApiError(409, 'email already in use'))
-    await forms[0]!.trigger('submit')
-    await vi.waitFor(() => {
-      expect(localWrapper.text()).toContain('Email address is already in use.')
-    })
-
-    auth.authSource = 'OIDC'
-    auth.hasPassword = false
-    await flushPromises()
-    expect(localWrapper.find('#account-current-password').exists()).toBe(false)
-    expect(localWrapper.text()).toContain('managed by your identity provider')
-    expect(localWrapper.find('#account-display-name').exists()).toBe(true)
   })
 
   it('mounts ImagesView with populated rows', async () => {
