@@ -1,5 +1,6 @@
 package io.tidecheck.feature.image.application;
 
+import io.tidecheck.feature.image.ports.out.FetchResult;
 import io.tidecheck.feature.image.domain.RegisterImage;
 import io.tidecheck.feature.image.domain.ImageView;
 import java.util.UUID;
@@ -129,11 +130,11 @@ public class ImageService {
         String reference = request.reference().trim();
         String architecture = normalizeArchitecture(request.architecture());
         // Fetch metadata outside the DB transaction so remote registry I/O does not pin a JDBC connection.
-        ImageFetcher.Result result;
+        FetchResult result;
         try {
             result = fetcher.fetch(reference, architecture);
         } catch (RuntimeException ignored) {
-            result = new ImageFetcher.Result(null, -1L);
+            result = new FetchResult(null, -1L);
         }
         return persistRegistryImage(reference, architecture, result);
     }
@@ -146,11 +147,11 @@ public class ImageService {
         return persistRegistryImage(
                 reference.trim(),
                 normalizeArchitecture(architecture),
-                new ImageFetcher.Result(null, -1L));
+                new FetchResult(null, -1L));
     }
 
     private ImageView persistRegistryImage(
-            String reference, String architecture, ImageFetcher.Result result) {
+            String reference, String architecture, FetchResult result) {
         return QuarkusTransaction.joiningExisting().call(() -> {
             Optional<Image> existing = Image.<Image>find("reference", reference)
                     .firstResultOptional();
@@ -179,7 +180,7 @@ public class ImageService {
             throw new IllegalArgumentException("Archive file is required");
         }
         String normalizedArchitecture = normalizeArchitecture(architecture);
-        ImageFetcher.Result result = fetcher.importArchive(archive, normalizedArchitecture);
+        FetchResult result = fetcher.importArchive(archive, normalizedArchitecture);
         String resolvedReference = requestedReference != null && !requestedReference.isBlank()
                 ? requestedReference.trim()
                 : archive.getFileName().toString();

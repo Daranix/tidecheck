@@ -1,12 +1,13 @@
 package io.tidecheck.feature.mcp.application;
 
+import io.tidecheck.feature.mcp.domain.McpIdentity;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Identity resolved by {@link McpAuthFilter} for each MCP session.
+ * McpIdentity resolved by {@link McpAuthFilter} for each MCP session.
  *
  * <p>The MCP transport is a Vert.x route with no JAX-RS request context, so the tool layer cannot
  * read a request-scoped bean. The filter stores the authenticated actor and the API key scopes
@@ -15,18 +16,15 @@ import java.util.concurrent.ConcurrentHashMap;
 @ApplicationScoped
 public class McpIdentityRegistry {
 
-    public record Identity(String actor, Set<String> scopes, boolean apiKey) {
-    }
+    private final Map<String, McpIdentity> identities = new ConcurrentHashMap<>();
 
-    private final Map<String, Identity> identities = new ConcurrentHashMap<>();
-
-    public void put(String sessionId, Identity identity) {
+    public void put(String sessionId, McpIdentity McpIdentity) {
         if (sessionId != null && !sessionId.isBlank()) {
-            identities.put(sessionId, identity);
+            identities.put(sessionId, McpIdentity);
         }
     }
 
-    public Identity get(String sessionId) {
+    public McpIdentity get(String sessionId) {
         return sessionId == null ? null : identities.get(sessionId);
     }
 

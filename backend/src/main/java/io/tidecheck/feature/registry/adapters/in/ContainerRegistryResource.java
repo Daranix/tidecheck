@@ -1,5 +1,6 @@
 package io.tidecheck.feature.registry.adapters.in;
 
+import io.tidecheck.feature.registry.domain.CatalogResult;
 import io.tidecheck.feature.registry.domain.ValidationView;
 import java.util.UUID;
 import io.tidecheck.api.PageView;
@@ -108,19 +109,19 @@ public class ContainerRegistryResource {
 
     @GET
     @Path("/{id}/catalog")
-    @APIResponse(responseCode = "200", description = "Discovered untracked images", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = RegistryCatalogService.CatalogResult.class)))
+    @APIResponse(responseCode = "200", description = "Discovered untracked images", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = CatalogResult.class)))
     @APIResponse(responseCode = "404", description = "Registry not found")
     public Response catalog(@PathParam("id") UUID id) {
         ContainerRegistry registry = ContainerRegistry.findById(id);
         if (registry == null) {
             return notFound("registry").build();
         }
-        RegistryCatalogService.CatalogResult catalog = catalogService.discover(registry);
+        CatalogResult catalog = catalogService.discover(registry);
         Set<String> existing = activeImageReferences();
         List<String> untracked = catalog.images().stream()
                 .filter(ref -> !existing.contains(ref.trim()))
                 .toList();
-        return Response.ok(new RegistryCatalogService.CatalogResult(untracked, catalog.message()))
+        return Response.ok(new CatalogResult(untracked, catalog.message()))
                 .build();
     }
 
@@ -152,7 +153,7 @@ public class ContainerRegistryResource {
         if (registry == null) {
             return notFound("registry").build();
         }
-        RegistryCatalogService.CatalogResult catalog = catalogService.discover(registry);
+        CatalogResult catalog = catalogService.discover(registry);
         Set<String> existing = activeImageReferences();
         int added = 0;
         for (String ref : catalog.images()) {

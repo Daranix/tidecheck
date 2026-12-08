@@ -1,5 +1,6 @@
 package io.tidecheck.feature.codeanalysis.application;
 
+import io.tidecheck.feature.codeanalysis.ports.out.Checkout;
 import io.tidecheck.feature.codeanalysis.domain.inventory.SourceInventory;
 import io.tidecheck.feature.codeanalysis.domain.inventory.LanguageStats;
 import io.tidecheck.feature.codeanalysis.domain.inventory.FileStats;

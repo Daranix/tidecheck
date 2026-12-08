@@ -1,5 +1,6 @@
 package io.tidecheck.domain;
 
+import io.tidecheck.feature.codeanalysis.ports.out.Checkout;
 import java.util.UUID;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

@@ -12,7 +12,7 @@ import io.tidecheck.feature.scanning.application.ScanJobService;
 import io.tidecheck.feature.scanning.domain.JobView;
 import io.tidecheck.feature.scanning.application.ScanLogService;
 import io.tidecheck.feature.scanning.application.ScanOverviewService;
-import io.tidecheck.feature.scanning.application.ScanOverviewService.ImageScanOverview;
+import io.tidecheck.feature.scanning.domain.ImageScanOverview;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;

@@ -1,5 +1,7 @@
 package io.tidecheck.feature.codeanalysis.adapters.out;
 
+import io.tidecheck.feature.codeanalysis.ports.out.RemoteRefs;
+import io.tidecheck.feature.codeanalysis.ports.out.Checkout;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -27,7 +29,7 @@ class GitRemoteInspectorTest {
     void reportsTheDefaultBranchAndEveryAdvertisedHead() {
         GitRemoteInspector inspector = new GitRemoteInspector(successful(LS_REMOTE_OUTPUT), Duration.ofSeconds(30));
 
-        GitRemoteInspector.RemoteRefs refs =
+        RemoteRefs refs =
                 inspector.inspect("https://github.com/acme/service.git", null);
 
         assertEquals("develop", refs.defaultBranch());
@@ -39,7 +41,7 @@ class GitRemoteInspectorTest {
         GitRemoteInspector inspector = new GitRemoteInspector(
                 successful("a1b2c3d4e5\trefs/heads/master\n"), Duration.ofSeconds(30));
 
-        GitRemoteInspector.RemoteRefs refs =
+        RemoteRefs refs =
                 inspector.inspect("https://github.com/acme/service.git", null);
 
         assertNull(refs.defaultBranch());
@@ -51,7 +53,7 @@ class GitRemoteInspectorTest {
         GitRemoteInspector inspector = new GitRemoteInspector(
                 successful("ref: refs/heads/trunk\tHEAD\n"), Duration.ofSeconds(30));
 
-        GitRemoteInspector.RemoteRefs refs =
+        RemoteRefs refs =
                 inspector.inspect("https://github.com/acme/service.git", null);
 
         assertEquals("trunk", refs.defaultBranch());

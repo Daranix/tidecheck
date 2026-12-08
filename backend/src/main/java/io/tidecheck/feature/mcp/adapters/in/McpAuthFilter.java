@@ -1,5 +1,6 @@
 package io.tidecheck.feature.mcp.adapters.in;
 
+import io.tidecheck.feature.mcp.domain.McpIdentity;
 import io.tidecheck.feature.auth.domain.AccessToken;
 import io.tidecheck.feature.auth.adapters.in.SessionFilter;
 import io.tidecheck.feature.mcp.application.McpIdentityRegistry;
@@ -122,7 +123,7 @@ public class McpAuthFilter {
             registry.remove(sessionId);
             return;
         }
-        registry.put(sessionId, new McpIdentityRegistry.Identity(actor, scopes, apiKey));
+        registry.put(sessionId, new McpIdentity(actor, scopes, apiKey));
     }
 
     private boolean originAllowed(RoutingContext rc) {

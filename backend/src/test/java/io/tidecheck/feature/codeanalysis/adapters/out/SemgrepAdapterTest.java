@@ -1,5 +1,7 @@
 package io.tidecheck.feature.codeanalysis.adapters.out;
 
+import io.tidecheck.feature.codeanalysis.ports.out.AnalyzerFinding;
+import io.tidecheck.feature.codeanalysis.ports.out.Checkout;
 import io.tidecheck.feature.scanning.domain.Severity;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -74,11 +76,11 @@ class SemgrepAdapterTest {
                 }
                 """;
 
-        List<SemgrepAdapter.Finding> findings =
+        List<AnalyzerFinding> findings =
                 SemgrepAdapter.parse(report, Path.of("checkout"));
 
         assertEquals(1, findings.size());
-        assertEquals(new SemgrepAdapter.Finding(
+        assertEquals(new AnalyzerFinding(
                 "java.lang.security.audit",
                 "HIGH",
                 "src/main/java/App.java",
@@ -107,12 +109,12 @@ class SemgrepAdapterTest {
                 }
                 """.formatted(longText, longText);
 
-        SemgrepAdapter.Finding finding =
+        AnalyzerFinding AnalyzerFinding =
                 SemgrepAdapter.parse(report, Path.of("checkout")).get(0);
 
-        assertEquals(500, finding.message().length());
-        assertEquals(500, finding.codeSnippet().length());
-        assertEquals("MEDIUM", finding.severity());
+        assertEquals(500, AnalyzerFinding.message().length());
+        assertEquals(500, AnalyzerFinding.codeSnippet().length());
+        assertEquals("MEDIUM", AnalyzerFinding.severity());
     }
 
     @Test
@@ -135,9 +137,9 @@ class SemgrepAdapterTest {
                 }
                 """;
 
-        SemgrepAdapter.Finding finding = SemgrepAdapter.parse(report, checkout).get(0);
+        AnalyzerFinding AnalyzerFinding = SemgrepAdapter.parse(report, checkout).get(0);
 
-        assertEquals("class App {", finding.codeSnippet());
+        assertEquals("class App {", AnalyzerFinding.codeSnippet());
     }
 
     @Test
@@ -158,10 +160,10 @@ class SemgrepAdapterTest {
                 }
                 """;
 
-        SemgrepAdapter.Finding finding =
+        AnalyzerFinding AnalyzerFinding =
                 SemgrepAdapter.parse(report, Path.of("checkout")).get(0);
 
-        assertNull(finding.codeSnippet());
+        assertNull(AnalyzerFinding.codeSnippet());
     }
 
     @Test

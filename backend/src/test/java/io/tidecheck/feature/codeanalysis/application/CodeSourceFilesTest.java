@@ -1,5 +1,6 @@
 package io.tidecheck.feature.codeanalysis.application;
 
+import io.tidecheck.feature.codeanalysis.domain.SourceContent;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -25,7 +26,7 @@ class CodeSourceFilesTest {
                 "\uFEFFconst token = eval(input)\n",
                 StandardCharsets.UTF_8);
 
-        CodeSourceFiles.Content content = CodeSourceFiles.read(root, "src/auth.ts", 4096);
+        SourceContent content = CodeSourceFiles.read(root, "src/auth.ts", 4096);
 
         assertEquals("const token = eval(input)\n", content.text());
         assertFalse(content.truncated());
@@ -35,7 +36,7 @@ class CodeSourceFilesTest {
     void truncatesAtTheCharacterLimitAndSaysSo() throws IOException {
         Files.writeString(root.resolve("big.ts"), "0123456789".repeat(4), StandardCharsets.UTF_8);
 
-        CodeSourceFiles.Content content = CodeSourceFiles.read(root, "big.ts", 10);
+        SourceContent content = CodeSourceFiles.read(root, "big.ts", 10);
 
         assertEquals("0123456789", content.text());
         assertTrue(content.truncated());

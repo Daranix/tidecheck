@@ -1,5 +1,6 @@
 package io.tidecheck.feature.mcp.application;
 
+import io.tidecheck.feature.mcp.domain.McpIdentity;
 import io.tidecheck.feature.mcp.domain.ProgressEvent;
 import io.quarkiverse.mcp.server.McpConnection;
 import io.quarkiverse.mcp.server.Progress;
@@ -23,14 +24,14 @@ public class McpToolSupport {
     private final McpIdentityRegistry identities;
 
     public void require(McpConnection connection, ApiScope scope) {
-        McpIdentityRegistry.Identity identity = identity(connection);
+        McpIdentity identity = identity(connection);
         if (identity != null && identity.apiKey() && !identity.scopes().contains(scope.value())) {
             throw new ToolCallException("Missing scope: " + scope.value());
         }
     }
 
     public String actor(McpConnection connection) {
-        McpIdentityRegistry.Identity identity = identity(connection);
+        McpIdentity identity = identity(connection);
         return identity == null ? "mcp" : identity.actor();
     }
 
@@ -53,7 +54,7 @@ public class McpToolSupport {
                 : exception.getMessage();
     }
 
-    private McpIdentityRegistry.Identity identity(McpConnection connection) {
+    private McpIdentity identity(McpConnection connection) {
         return connection == null ? null : identities.get(connection.id());
     }
 }

@@ -1,5 +1,6 @@
 package io.tidecheck.feature.codeanalysis.adapters.out;
 
+import io.tidecheck.feature.codeanalysis.ports.out.Checkout;
 import io.tidecheck.feature.codeanalysis.ports.out.SourceCheckoutPort;
 import io.tidecheck.feature.scanning.ports.out.ScannerProcess;
 import io.tidecheck.feature.scanning.ports.out.ProcessResult;
@@ -37,7 +38,7 @@ public class GitSourceCheckout implements SourceCheckoutPort {
         this.timeout = timeout;
     }
 
-    public Checkout checkout(String url, String branch, String credential) {
+    public CheckedOutSource checkout(String url, String branch, String credential) {
         Path directory;
         try {
             directory = Files.createTempDirectory("tidecheck-code-analysis-");
@@ -70,7 +71,7 @@ public class GitSourceCheckout implements SourceCheckoutPort {
             if (commit.isBlank() || commit.length() > 128) {
                 throw new IllegalStateException("git returned an invalid commit identifier");
             }
-            return new Checkout(directory, commit);
+            return new CheckedOutSource(directory, commit);
         } catch (RuntimeException exception) {
             deleteDirectory(directory);
             throw exception;
@@ -151,7 +152,7 @@ public class GitSourceCheckout implements SourceCheckoutPort {
         }
     }
 
-    public record Checkout(Path directory, String commit) implements SourceCheckoutPort.Checkout {
+    public record CheckedOutSource(Path directory, String commit) implements Checkout {
         @Override
         public void close() {
             deleteDirectory(directory);

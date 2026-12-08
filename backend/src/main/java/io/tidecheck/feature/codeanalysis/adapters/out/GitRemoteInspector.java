@@ -1,5 +1,6 @@
 package io.tidecheck.feature.codeanalysis.adapters.out;
 
+import io.tidecheck.feature.codeanalysis.ports.out.RemoteRefs;
 import io.tidecheck.feature.codeanalysis.ports.out.GitRemotePort;
 import io.tidecheck.feature.scanning.ports.out.ScannerProcess;
 import io.tidecheck.feature.scanning.ports.out.ProcessResult;
@@ -40,7 +41,7 @@ public class GitRemoteInspector implements GitRemotePort {
     /**
      * @throws IllegalStateException when git cannot reach the remote, with git's own explanation.
      */
-    public GitRemotePort.RemoteRefs inspect(String url, String credential) {
+    public RemoteRefs inspect(String url, String credential) {
         Map<String, String> environment =
                 GitProcesses.nonInteractive(GitProcesses.environment(url, credential));
         ProcessResult result = process.run(
@@ -59,7 +60,7 @@ public class GitRemoteInspector implements GitRemotePort {
      * Parses {@code git ls-remote --symref --heads} output. Unparseable lines are ignored: servers
      * that do not advertise a symbol are still usable, they only lack a default branch.
      */
-    static GitRemotePort.RemoteRefs parse(String stdout) {
+    static RemoteRefs parse(String stdout) {
         String defaultBranch = null;
         Set<String> branches = new TreeSet<>();
         for (String rawLine : stdout.split("\n")) {
@@ -91,6 +92,6 @@ public class GitRemoteInspector implements GitRemotePort {
         if (defaultBranch != null) {
             branches.add(defaultBranch);
         }
-        return new GitRemotePort.RemoteRefs(defaultBranch, List.copyOf(branches));
+        return new RemoteRefs(defaultBranch, List.copyOf(branches));
     }
 }

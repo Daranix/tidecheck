@@ -1,5 +1,6 @@
 package io.tidecheck.feature.image.adapters.out;
 
+import io.tidecheck.feature.image.ports.out.FetchResult;
 import io.tidecheck.feature.scanning.ports.out.ProcessResult;
 import io.tidecheck.feature.image.ports.out.ImageFetcher;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -101,7 +102,7 @@ class ProcessImageFetcherTest {
                         new byte[0]));
         ProcessImageFetcher fetcher = new ProcessImageFetcher(process, "skopeo");
 
-        ImageFetcher.Result result = fetcher.importArchive(archive, "amd64");
+        FetchResult result = fetcher.importArchive(archive, "amd64");
 
         assertEquals(DIGEST, result.digest());
         assertEquals(128L, result.sizeBytes());

@@ -1,5 +1,6 @@
 package io.tidecheck.feature.scanning.application;
 
+import io.tidecheck.feature.scanning.domain.ImageScanOverview;
 import io.tidecheck.domain.UuidValues;
 import java.util.UUID;
 import io.tidecheck.domain.Finding;
@@ -27,18 +28,6 @@ public class ScanOverviewService {
     private final ImageService imageService;
     private final ScanJobService jobService;
     private final EntityMapper mapper;
-
-    public record ImageScanOverview(
-            UUID imageId,
-            String reference,
-            String architecture,
-            Image.SourceType sourceType,
-            long scanCount,
-            long openFindings,
-            long criticalFindings,
-            long highFindings,
-            JobView lastJob) {
-    }
 
     public List<ImageScanOverview> list() {
         List<ImageView> images = imageService.list().stream()

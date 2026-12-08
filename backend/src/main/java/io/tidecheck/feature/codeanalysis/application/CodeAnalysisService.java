@@ -1,5 +1,8 @@
 package io.tidecheck.feature.codeanalysis.application;
 
+import io.tidecheck.feature.codeanalysis.ports.out.Checkout;
+import io.tidecheck.feature.codeanalysis.ports.out.AnalyzerFinding;
+import io.tidecheck.feature.codeanalysis.domain.SourceContent;
 import io.tidecheck.feature.codeanalysis.domain.CodeAnalysisSummaryView;
 import io.tidecheck.feature.codeanalysis.domain.CodeAnalysisFileView;
 import io.tidecheck.feature.codeanalysis.domain.CodeAnalysisDetailView;
@@ -235,12 +238,12 @@ public class CodeAnalysisService {
         });
 
         String stage = "git";
-        try (SourceCheckoutPort.Checkout source =
+        try (Checkout source =
                 checkout.checkout(queued.url(), queued.branch(), queued.credential())) {
             stage = "inventory";
             SourceInventory inventory = CodeInventory.scan(source.directory());
             stage = "semgrep";
-            List<StaticAnalyzerPort.Finding> results = semgrep.run(source.directory());
+            List<AnalyzerFinding> results = semgrep.run(source.directory());
             List<StoredFile> storedFiles = storeSourceFiles(source.directory(), results);
             String commit = source.commit();
             updateJob(queued.jobId(), job -> {
@@ -255,7 +258,7 @@ public class CodeAnalysisService {
                     entity.lineCount = file.lines();
                     entity.persist();
                 }
-                for (StaticAnalyzerPort.Finding result : results) {
+                for (AnalyzerFinding result : results) {
                     CodeAnalysisFinding finding = new CodeAnalysisFinding();
                     finding.jobId = job.id;
                     finding.ruleId = result.ruleId();
@@ -297,9 +300,9 @@ public class CodeAnalysisService {
      * absent, and a file without stored source is not offered for opening.
      */
     private static List<StoredFile> storeSourceFiles(
-            Path directory, List<StaticAnalyzerPort.Finding> results) {
+            Path directory, List<AnalyzerFinding> results) {
         Set<String> flaggedPaths = new LinkedHashSet<>();
-        for (StaticAnalyzerPort.Finding result : results) {
+        for (AnalyzerFinding result : results) {
             flaggedPaths.add(result.filePath());
         }
         int budget = MAX_STORED_CHARS_PER_JOB;
@@ -308,7 +311,7 @@ public class CodeAnalysisService {
             if (budget <= 0) {
                 break;
             }
-            CodeSourceFiles.Content content =
+            SourceContent content =
                     CodeSourceFiles.read(directory, path, Math.min(MAX_STORED_FILE_CHARS, budget));
             if (content == null) {
                 continue;

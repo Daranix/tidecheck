@@ -1,5 +1,6 @@
 package io.tidecheck.feature.registry.application;
 
+import io.tidecheck.feature.registry.ports.out.RegistryValidation;
 import io.tidecheck.feature.registry.domain.ValidationView;
 import io.tidecheck.feature.registry.domain.CreateContainerRegistry;
 import io.tidecheck.feature.registry.domain.ContainerRegistryView;
@@ -150,7 +151,7 @@ public class ContainerRegistryService {
         RegistryAdapter adapter = RegistryValidatorPort.get(registry.registryType)
                 .orElseThrow(() -> new IllegalStateException(
                         "No registry adapter for " + registry.registryType));
-        RegistryAdapter.Validation result = adapter.validate(registry.url, credential);
+        RegistryValidation result = adapter.validate(registry.url, credential);
         String fingerprint = registry.credentialsEncrypted == null
                 ? null
                 : cipher.fingerprint(registry.credentialsEncrypted);

@@ -1,5 +1,6 @@
 package io.tidecheck.feature.mcp.application;
 
+import io.tidecheck.feature.mcp.domain.McpIdentity;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
@@ -22,7 +23,7 @@ class McpToolSupportTest {
     void apiKeyWithoutTheRequiredScopeIsRejected() {
         when(connection.id()).thenReturn("session-1");
         when(identities.get("session-1")).thenReturn(
-                new McpIdentityRegistry.Identity("admin", Set.of(), true));
+                new McpIdentity("admin", Set.of(), true));
 
         assertThrows(ToolCallException.class, () -> support.require(connection, ApiScope.MCP_READ));
     }
@@ -31,7 +32,7 @@ class McpToolSupportTest {
     void apiKeyWithTheRequiredScopeIsAccepted() {
         when(connection.id()).thenReturn("session-1");
         when(identities.get("session-1")).thenReturn(
-                new McpIdentityRegistry.Identity("admin", Set.of(ApiScope.MCP_READ.value()), true));
+                new McpIdentity("admin", Set.of(ApiScope.MCP_READ.value()), true));
 
         support.require(connection, ApiScope.MCP_READ);
     }
@@ -40,7 +41,7 @@ class McpToolSupportTest {
     void sessionCallersAreBoundedByTheirRoleNotByKeyScopes() {
         when(connection.id()).thenReturn("session-1");
         when(identities.get("session-1")).thenReturn(
-                new McpIdentityRegistry.Identity("ada", Set.of(), false));
+                new McpIdentity("ada", Set.of(), false));
 
         support.require(connection, ApiScope.MCP_READ);
         assertEquals("ada", support.actor(connection));

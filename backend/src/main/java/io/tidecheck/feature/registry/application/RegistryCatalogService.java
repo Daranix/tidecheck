@@ -1,5 +1,6 @@
 package io.tidecheck.feature.registry.application;
 
+import io.tidecheck.feature.registry.domain.CatalogResult;
 import io.tidecheck.feature.registry.ports.out.RegistryHttpPort;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -407,6 +408,4 @@ public class RegistryCatalogService {
         }
     }
 
-    public record CatalogResult(List<String> images, String message) {
-    }
 }

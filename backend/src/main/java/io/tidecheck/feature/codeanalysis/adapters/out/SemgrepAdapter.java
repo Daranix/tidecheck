@@ -1,5 +1,7 @@
 package io.tidecheck.feature.codeanalysis.adapters.out;
 
+import io.tidecheck.feature.codeanalysis.ports.out.Checkout;
+import io.tidecheck.feature.codeanalysis.ports.out.AnalyzerFinding;
 import io.tidecheck.feature.scanning.domain.Severity;
 import io.tidecheck.feature.codeanalysis.ports.out.StaticAnalyzerPort;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -46,7 +48,7 @@ public class SemgrepAdapter implements StaticAnalyzerPort {
         this.maxFileBytes = maxFileBytes;
     }
 
-    public List<StaticAnalyzerPort.Finding> run(Path directory) {
+    public List<AnalyzerFinding> run(Path directory) {
         ProcessResult result = process.run(
                 "semgrep",
                 List.of(
@@ -58,14 +60,14 @@ public class SemgrepAdapter implements StaticAnalyzerPort {
                 Map.of(),
                 directory,
                 timeout);
-        List<StaticAnalyzerPort.Finding> findings = parse(result.stdoutUtf8(), directory);
+        List<AnalyzerFinding> findings = parse(result.stdoutUtf8(), directory);
         if (result.exitCode() != 0 && findings.isEmpty()) {
             throw new IllegalStateException("semgrep exited with code " + result.exitCode());
         }
         return findings;
     }
 
-    public static List<StaticAnalyzerPort.Finding> parse(String json, Path sourceRoot) {
+    public static List<AnalyzerFinding> parse(String json, Path sourceRoot) {
         JsonNode root;
         try {
             root = JSON.readTree(json);
@@ -78,9 +80,9 @@ public class SemgrepAdapter implements StaticAnalyzerPort {
         }
 
         Path normalizedRoot = sourceRoot.toAbsolutePath().normalize();
-        List<StaticAnalyzerPort.Finding> findings = new ArrayList<>();
+        List<AnalyzerFinding> findings = new ArrayList<>();
         for (JsonNode result : results) {
-            StaticAnalyzerPort.Finding finding = normalize(result, normalizedRoot);
+            AnalyzerFinding finding = normalize(result, normalizedRoot);
             if (finding != null) {
                 findings.add(finding);
             }
@@ -88,7 +90,7 @@ public class SemgrepAdapter implements StaticAnalyzerPort {
         return List.copyOf(findings);
     }
 
-    private static StaticAnalyzerPort.Finding normalize(JsonNode result, Path sourceRoot) {
+    private static AnalyzerFinding normalize(JsonNode result, Path sourceRoot) {
         if (result == null || !result.isObject()) {
             return null;
         }
@@ -112,7 +114,7 @@ public class SemgrepAdapter implements StaticAnalyzerPort {
             return null;
         }
 
-        return new StaticAnalyzerPort.Finding(
+        return new AnalyzerFinding(
                 cap(ruleId),
                 normalizeSeverity(text(extra.get("severity"))),
                 filePath,
@@ -125,7 +127,7 @@ public class SemgrepAdapter implements StaticAnalyzerPort {
     /**
      * Reads the matched lines from the checkout instead of trusting Semgrep's {@code extra.lines}:
      * recent Semgrep releases replace that field with a login placeholder, so we cannot show the
-     * StaticAnalyzerPort.Finding without a Semgrep account. The file is inside the checkout we just scanned, so reading
+     * AnalyzerFinding without a Semgrep account. The file is inside the checkout we just scanned, so reading
      * the range is reliable and keeps working offline.
      */
     private static String codeSnippet(

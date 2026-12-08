@@ -1,5 +1,7 @@
 package io.tidecheck.feature.codeanalysis.application;
 
+import io.tidecheck.feature.codeanalysis.domain.SourceContent;
+import io.tidecheck.feature.codeanalysis.ports.out.Checkout;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -19,15 +21,12 @@ public final class CodeSourceFiles {
     private CodeSourceFiles() {
     }
 
-    public record Content(String text, boolean truncated) {
-    }
-
     /**
      * Reads at most {@code maxChars} characters of {@code filePath} inside {@code sourceRoot}.
      * Returns {@code null} when the path escapes the checkout, is not a regular file, or cannot be
      * read, and marks the result as truncated when the file is longer than the limit.
      */
-    public static Content read(Path sourceRoot, String filePath, int maxChars) {
+    public static SourceContent read(Path sourceRoot, String filePath, int maxChars) {
         if (sourceRoot == null || filePath == null || filePath.isBlank() || maxChars <= 0) {
             return null;
         }
@@ -63,6 +62,6 @@ public final class CodeSourceFiles {
         if (!text.isEmpty() && text.charAt(0) == BOM) {
             text.deleteCharAt(0);
         }
-        return new Content(text.toString(), truncated);
+        return new SourceContent(text.toString(), truncated);
     }
 }

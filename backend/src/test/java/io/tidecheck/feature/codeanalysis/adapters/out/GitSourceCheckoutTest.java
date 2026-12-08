@@ -1,5 +1,6 @@
 package io.tidecheck.feature.codeanalysis.adapters.out;
 
+import io.tidecheck.feature.codeanalysis.ports.out.Checkout;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -56,7 +57,7 @@ class GitSourceCheckoutTest {
         ScriptedScannerProcess process = successfulProcess();
         GitSourceCheckout checkout = new GitSourceCheckout(process, Duration.ofMinutes(1));
 
-        try (GitSourceCheckout.Checkout source =
+        try (GitSourceCheckout.CheckedOutSource source =
                 checkout.checkout("https://github.com/acme/service.git", "release/1.0", null)) {
             assertEquals("abc123", source.commit());
         }
@@ -112,7 +113,7 @@ class GitSourceCheckoutTest {
         GitSourceCheckout checkout = new GitSourceCheckout(process, Duration.ofMinutes(1));
 
         Path directory;
-        try (GitSourceCheckout.Checkout source =
+        try (GitSourceCheckout.CheckedOutSource source =
                 checkout.checkout("https://github.com/acme/service.git", "main", null)) {
             directory = source.directory();
             Path pack = Files.writeString(directory.resolve("pack.pack"), "objects");
@@ -128,7 +129,7 @@ class GitSourceCheckoutTest {
         ScriptedScannerProcess process = successfulProcess();
         GitSourceCheckout checkout = new GitSourceCheckout(process, Duration.ofMinutes(1));
 
-        GitSourceCheckout.Checkout source =
+        GitSourceCheckout.CheckedOutSource source =
                 checkout.checkout("https://github.com/acme/service.git", "main", null);
         Files.delete(source.directory());
 

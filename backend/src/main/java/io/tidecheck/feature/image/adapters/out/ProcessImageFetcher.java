@@ -1,5 +1,6 @@
 package io.tidecheck.feature.image.adapters.out;
 
+import io.tidecheck.feature.image.ports.out.FetchResult;
 import io.tidecheck.feature.scanning.ports.out.ProcessResult;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -36,7 +37,7 @@ public class ProcessImageFetcher implements ImageFetcher {
     private final String executable;
 
     @Override
-    public Result fetch(String reference, String architecture) {
+    public FetchResult fetch(String reference, String architecture) {
         try {
             return fetchWithSkopeo(reference, architecture);
         } catch (RuntimeException skopeoFailure) {
@@ -49,61 +50,61 @@ public class ProcessImageFetcher implements ImageFetcher {
         }
     }
 
-    private Result fetchWithSkopeo(String reference, String architecture) {
+    private FetchResult fetchWithSkopeo(String reference, String architecture) {
         List<String> arguments = new ArrayList<>(List.of(
                 "inspect", "--override-os", "linux", "--override-arch", architecture, "docker://" + reference));
-        ProcessResult result = process.run(executable, arguments);
-        if (result.exitCode() != 0) {
+        ProcessResult FetchResult = process.run(executable, arguments);
+        if (FetchResult.exitCode() != 0) {
             throw new IllegalStateException("Unable to inspect image " + reference + ": "
-                    + new String(result.stderr(), StandardCharsets.UTF_8).trim());
+                    + new String(FetchResult.stderr(), StandardCharsets.UTF_8).trim());
         }
-        String output = new String(result.stdout(), StandardCharsets.UTF_8);
+        String output = new String(FetchResult.stdout(), StandardCharsets.UTF_8);
         Matcher matcher = DIGEST.matcher(output);
-        return new Result(matcher.find() ? matcher.group() : null, SIZE_UNAVAILABLE);
+        return new FetchResult(matcher.find() ? matcher.group() : null, SIZE_UNAVAILABLE);
     }
 
-    private Result fetchWithDocker(String reference, String architecture) {
-        ProcessResult result =
+    private FetchResult fetchWithDocker(String reference, String architecture) {
+        ProcessResult FetchResult =
                 process.run("docker", List.of("manifest", "inspect", reference));
-        if (result.exitCode() != 0) {
+        if (FetchResult.exitCode() != 0) {
             throw new IllegalStateException("Unable to inspect image with Docker " + reference + ": "
-                    + new String(result.stderr(), StandardCharsets.UTF_8).trim());
+                    + new String(FetchResult.stderr(), StandardCharsets.UTF_8).trim());
         }
         try {
-            JsonNode root = JSON.readTree(result.stdout());
+            JsonNode root = JSON.readTree(FetchResult.stdout());
             JsonNode manifests = root.path("manifests");
             if (manifests.isArray()) {
                 for (JsonNode entry : manifests) {
                     JsonNode platform = entry.path("platform");
                     if ("linux".equalsIgnoreCase(platform.path("os").asText())
                             && architecture.equalsIgnoreCase(platform.path("architecture").asText())) {
-                        return new Result(entry.path("digest").asText(null), SIZE_UNAVAILABLE);
+                        return new FetchResult(entry.path("digest").asText(null), SIZE_UNAVAILABLE);
                     }
                 }
             }
             JsonNode configDigest = root.path("config").path("digest");
             if (configDigest.isTextual()) {
-                return new Result(configDigest.asText(), SIZE_UNAVAILABLE);
+                return new FetchResult(configDigest.asText(), SIZE_UNAVAILABLE);
             }
-            return new Result(null, SIZE_UNAVAILABLE);
+            return new FetchResult(null, SIZE_UNAVAILABLE);
         } catch (IOException exception) {
             throw new IllegalStateException("Unable to parse docker manifest output", exception);
         }
     }
 
     @Override
-    public Result importArchive(Path archive, String architecture) {
+    public FetchResult importArchive(Path archive, String architecture) {
         if (!Files.isRegularFile(archive)) {
             throw new IllegalArgumentException("Archive does not exist: " + archive);
         }
         List<String> arguments = new ArrayList<>(List.of(
                 "inspect", "--override-os", "linux", "--override-arch", architecture, "docker-archive:" + archive));
-        ProcessResult result = process.run(executable, arguments);
-        if (result.exitCode() != 0) {
+        ProcessResult FetchResult = process.run(executable, arguments);
+        if (FetchResult.exitCode() != 0) {
             throw new IllegalStateException("Unable to inspect archive " + archive + ": "
-                    + new String(result.stderr(), StandardCharsets.UTF_8).trim());
+                    + new String(FetchResult.stderr(), StandardCharsets.UTF_8).trim());
         }
-        String output = new String(result.stdout(), StandardCharsets.UTF_8);
+        String output = new String(FetchResult.stdout(), StandardCharsets.UTF_8);
         Matcher matcher = DIGEST.matcher(output);
         long size;
         try {
@@ -111,6 +112,6 @@ public class ProcessImageFetcher implements ImageFetcher {
         } catch (IOException exception) {
             throw new IllegalStateException("Unable to read archive size", exception);
         }
-        return new Result(matcher.find() ? matcher.group() : null, size);
+        return new FetchResult(matcher.find() ? matcher.group() : null, size);
     }
 }

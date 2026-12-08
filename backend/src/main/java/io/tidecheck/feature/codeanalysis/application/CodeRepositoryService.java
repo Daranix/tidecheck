@@ -1,5 +1,6 @@
 package io.tidecheck.feature.codeanalysis.application;
 
+import io.tidecheck.feature.codeanalysis.ports.out.RemoteRefs;
 import io.tidecheck.feature.codeanalysis.domain.CreateCodeRepository;
 import io.tidecheck.feature.codeanalysis.domain.GitConnectivity;
 import io.tidecheck.feature.codeanalysis.domain.GitConnectivityRequest;
@@ -138,7 +139,7 @@ public class CodeRepositoryService {
         }
         String gitUrl = validateGitUrl(request.gitUrl());
         try {
-            GitRemotePort.RemoteRefs refs =
+            RemoteRefs refs =
                     gitRemoteInspector.inspect(gitUrl, resolveProbeCredential(request, gitUrl));
             return new GitConnectivity(gitUrl, true, refs.defaultBranch(), refs.branches(), null);
         } catch (IllegalStateException failure) {

@@ -1,5 +1,6 @@
 package io.tidecheck.feature.registry.adapters.out;
 
+import io.tidecheck.feature.registry.ports.out.RegistryValidation;
 import io.tidecheck.feature.registry.ports.out.RegistryAdapter;
 import java.net.URI;
 import java.util.Locale;
@@ -11,7 +12,7 @@ abstract class AbstractRegistryAdapter implements RegistryAdapter {
     private static final String OK_ANONYMOUS = "Configuration OK; anonymous access";
 
     @Override
-    public final Validation validate(String url, String credential) {
+    public final RegistryValidation validate(String url, String credential) {
         if (url == null || url.isBlank()) {
             return invalid("Registry URL is required");
         }
@@ -33,7 +34,7 @@ abstract class AbstractRegistryAdapter implements RegistryAdapter {
             if (!anonymous && !credentialValid(credential.trim())) {
                 return invalid("Invalid credential format for " + type());
             }
-            return new Validation(true, anonymous ? OK_ANONYMOUS : OK_CREDENTIAL);
+            return new RegistryValidation(true, anonymous ? OK_ANONYMOUS : OK_CREDENTIAL);
         } catch (IllegalArgumentException exception) {
             return invalid("Invalid configuration: " + exception.getMessage());
         }
@@ -46,7 +47,7 @@ abstract class AbstractRegistryAdapter implements RegistryAdapter {
         return !credential.isBlank() && !credential.chars().anyMatch(Character::isWhitespace);
     }
 
-    private static Validation invalid(String message) {
-        return new Validation(false, message);
+    private static RegistryValidation invalid(String message) {
+        return new RegistryValidation(false, message);
     }
 }

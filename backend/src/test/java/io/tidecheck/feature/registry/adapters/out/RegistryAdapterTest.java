@@ -1,5 +1,6 @@
 package io.tidecheck.feature.registry.adapters.out;
 
+import io.tidecheck.feature.registry.ports.out.RegistryValidation;
 import io.tidecheck.feature.registry.ports.out.RegistryAdapter;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -59,7 +60,7 @@ class RegistryAdapterTest {
     @ParameterizedTest
     @MethodSource("validConfigurations")
     void acceptsProviderSpecificConfiguration(RegistryType type, String url, String credential) {
-        RegistryAdapter.Validation result = adapter(type).validate(url, credential);
+        RegistryValidation result = adapter(type).validate(url, credential);
         assertTrue(result.valid(), result.message());
         assertEquals("Configuration OK; credential available", result.message());
     }
@@ -67,7 +68,7 @@ class RegistryAdapterTest {
     @ParameterizedTest
     @MethodSource("anonymousConfigurations")
     void acceptsAnonymousAccess(RegistryType type, String url) {
-        RegistryAdapter.Validation result = adapter(type).validate(url, null);
+        RegistryValidation result = adapter(type).validate(url, null);
         assertTrue(result.valid(), result.message());
         assertEquals("Configuration OK; anonymous access", result.message());
     }
@@ -75,7 +76,7 @@ class RegistryAdapterTest {
     @ParameterizedTest
     @MethodSource("hostConstrained")
     void rejectsWrongHost(RegistryType type, String url) {
-        RegistryAdapter.Validation result = adapter(type).validate(url, "token");
+        RegistryValidation result = adapter(type).validate(url, "token");
         assertFalse(result.valid());
         assertTrue(result.message().contains("does not match"), result.message());
     }
@@ -83,7 +84,7 @@ class RegistryAdapterTest {
     @ParameterizedTest
     @MethodSource("badCredentials")
     void rejectsMalformedCredential(RegistryType type, String url, String credential) {
-        RegistryAdapter.Validation result = adapter(type).validate(url, credential);
+        RegistryValidation result = adapter(type).validate(url, credential);
         assertFalse(result.valid());
         assertTrue(result.message().contains("credential"), result.message());
     }
