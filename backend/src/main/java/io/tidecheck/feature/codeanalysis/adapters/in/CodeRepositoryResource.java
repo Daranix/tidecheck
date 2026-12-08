@@ -1,16 +1,20 @@
 package io.tidecheck.feature.codeanalysis.adapters.in;
 
+import io.tidecheck.feature.codeanalysis.domain.GitConnectivity;
+import io.tidecheck.feature.codeanalysis.domain.GitConnectivityRequest;
+import io.tidecheck.feature.codeanalysis.domain.OldAnalysesView;
+import io.tidecheck.feature.codeanalysis.domain.CodeAnalysisFileView;
 import java.util.UUID;
 import io.tidecheck.api.ErrorResponse;
 import io.tidecheck.api.PageView;
 import io.tidecheck.api.PageQueryParams;
 import io.tidecheck.feature.codeanalysis.application.CodeAnalysisService;
-import io.tidecheck.feature.codeanalysis.application.CodeAnalysisService.CodeAnalysisDetailView;
-import io.tidecheck.feature.codeanalysis.application.CodeAnalysisService.CodeAnalysisJobView;
-import io.tidecheck.feature.codeanalysis.application.CodeAnalysisService.CodeAnalysisSummaryView;
+import io.tidecheck.feature.codeanalysis.domain.CodeAnalysisDetailView;
+import io.tidecheck.feature.codeanalysis.domain.CodeAnalysisJobView;
+import io.tidecheck.feature.codeanalysis.domain.CodeAnalysisSummaryView;
 import io.tidecheck.feature.codeanalysis.application.CodeRepositoryService;
-import io.tidecheck.feature.codeanalysis.application.CodeRepositoryService.CodeRepositoryView;
-import io.tidecheck.feature.codeanalysis.application.CodeRepositoryService.CreateCodeRepository;
+import io.tidecheck.feature.codeanalysis.domain.CodeRepositoryView;
+import io.tidecheck.feature.codeanalysis.domain.CreateCodeRepository;
 import io.tidecheck.domain.CodeRepository;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
@@ -96,10 +100,10 @@ public class CodeRepositoryResource {
     @Path("/connectivity")
     @Consumes(MediaType.APPLICATION_JSON)
     @Operation(summary = "Check Git connectivity and list the remote branches")
-    @APIResponse(responseCode = "200", description = "Connectivity result with the advertised branches", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = CodeRepositoryService.GitConnectivity.class)))
+    @APIResponse(responseCode = "200", description = "Connectivity result with the advertised branches", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = GitConnectivity.class)))
     @APIResponse(responseCode = "400", description = "Invalid Git URL", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ErrorResponse.class)))
-    public CodeRepositoryService.GitConnectivity checkConnectivity(
-            @Valid CodeRepositoryService.GitConnectivityRequest request) {
+    public GitConnectivity checkConnectivity(
+            @Valid GitConnectivityRequest request) {
         return codeRepositoryService.checkConnectivity(request);
     }
 
@@ -152,13 +156,13 @@ public class CodeRepositoryResource {
     @DELETE
     @Path("/{id}/code-analysis/old")
     @Operation(summary = "Delete old analyses, keeping the latest completed run")
-    @APIResponse(responseCode = "200", description = "Number of removed analyses", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = CodeAnalysisService.OldAnalysesView.class)))
+    @APIResponse(responseCode = "200", description = "Number of removed analyses", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = OldAnalysesView.class)))
     @APIResponse(responseCode = "404", description = "Code repository not found", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ErrorResponse.class)))
     public Response clearOldCodeAnalyses(@PathParam("id") UUID id) {
         if (CodeRepository.findById(id) == null) {
             return notFound("code repository").build();
         }
-        return Response.ok(new CodeAnalysisService.OldAnalysesView(
+        return Response.ok(new OldAnalysesView(
                 codeAnalysisService.deleteOld(id))).build();
     }
 
@@ -182,7 +186,7 @@ public class CodeRepositoryResource {
     @GET
     @Path("/{id}/code-analysis/{jobId}/file")
     @Operation(summary = "Whole source of one flagged file with the run's findings")
-    @APIResponse(responseCode = "200", description = "Stored source, language, line count and the findings touching the file", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = CodeAnalysisService.CodeAnalysisFileView.class)))
+    @APIResponse(responseCode = "200", description = "Stored source, language, line count and the findings touching the file", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = CodeAnalysisFileView.class)))
     @APIResponse(responseCode = "404", description = "Code repository, analysis job, or stored file not found", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ErrorResponse.class)))
     public Response codeAnalysisFile(
             @PathParam("id") UUID id,
@@ -191,7 +195,7 @@ public class CodeRepositoryResource {
         if (CodeRepository.findById(id) == null) {
             return notFound("code repository").build();
         }
-        CodeAnalysisService.CodeAnalysisFileView file =
+        CodeAnalysisFileView file =
                 codeAnalysisService.fileContent(id, jobId, path);
         return file == null
                 ? notFound("code analysis file").build()

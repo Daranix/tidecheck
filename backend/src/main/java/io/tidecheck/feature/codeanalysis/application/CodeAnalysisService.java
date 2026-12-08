@@ -1,5 +1,10 @@
 package io.tidecheck.feature.codeanalysis.application;
 
+import io.tidecheck.feature.codeanalysis.domain.CodeAnalysisSummaryView;
+import io.tidecheck.feature.codeanalysis.domain.CodeAnalysisFileView;
+import io.tidecheck.feature.codeanalysis.domain.CodeAnalysisDetailView;
+import io.tidecheck.feature.codeanalysis.domain.CodeAnalysisFindingView;
+import io.tidecheck.feature.codeanalysis.domain.CodeAnalysisJobView;
 import io.tidecheck.feature.codeanalysis.domain.insights.AnalysisInventory;
 import io.tidecheck.feature.codeanalysis.domain.insights.Snapshot;
 
@@ -62,57 +67,6 @@ public class CodeAnalysisService {
     private final StaticAnalyzerPort semgrep;
     private final CodeRepositoryService codeRepositoryService;
     private final CodeAnalysisInsights insights;
-
-    public record CodeAnalysisJobView(
-            UUID id,
-            CodeAnalysisJob.Status status,
-            String branch,
-            String commit,
-            Instant startedAt,
-            Instant finishedAt,
-            String errorMessage,
-            Map<String, Integer> findingCounts) {
-    }
-
-    public record CodeAnalysisFindingView(
-            UUID id,
-            String ruleId,
-            String severity,
-            String filePath,
-            Integer startLine,
-            Integer endLine,
-            String message,
-            String codeSnippet) {
-    }
-
-    public record CodeAnalysisDetailView(
-            CodeAnalysisJobView job,
-            List<CodeAnalysisFindingView> findings) {
-    }
-
-    /** A whole flagged file plus the run's findings for it, so the UI can mark the lines. */
-    public record CodeAnalysisFileView(
-            String path,
-            String language,
-            int lineCount,
-            String content,
-            boolean truncated,
-            List<CodeAnalysisFindingView> findings) {
-    }
-
-    /** How many finished runs a clear operation removed. */
-    public record OldAnalysesView(long deleted) {
-    }
-
-    /**
-     * Everything the repository page shows about the analysed source: the newest run regardless of
-     * status, the newest completed run that produced the inventory, and that inventory itself.
-     */
-    public record CodeAnalysisSummaryView(
-            CodeAnalysisJobView latestJob,
-            CodeAnalysisJobView job,
-            AnalysisInventory inventory) {
-    }
 
     public CodeAnalysisSummaryView summary(UUID codeRepositoryId) {
         CodeAnalysisJob latest = insights.latest(codeRepositoryId);

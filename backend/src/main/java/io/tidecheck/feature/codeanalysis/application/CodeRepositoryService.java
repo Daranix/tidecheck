@@ -1,5 +1,10 @@
 package io.tidecheck.feature.codeanalysis.application;
 
+import io.tidecheck.feature.codeanalysis.domain.CreateCodeRepository;
+import io.tidecheck.feature.codeanalysis.domain.GitConnectivity;
+import io.tidecheck.feature.codeanalysis.domain.GitConnectivityRequest;
+import io.tidecheck.feature.codeanalysis.domain.CodeRepositoryView;
+import io.tidecheck.feature.codeanalysis.domain.LatestAnalysisView;
 import io.tidecheck.feature.codeanalysis.domain.insights.Snapshot;
 
 import java.util.UUID;
@@ -32,52 +37,6 @@ public class CodeRepositoryService {
     private final CredentialCipher cipher;
     private final GitRemotePort gitRemoteInspector;
     private final CodeAnalysisInsights insights;
-
-    /** Vulnerability summary of the newest completed analysis, absent until one succeeds. */
-    public record LatestAnalysisView(
-            UUID jobId,
-            CodeAnalysisJob.Status status,
-            Instant finishedAt,
-            int totalFindings,
-            Map<String, Integer> severityCounts) {
-    }
-
-    public record CodeRepositoryView(
-            UUID id,
-            String name,
-            String gitUrl,
-            String branch,
-            String credentialFingerprint,
-            Instant createdAt,
-            LatestAnalysisView latestAnalysis) {
-    }
-
-    /**
-     * Payload for the pre-save connectivity check. {@code credential} is the value typed in the
-     * form; when it is empty and {@code codeRepositoryId} is given, the stored secret is reused.
-     */
-    public record GitConnectivityRequest(
-            @NotBlank(message = "Git URL is required") @Size(max = 2048) String gitUrl,
-            @Size(max = 2048) String credential,
-            UUID codeRepositoryId) {
-    }
-
-    /** Result of the connectivity check: an unreachable remote is reported, not thrown. */
-    public record GitConnectivity(
-            String gitUrl,
-            boolean reachable,
-            String defaultBranch,
-            List<String> branches,
-            String message) {
-    }
-
-    public record CreateCodeRepository(
-            @NotBlank(message = "Code repository name is required") @Size(max = 120) String name,
-            @NotBlank(message = "Git URL is required") @Size(max = 2048) String gitUrl,
-            @Size(max = 255) String branch,
-            @Size(max = 2048) String credential,
-            Boolean clearCredential) {
-    }
 
     private static Sort resolveSort(String sortBy, String sortDir) {
         String field = switch (sortBy == null ? "" : sortBy.trim()) {
