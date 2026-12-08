@@ -448,22 +448,17 @@ function openCodeDetails(finding: CodeFindingView): void {
 }
 
 watch(
-  [() => route.query.findingId, () => findings.items],
-  ([findingId]) => {
-    if (typeof findingId !== 'string') return
-    const id = findingId
-    const finding = findings.items.find((item) => item.id === id)
-    if (finding) openDetails(finding)
-  },
-)
-
-watch(
-  [() => route.query.codeFindingId, codeFindings],
-  ([findingId]) => {
-    if (typeof findingId !== 'string') return
-    const id = findingId
-    const finding = codeFindings.value.find((item) => item.id === id)
-    if (finding) openCodeDetails(finding)
+  [() => route.query.findingId, () => route.query.codeFindingId, () => findings.items, codeFindings],
+  ([findingId, codeFindingId]) => {
+    if (typeof findingId === 'string') {
+      const finding = findings.items.find((item) => item.id === findingId)
+      if (finding) openDetails(finding)
+      return
+    }
+    if (typeof codeFindingId === 'string') {
+      const finding = codeFindings.value.find((item) => item.id === codeFindingId)
+      if (finding) openCodeDetails(finding)
+    }
   },
 )
 
