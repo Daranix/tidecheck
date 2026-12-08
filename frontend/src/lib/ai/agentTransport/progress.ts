@@ -1,5 +1,8 @@
 import { useDebounceFn, useIntervalFn } from '@vueuse/core'
 import { apiFetch } from '@/api/client'
+import { normalizePageView, type FindingView, type PageView } from '@/api/types'
+import { buildFindingsSummary, isFinishedStatus } from './helpers'
+import type { ScanWaitResult } from './types'
 import type { JobView, ScanLogsView } from '@/api/types'
 import { callMcpTool, McpUnavailableError } from '../mcpClient'
 
@@ -84,4 +87,104 @@ export async function runMcpOrFallback<T>(
   } finally {
     stopPolling()
   }
+}
+
+export interface FallbackPollingContext {
+  pollIntervalMs: number
+  signal?: AbortSignal
+  emitJobArtifacts: (jobs: JobView[], logsList: ScanLogsView[]) => void
+}
+
+/** Polls the REST scan endpoints while an MCP scan call is in flight (fallback path). */
+export async function pollJobsInFallback(
+  context: FallbackPollingContext,
+  initialJobs: JobView[],
+  timeoutSeconds: number,
+): Promise<ScanWaitResult> {
+  let jobs = [...initialJobs]
+  const pollInterval = context.pollIntervalMs
+  const deadline = Date.now() + timeoutSeconds * 1000
+
+  while (
+    jobs.length > 0
+    && !jobs.every((j) => isFinishedStatus(j.status))
+    && Date.now() < deadline
+    && !context.signal?.aborted
+  ) {
+    // Probe once before sleeping to detect mocked/offline endpoints immediately.
+    const refreshed: JobView[] = []
+    let canPoll = false
+    for (const job of jobs) {
+      const candidate = await apiFetch<JobView>(`/scans/${job.id}`).catch(() => null)
+      if (candidate && typeof candidate === 'object' && !Array.isArray(candidate) && typeof candidate.status === 'string') {
+        canPoll = true
+        refreshed.push(candidate)
+      } else {
+        refreshed.push(job)
+      }
+    }
+    if (!canPoll) {
+      break
+    }
+    jobs = refreshed
+    const logs = await Promise.all(
+      jobs.map((job) =>
+        apiFetch<ScanLogsView>(`/scans/${job.id}/logs?offset=0`).catch(() => ({
+          jobId: job.id,
+          status: job.status,
+          offset: 0,
+          content: '',
+          finished: isFinishedStatus(job.status),
+        })),
+      ),
+    )
+    context.emitJobArtifacts(jobs, logs)
+    if (jobs.every((j) => isFinishedStatus(j.status))) {
+      break
+    }
+    await sleep(pollInterval, context.signal)
+  }
+
+  const completed = jobs.length > 0 && jobs.every((j) => isFinishedStatus(j.status))
+  const logs = await Promise.all(
+    jobs.map((job) =>
+      apiFetch<ScanLogsView>(`/scans/${job.id}/logs?offset=0`).catch(() => ({
+        jobId: job.id,
+        status: job.status,
+        offset: 0,
+        content: '[tidecheck] Scan job queued; awaiting worker output…',
+        finished: isFinishedStatus(job.status),
+      })),
+    ),
+  )
+  const collectedFindings: FindingView[] = []
+  for (const job of jobs) {
+    const raw = await apiFetch<PageView<FindingView> | FindingView[]>(
+      `/findings?scanJobId=${job.id}`,
+    ).catch(() => [])
+    collectedFindings.push(...normalizePageView(raw).items)
+  }
+  return {
+    jobs,
+    completed,
+    timedOut: !completed,
+    logs,
+    findingsSummary: buildFindingsSummary(collectedFindings),
+  }
+}
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) {
+    return Promise.resolve()
+  }
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    function onAbort() {
+      clearTimeout(timer)
+      resolve()
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
 }
