@@ -1,5 +1,7 @@
 package io.tidecheck.feature.auth.adapters.in;
 
+import io.tidecheck.feature.auth.domain.AccessToken;
+import io.tidecheck.feature.auth.domain.AuthSource;
 import io.tidecheck.feature.auth.domain.ApiScope;
 import io.tidecheck.feature.auth.application.UserService;
 import io.tidecheck.feature.auth.application.ClientAccess;
@@ -119,7 +121,7 @@ public class SessionFilter implements ContainerRequestFilter {
             populateContext(
                     context,
                     authenticated.user(),
-                    AuthService.Source.API_KEY.name(),
+                    AuthSource.API_KEY.name(),
                     secure,
                     authenticated.scopes());
             return;
@@ -135,7 +137,7 @@ public class SessionFilter implements ContainerRequestFilter {
             return;
         }
 
-        Optional<AuthService.AccessToken> access = (bearerToken != null && !bearerToken.isEmpty())
+        Optional<AccessToken> access = (bearerToken != null && !bearerToken.isEmpty())
                 ? authService.verifyAccess(bearerToken)
                 : Optional.empty();
         if (access.isEmpty()) {

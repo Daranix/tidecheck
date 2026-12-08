@@ -1,5 +1,6 @@
 package io.tidecheck.feature.auth.adapters.in.oidc;
 
+import io.tidecheck.feature.auth.domain.AuthSource;
 import io.tidecheck.feature.auth.application.OidcSettings;
 import io.tidecheck.feature.auth.application.oidc.OidcAccountService;
 import io.quarkus.oidc.IdToken;
@@ -105,7 +106,7 @@ public class OidcLoginResource {
             User user = oidcAccountService.resolve(claims);
             SessionService.Issued issued = sessionService.create(user.id, SessionService.ABSOLUTE_TTL);
             String access = authService.issueAccess(
-                    user.username, AuthService.Source.OIDC, user.sessionEpoch, issued.session().jtid);
+                    user.username, AuthSource.OIDC, user.sessionEpoch, issued.session().jtid);
             return Response.status(Response.Status.FOUND)
                     .location(URI.create("/"))
                     .cookie(authService.accessCookie(access))

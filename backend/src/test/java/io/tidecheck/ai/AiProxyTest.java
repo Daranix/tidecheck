@@ -1,5 +1,6 @@
 package io.tidecheck.ai;
 
+import io.tidecheck.feature.settings.domain.AiProviderSettingsView;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -32,7 +33,7 @@ class AiProxyTest {
         UpstreamAiClient client = mock(UpstreamAiClient.class);
         AiProxyResource proxy = new AiProxyResource(settings, client, MAPPER);
 
-        when(settings.ai()).thenReturn(new SettingsService.AiProviderSettingsView(
+        when(settings.ai()).thenReturn(new AiProviderSettingsView(
                 AiProviderMode.NONE, "", "", "", false, "medium", false));
         Response response = proxy.proxyCompletions(
                 new ByteArrayInputStream("{\"messages\":[]}".getBytes(StandardCharsets.UTF_8)));
@@ -64,7 +65,7 @@ class AiProxyTest {
 
             String endpoint = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
             SettingsService settings = mock(SettingsService.class);
-            when(settings.ai()).thenReturn(new SettingsService.AiProviderSettingsView(
+            when(settings.ai()).thenReturn(new AiProviderSettingsView(
                     AiProviderMode.OPENAI_COMPATIBLE,
                     endpoint,
                     "127.0.0.1",
@@ -115,7 +116,7 @@ class AiProxyTest {
 
             String endpoint = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
             SettingsService settings = mock(SettingsService.class);
-            when(settings.ai()).thenReturn(new SettingsService.AiProviderSettingsView(
+            when(settings.ai()).thenReturn(new AiProviderSettingsView(
                     AiProviderMode.OPENAI_COMPATIBLE,
                     endpoint,
                     "127.0.0.1",
@@ -167,7 +168,7 @@ class AiProxyTest {
 
             String endpoint = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
             SettingsService settings = mock(SettingsService.class);
-            when(settings.ai()).thenReturn(new SettingsService.AiProviderSettingsView(
+            when(settings.ai()).thenReturn(new AiProviderSettingsView(
                     AiProviderMode.OPENAI_COMPATIBLE,
                     endpoint,
                     "127.0.0.1",

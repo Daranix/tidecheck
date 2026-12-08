@@ -1,5 +1,6 @@
 package io.tidecheck.feature.mcp.adapters.in;
 
+import io.tidecheck.feature.auth.domain.AccessToken;
 import io.tidecheck.feature.auth.adapters.in.SessionFilter;
 import io.tidecheck.feature.mcp.application.McpIdentityRegistry;
 import io.tidecheck.feature.auth.domain.AuthenticatedKey;
@@ -100,7 +101,7 @@ public class McpAuthFilter {
             Cookie cookie = request.getCookie(authService.accessCookieName());
             token = cookie == null ? null : cookie.getValue();
         }
-        Optional<AuthService.AccessToken> access = authService.verifyAccess(token);
+        Optional<AccessToken> access = authService.verifyAccess(token);
         if (access.isEmpty()) {
             unauthorized(rc);
             return;

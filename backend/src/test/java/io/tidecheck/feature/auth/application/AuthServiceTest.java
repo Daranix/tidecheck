@@ -1,5 +1,7 @@
 package io.tidecheck.feature.auth.application;
 
+import io.tidecheck.feature.auth.domain.AccessToken;
+import io.tidecheck.feature.auth.domain.AuthSource;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -33,25 +35,25 @@ class AuthServiceTest {
     @Test
     void issuesAndVerifiesAccessTokenWithSourceEpochAndSessionId() {
         AuthService service = service();
-        String token = service.issueAccess("admin", AuthService.Source.LOCAL, 3, "jtid-1");
-        AuthService.AccessToken access = service.verifyAccess(token).orElseThrow();
+        String token = service.issueAccess("admin", AuthSource.LOCAL, 3, "jtid-1");
+        AccessToken access = service.verifyAccess(token).orElseThrow();
         assertEquals("admin", access.username());
-        assertEquals(AuthService.Source.LOCAL, access.source());
+        assertEquals(AuthSource.LOCAL, access.source());
         assertEquals(3, access.sessionEpoch());
         assertEquals("jtid-1", access.jtid());
         assertTrue(access.expiresAt().isAfter(Instant.now()));
 
-        String oidcToken = service.issueAccess("ada", AuthService.Source.OIDC, 0, "jtid-2");
-        AuthService.AccessToken oidcAccess = service.verifyAccess(oidcToken).orElseThrow();
+        String oidcToken = service.issueAccess("ada", AuthSource.OIDC, 0, "jtid-2");
+        AccessToken oidcAccess = service.verifyAccess(oidcToken).orElseThrow();
         assertEquals("ada", oidcAccess.username());
-        assertEquals(AuthService.Source.OIDC, oidcAccess.source());
+        assertEquals(AuthSource.OIDC, oidcAccess.source());
         assertEquals(0, oidcAccess.sessionEpoch());
         assertEquals("jtid-2", oidcAccess.jtid());
     }
 
     @Test
     void rejectsTamperedOrMalformedAccessToken() {
-        String token = service().issueAccess("admin", AuthService.Source.LOCAL, 1, "jtid-1");
+        String token = service().issueAccess("admin", AuthSource.LOCAL, 1, "jtid-1");
         assertTrue(service().verifyAccess(token).isPresent());
         assertFalse(service().verifyAccess(token.substring(0, token.length() - 2) + "xx").isPresent());
         assertFalse(service().verifyAccess(null).isPresent());

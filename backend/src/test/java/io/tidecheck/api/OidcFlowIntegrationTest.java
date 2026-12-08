@@ -1,5 +1,6 @@
 package io.tidecheck.api;
 
+import io.tidecheck.feature.auth.domain.AuthSource;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;

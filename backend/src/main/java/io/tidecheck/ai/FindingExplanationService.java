@@ -11,7 +11,7 @@ import io.tidecheck.domain.Image;
 import io.tidecheck.domain.ScanJob;
 import io.tidecheck.feature.settings.domain.AiProviderMode;
 import io.tidecheck.feature.settings.application.SettingsService;
-import io.tidecheck.feature.settings.application.SettingsService.AiProviderSettingsView;
+import io.tidecheck.feature.settings.domain.AiProviderSettingsView;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.core.StreamingOutput;

@@ -1,5 +1,8 @@
 package io.tidecheck.feature.settings.application;
 
+import io.tidecheck.feature.settings.domain.AiProviderUpdate;
+import io.tidecheck.feature.settings.domain.GeneralSettingsUpdate;
+import io.tidecheck.feature.settings.domain.AppSettingsView;
 import io.tidecheck.feature.settings.domain.AiProviderMode;
 import io.tidecheck.feature.settings.ports.out.SettingsStore;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -41,7 +44,7 @@ class SettingsServiceTest {
 
     @Test
     void returnsCodeDefaultsWhenDatabaseIsEmpty() {
-        SettingsService.AppSettingsView view = service.read();
+        AppSettingsView view = service.read();
 
         assertEquals(List.of("trivy", "grype"), view.general().defaultScanners());
         assertEquals(AiProviderMode.NONE, view.ai().mode());
@@ -60,17 +63,17 @@ class SettingsServiceTest {
     @Test
     void validatesGeneralScannersAndPersistsValidSelection() {
         FieldValidationException emptyErr = assertThrows(FieldValidationException.class, () ->
-                service.updateGeneral(new SettingsService.GeneralSettingsUpdate(List.of()), "admin"));
+                service.updateGeneral(new GeneralSettingsUpdate(List.of()), "admin"));
         assertTrue(emptyErr.fields().containsKey("defaultScanners"));
 
-        SettingsService.AppSettingsView saved = service.updateGeneral(
-                new SettingsService.GeneralSettingsUpdate(List.of("Trivy", "dockle")), "admin");
+        AppSettingsView saved = service.updateGeneral(
+                new GeneralSettingsUpdate(List.of("Trivy", "dockle")), "admin");
         assertEquals(List.of("trivy", "dockle"), saved.general().defaultScanners());
         assertEquals("admin", saved.updatedBy());
         assertNotNull(saved.updatedAt());
 
         FieldValidationException unsupportedErr = assertThrows(FieldValidationException.class, () ->
-                service.updateGeneral(new SettingsService.GeneralSettingsUpdate(List.of("nmap")), "admin"));
+                service.updateGeneral(new GeneralSettingsUpdate(List.of("nmap")), "admin"));
         assertTrue(unsupportedErr.fields().containsKey("defaultScanners"));
         assertEquals(List.of("trivy", "dockle"), service.general().defaultScanners());
     }
@@ -78,14 +81,14 @@ class SettingsServiceTest {
     @Test
     void validatesAiProviderModesNormalizesEndpointAndMasksKey() throws Exception {
         FieldValidationException badEndpoint = assertThrows(FieldValidationException.class, () ->
-                service.updateAi(new SettingsService.AiProviderUpdate(
+                service.updateAi(new AiProviderUpdate(
                         AiProviderMode.OPENAI_COMPATIBLE, "ftp://bad.example", "", null, false, "medium", false),
                         "admin"));
         assertTrue(badEndpoint.fields().containsKey("endpoint"));
         assertTrue(badEndpoint.fields().containsKey("modelId"));
 
         FieldValidationException badEffort = assertThrows(FieldValidationException.class, () ->
-                service.updateAi(new SettingsService.AiProviderUpdate(
+                service.updateAi(new AiProviderUpdate(
                         AiProviderMode.NONE, null, null, null, false, "extreme", false),
                         "admin"));
         assertTrue(badEffort.fields().containsKey("reasoningEffort"));
@@ -93,8 +96,8 @@ class SettingsServiceTest {
         assertThrows(IllegalArgumentException.class, () -> AiProviderMode.fromWire("builtin"));
 
         String secret = "sk-very-secret-test-key-987654";
-        SettingsService.AppSettingsView configured = service.updateAi(
-                new SettingsService.AiProviderUpdate(
+        AppSettingsView configured = service.updateAi(
+                new AiProviderUpdate(
                         AiProviderMode.OPENAI_COMPATIBLE,
                         "https://api.example.com/v1/chat/completions/",
                         "gpt-4o-mini",
@@ -120,8 +123,8 @@ class SettingsServiceTest {
         assertFalse(json.contains("\"apiKey\""));
 
         // Preserves stored key when apiKey is omitted
-        SettingsService.AppSettingsView modelChanged = service.updateAi(
-                new SettingsService.AiProviderUpdate(
+        AppSettingsView modelChanged = service.updateAi(
+                new AiProviderUpdate(
                         AiProviderMode.OPENAI_COMPATIBLE,
                         "https://api.example.com/v1",
                         "gpt-4.1",
@@ -134,8 +137,8 @@ class SettingsServiceTest {
         assertEquals(secret, service.apiKey());
 
         // Switching to none preserves endpoint, model, and key and disables capabilities
-        SettingsService.AppSettingsView disabled = service.updateAi(
-                new SettingsService.AiProviderUpdate(
+        AppSettingsView disabled = service.updateAi(
+                new AiProviderUpdate(
                         AiProviderMode.NONE, "", "", null, false, "medium", false),
                 "admin");
         assertFalse(disabled.capabilities().aiChat());
@@ -145,8 +148,8 @@ class SettingsServiceTest {
         assertTrue(disabled.ai().apiKeyConfigured());
 
         // Clearing API key removes stored secret
-        SettingsService.AppSettingsView cleared = service.updateAi(
-                new SettingsService.AiProviderUpdate(
+        AppSettingsView cleared = service.updateAi(
+                new AiProviderUpdate(
                         AiProviderMode.NONE, "", "", null, true, "medium", false),
                 "admin");
         assertFalse(cleared.ai().apiKeyConfigured());
@@ -169,7 +172,7 @@ class SettingsServiceTest {
             server.start();
 
             String endpoint = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
-            service.updateAi(new SettingsService.AiProviderUpdate(
+            service.updateAi(new AiProviderUpdate(
                     AiProviderMode.OPENAI_COMPATIBLE, endpoint, "llama3", secret, false, "medium", false), "admin");
 
             SettingsResource resource = new SettingsResource(service, new UpstreamAiClient(), objectMapper);

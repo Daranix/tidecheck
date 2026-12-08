@@ -7,7 +7,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.smallrye.common.annotation.Blocking;
 import io.tidecheck.feature.settings.domain.AiProviderMode;
 import io.tidecheck.feature.settings.application.SettingsService;
-import io.tidecheck.feature.settings.application.SettingsService.AiProviderSettingsView;
+import io.tidecheck.feature.settings.domain.AiProviderSettingsView;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.POST;

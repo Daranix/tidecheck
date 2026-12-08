@@ -1,5 +1,6 @@
 package io.tidecheck.feature.auth.adapters.in;
 
+import io.tidecheck.feature.auth.domain.AuthSource;
 import io.tidecheck.feature.auth.domain.ApiScope;
 import io.tidecheck.feature.auth.application.UserService;
 import io.tidecheck.feature.auth.application.ClientAccess;
@@ -90,7 +91,7 @@ class RoleGateTest {
         user.status = User.Status.ACTIVE;
         user.sessionEpoch = 0;
 
-        String token = authService.issueAccess("ada", AuthService.Source.LOCAL, 0, "jtid-1");
+        String token = authService.issueAccess("ada", AuthSource.LOCAL, 0, "jtid-1");
         when(userService.forSession("ada", 0)).thenReturn(Optional.of(user));
 
         AtomicReference<SecurityContext> capturedSecurity = new AtomicReference<>();

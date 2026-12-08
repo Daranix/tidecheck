@@ -1,5 +1,7 @@
 package io.tidecheck.feature.auth.application;
 
+import io.tidecheck.feature.auth.domain.AccessToken;
+import io.tidecheck.feature.auth.domain.AuthSource;
 import io.tidecheck.feature.auth.adapters.in.SessionFilter;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -25,19 +27,13 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
  * Stateless HS256 JWT issuer and verifier for the short-lived access token, plus the cookie
  * builders for the access and refresh tokens.
  *
- * <p>The access token carries the authentication source, the account's revocation epoch and the
+ * <p>The access token carries the authentication AuthSource, the account's revocation epoch and the
  * {@code jti} (session family id). {@link SessionFilter} compares the epoch against the stored row,
  * so a password change, a demotion or a disable takes effect on the next request. Refresh rotation
  * lives in {@link SessionService}.
  */
 @ApplicationScoped
 public class AuthService {
-
-    public enum Source {
-        LOCAL,
-        OIDC,
-        API_KEY
-    }
 
     private static final String JWT_HEADER_B64 = Base64.getUrlEncoder().withoutPadding()
             .encodeToString("{\"alg\":\"HS256\",\"typ\":\"JWT\"}".getBytes(StandardCharsets.UTF_8));
@@ -114,14 +110,14 @@ public class AuthService {
                 .build();
     }
 
-    public String issueAccess(String username, Source source, int sessionEpoch, String jtid) {
+    public String issueAccess(String username, AuthSource AuthSource, int sessionEpoch, String jtid) {
         long nowSec = Instant.now().getEpochSecond();
         long expSec = Instant.now().plus(accessTtl).getEpochSecond();
         try {
             Map<String, Object> claims = new LinkedHashMap<>();
             claims.put("iss", "tidecheck");
             claims.put("sub", username);
-            claims.put("src", source.name());
+            claims.put("src", AuthSource.name());
             claims.put("ep", sessionEpoch);
             claims.put("jti", jtid);
             claims.put("iat", nowSec);
@@ -163,19 +159,19 @@ public class AuthService {
                     || !epoch.canConvertToInt() || expSec <= Instant.now().getEpochSecond()) {
                 return Optional.empty();
             }
-            Optional<Source> source = parseSource(payload.path("src").asText(""));
-            if (source.isEmpty()) {
+            Optional<AuthSource> AuthSource = parseSource(payload.path("src").asText(""));
+            if (AuthSource.isEmpty()) {
                 return Optional.empty();
             }
             return Optional.of(new AccessToken(
-                    subject, source.get(), epoch.asInt(), jtid, Instant.ofEpochSecond(expSec)));
+                    subject, AuthSource.get(), epoch.asInt(), jtid, Instant.ofEpochSecond(expSec)));
         } catch (IllegalArgumentException | GeneralSecurityException | IOException exception) {
             return Optional.empty();
         }
     }
 
-    private static Optional<Source> parseSource(String value) {
-        for (Source candidate : Source.values()) {
+    private static Optional<AuthSource> parseSource(String value) {
+        for (AuthSource candidate : AuthSource.values()) {
             if (candidate.name().equals(value)) {
                 return Optional.of(candidate);
             }
@@ -187,9 +183,5 @@ public class AuthService {
         Mac mac = Mac.getInstance(MAC_ALGORITHM);
         mac.init(new SecretKeySpec(sessionSecret, MAC_ALGORITHM));
         return mac.doFinal(payload.getBytes(StandardCharsets.UTF_8));
-    }
-
-    public record AccessToken(
-            String username, Source source, int sessionEpoch, String jtid, Instant expiresAt) {
     }
 }

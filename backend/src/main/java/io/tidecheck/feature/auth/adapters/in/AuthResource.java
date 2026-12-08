@@ -1,5 +1,6 @@
 package io.tidecheck.feature.auth.adapters.in;
 
+import io.tidecheck.feature.auth.domain.AuthSource;
 import io.tidecheck.feature.auth.application.UserService;
 import io.tidecheck.feature.auth.application.SessionService;
 import io.tidecheck.feature.auth.application.AuthService;
@@ -308,7 +309,7 @@ public class AuthResource {
 
     private jakarta.ws.rs.core.NewCookie accessCookie(User user, SessionService.Issued issued) {
         return authService.accessCookie(authService.issueAccess(
-                user.username, AuthService.Source.LOCAL, user.sessionEpoch, issued.session().jtid));
+                user.username, AuthSource.LOCAL, user.sessionEpoch, issued.session().jtid));
     }
 
     private jakarta.ws.rs.core.NewCookie refreshCookie(SessionService.Issued issued) {

@@ -1,5 +1,11 @@
 package io.tidecheck.feature.settings.application;
 
+import io.tidecheck.feature.settings.domain.AiProviderUpdate;
+import io.tidecheck.feature.settings.domain.GeneralSettingsUpdate;
+import io.tidecheck.feature.settings.domain.AppSettingsView;
+import io.tidecheck.feature.settings.domain.CapabilitiesView;
+import io.tidecheck.feature.settings.domain.AiProviderSettingsView;
+import io.tidecheck.feature.settings.domain.GeneralSettingsView;
 import io.tidecheck.feature.scanning.ports.out.Scanner;
 import io.tidecheck.feature.settings.ports.out.SettingsStore;
 import io.tidecheck.feature.settings.domain.SettingKey;
@@ -33,43 +39,6 @@ public class SettingsService {
 
     private static final Set<String> VALID_REASONING_EFFORTS = Set.of("low", "medium", "high");
     private static final String CHAT_COMPLETIONS_SUFFIX = "/chat/completions";
-
-    public record GeneralSettingsView(List<String> defaultScanners) {
-    }
-
-    public record AiProviderSettingsView(
-            AiProviderMode mode,
-            String endpoint,
-            String endpointHost,
-            String modelId,
-            boolean apiKeyConfigured,
-            String reasoningEffort,
-            boolean requireConfirmation) {
-    }
-
-    public record CapabilitiesView(boolean aiChat, boolean findingExplanation) {
-    }
-
-    public record AppSettingsView(
-            GeneralSettingsView general,
-            AiProviderSettingsView ai,
-            CapabilitiesView capabilities,
-            String updatedBy,
-            Instant updatedAt) {
-    }
-
-    public record GeneralSettingsUpdate(List<String> defaultScanners) {
-    }
-
-    public record AiProviderUpdate(
-            AiProviderMode mode,
-            String endpoint,
-            String modelId,
-            String apiKey,
-            Boolean clearApiKey,
-            String reasoningEffort,
-            Boolean requireConfirmation) {
-    }
 
     private final SettingsStore store;
 

@@ -1,5 +1,6 @@
 package io.tidecheck.api;
 
+import io.tidecheck.feature.auth.domain.AuthSource;
 import java.util.UUID;
 import io.tidecheck.feature.scanning.domain.Severity;
 import io.tidecheck.feature.scanning.ports.out.Scanner;

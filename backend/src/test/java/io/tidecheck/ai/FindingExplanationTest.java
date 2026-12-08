@@ -1,5 +1,6 @@
 package io.tidecheck.ai;
 
+import io.tidecheck.feature.settings.domain.AiProviderSettingsView;
 import java.util.UUID;
 import io.tidecheck.feature.scanning.domain.Severity;
 import io.tidecheck.feature.scanning.ports.out.Scanner;
@@ -51,7 +52,7 @@ class FindingExplanationTest {
                 new UpstreamAiClient(),
                 MAPPER,
                 id -> Optional.of(new FindingExplanationService.FindingContext(finding, "nginx:1.25", "amd64")));
-        when(settings.ai()).thenReturn(new SettingsService.AiProviderSettingsView(
+        when(settings.ai()).thenReturn(new AiProviderSettingsView(
                 AiProviderMode.NONE, "", "", "", false, "medium", false));
 
         Response disabledResp = new FindingResource(mock(TriageUseCase.class), disabledSvc).explain(UUID.randomUUID());
@@ -97,7 +98,7 @@ class FindingExplanationTest {
 
             String endpoint = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
             SettingsService settings = mock(SettingsService.class);
-            when(settings.ai()).thenReturn(new SettingsService.AiProviderSettingsView(
+            when(settings.ai()).thenReturn(new AiProviderSettingsView(
                     AiProviderMode.OPENAI_COMPATIBLE,
                     endpoint,
                     "127.0.0.1",
