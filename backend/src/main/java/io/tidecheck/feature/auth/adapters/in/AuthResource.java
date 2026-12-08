@@ -1,5 +1,6 @@
 package io.tidecheck.feature.auth.adapters.in;
 
+import io.tidecheck.feature.auth.domain.Rejected;
 import io.tidecheck.feature.auth.domain.AuthSource;
 import io.tidecheck.feature.auth.application.UserService;
 import io.tidecheck.feature.auth.application.SessionService;
@@ -128,7 +129,7 @@ public class AuthResource {
                     request == null ? null : request.displayName(),
                     request == null ? null : request.email());
             return Response.ok(sessionPayload(updated, securityContext.getAuthenticationScheme())).build();
-        } catch (UserService.Rejected rejection) {
+        } catch (Rejected rejection) {
             return AuthResponses.reject(rejection);
         }
     }
@@ -291,7 +292,7 @@ public class AuthResource {
                     .cookie(accessCookie(user, issued))
                     .cookie(refreshCookie(issued))
                     .build();
-        } catch (UserService.Rejected rejection) {
+        } catch (Rejected rejection) {
             return AuthResponses.reject(rejection);
         } finally {
             Arrays.fill(request.currentPassword(), '\0');

@@ -1,5 +1,6 @@
 package io.tidecheck.feature.auth.application;
 
+import io.tidecheck.feature.auth.domain.Rejected;
 import java.util.Optional;
 
 /**

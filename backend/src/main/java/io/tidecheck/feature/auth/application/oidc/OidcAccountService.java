@@ -1,5 +1,6 @@
 package io.tidecheck.feature.auth.application.oidc;
 
+import io.tidecheck.feature.auth.domain.Rejected;
 import java.util.UUID;
 import io.tidecheck.feature.auth.application.OidcSettings;
 import io.tidecheck.domain.User;

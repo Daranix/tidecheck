@@ -1,14 +1,15 @@
 package io.tidecheck.feature.auth.adapters.in;
 
+import io.tidecheck.feature.auth.domain.Rejected;
 import java.util.UUID;
 import io.tidecheck.feature.auth.domain.ApiScope;
 import io.tidecheck.feature.auth.application.UserService;
 import io.tidecheck.api.PageQueryParams;
 import io.tidecheck.domain.User;
 import io.tidecheck.api.PageView;
-import io.tidecheck.feature.auth.application.UserService.RegisterUser;
-import io.tidecheck.feature.auth.application.UserService.UpdateUser;
-import io.tidecheck.feature.auth.application.UserService.UserView;
+import io.tidecheck.feature.auth.domain.RegisterUser;
+import io.tidecheck.feature.auth.domain.UpdateUser;
+import io.tidecheck.feature.auth.domain.UserView;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -67,7 +68,7 @@ public class UserResource {
     public Response create(@Valid RegisterUser request) {
         try {
             return Response.status(Response.Status.CREATED).entity(users.create(request)).build();
-        } catch (UserService.Rejected rejection) {
+        } catch (Rejected rejection) {
             return AuthResponses.reject(rejection);
         } finally {
             if (request != null && request.password() != null) {
@@ -89,7 +90,7 @@ public class UserResource {
             @Context SecurityContext securityContext) {
         try {
             return Response.ok(users.update(id, request, actor(securityContext))).build();
-        } catch (UserService.Rejected rejection) {
+        } catch (Rejected rejection) {
             return AuthResponses.reject(rejection);
         }
     }
@@ -103,7 +104,7 @@ public class UserResource {
         try {
             users.delete(id, actor(securityContext));
             return Response.noContent().build();
-        } catch (UserService.Rejected rejection) {
+        } catch (Rejected rejection) {
             return AuthResponses.reject(rejection);
         }
     }
@@ -121,7 +122,7 @@ public class UserResource {
         try {
             users.resetPassword(id, request.password(), actor(securityContext));
             return Response.noContent().build();
-        } catch (UserService.Rejected rejection) {
+        } catch (Rejected rejection) {
             return AuthResponses.reject(rejection);
         } finally {
             if (request != null && request.password() != null) {

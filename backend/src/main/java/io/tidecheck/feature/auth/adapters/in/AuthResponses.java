@@ -1,5 +1,6 @@
 package io.tidecheck.feature.auth.adapters.in;
 
+import io.tidecheck.feature.auth.domain.Rejected;
 import io.tidecheck.feature.auth.application.UserService;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
@@ -11,7 +12,7 @@ public final class AuthResponses {
     private AuthResponses() {
     }
 
-    static Response reject(UserService.Rejected rejection) {
+    static Response reject(Rejected rejection) {
         Response.Status status = switch (rejection.kind()) {
             case NOT_FOUND -> Response.Status.NOT_FOUND;
             case CONFLICT -> Response.Status.CONFLICT;

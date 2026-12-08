@@ -1,5 +1,11 @@
 package io.tidecheck.feature.auth.application;
 
+import io.tidecheck.feature.auth.ports.out.UserStore;
+import io.tidecheck.feature.auth.ports.out.UserPage;
+import io.tidecheck.feature.auth.domain.Rejected;
+import io.tidecheck.feature.auth.domain.UpdateUser;
+import io.tidecheck.feature.auth.domain.RegisterUser;
+import io.tidecheck.feature.auth.domain.UserView;
 import java.util.UUID;
 import io.quarkus.panache.common.Page;
 import io.quarkus.panache.common.Sort;
@@ -42,111 +48,26 @@ public class UserService {
     private static final int MAX_EMAIL_LENGTH = 320;
     private static final Pattern SIMPLE_EMAIL_PATTERN = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
 
-    /** Domain rejection carrying the HTTP family the resource should answer with. */
-    public static final class Rejected extends RuntimeException {
-
-        public enum Kind {
-            NOT_FOUND,
-            CONFLICT,
-            POLICY,
-            INVALID
-        }
-
-        private final Kind kind;
-
-        public Rejected(Kind kind, String message) {
-            super(message);
-            this.kind = kind;
-        }
-
-        public Kind kind() {
-            return kind;
-        }
-    }
-
-    public record UserView(
-            UUID id,
-            String username,
-            String displayName,
-            String email,
-            User.Role role,
-            User.Status status,
-            boolean hasPassword,
-            List<String> authSources,
-            Instant lastLoginAt,
-            Instant createdAt,
-            Instant updatedAt) {
-    }
-
-    public record RegisterUser(
-            @NotBlank(message = "Username is required") @Size(max = 128) String username,
-            @Size(max = 128) String displayName,
-            @Email(message = "Email is not valid") @Size(max = 320) String email,
-            User.Role role,
-            @NotNull(message = "Password is required") char[] password) {
-
-        public RegisterUser(String username, String email, User.Role role, char[] password) {
-            this(username, null, email, role, password);
-        }
-    }
-
-    public record UpdateUser(
-            String username,
-            @Size(max = 128) String displayName,
-            @Email(message = "Email is not valid") @Size(max = 320) String email,
-            User.Role role,
-            User.Status status) {
-
-        public UpdateUser(String username, String email, User.Role role, User.Status status) {
-            this(username, null, email, role, status);
-        }
-    }
-
-    interface Store {
-        Optional<User> findByUsername(String username);
-
-        Optional<User> findById(UUID id);
-
-        long countByUsername(String username);
-
-        long countByUsernameIgnoreCase(String lowercaseUsername);
-
-        long countByEmailIgnoreCase(String lowercaseEmail, UUID exceptId);
-
-        long countActiveAdministrators();
-
-        PageResult listUsers(String filterLowercase, int pageIndexZeroBased, int size);
-
-        List<UserIdentity> listIdentitiesForUsers(List<UUID> userIds);
-
-        void persistUser(User user);
-
-        void deleteUserAndIdentities(User user);
-    }
-
-    record PageResult(List<User> items, long totalItems) {
-    }
-
-    private final Store store;
+    private final UserStore UserStore;
 
     @Inject
     public UserService() {
         this(new PanacheStore());
     }
 
-    UserService(Store store) {
-        this.store = Objects.requireNonNull(store, "store must not be null");
+    UserService(UserStore UserStore) {
+        this.UserStore = Objects.requireNonNull(UserStore, "UserStore must not be null");
     }
 
     public Optional<User> findByUsername(String username) {
         if (username == null || username.isBlank()) {
             return Optional.empty();
         }
-        return store.findByUsername(username.trim());
+        return UserStore.findByUsername(username.trim());
     }
 
     public Optional<User> findById(UUID id) {
-        return id == null ? Optional.empty() : store.findById(id);
+        return id == null ? Optional.empty() : UserStore.findById(id);
     }
 
     public Optional<User.Role> roleOf(String username) {
@@ -195,14 +116,14 @@ public class UserService {
             throw new IllegalStateException("tidecheck.auth.bootstrap.password must not be blank");
         }
         String normalized = username.trim();
-        if (store.countByUsername(normalized) > 0) {
+        if (UserStore.countByUsername(normalized) > 0) {
             return false;
         }
         User user = new User();
         user.username = normalized;
         user.passwordHash = PasswordHasher.hash(password.toCharArray());
         user.role = User.Role.ADMIN;
-        store.persistUser(user);
+        UserStore.persistUser(user);
         LOG.warnf("Seeded administrator '%s' with the bootstrap password; change it after first sign-in", normalized);
         return true;
     }
@@ -217,7 +138,7 @@ public class UserService {
             throw new IllegalArgumentException("Password is required");
         }
         String normalized = username.trim();
-        if (store.countByUsernameIgnoreCase(normalized.toLowerCase(Locale.ROOT)) > 0) {
+        if (UserStore.countByUsernameIgnoreCase(normalized.toLowerCase(Locale.ROOT)) > 0) {
             throw new Rejected(Rejected.Kind.CONFLICT, "username already exists");
         }
         User user = new User();
@@ -225,7 +146,7 @@ public class UserService {
         user.passwordHash = PasswordHasher.hash(password.toCharArray());
         user.role = User.Role.MEMBER;
         user.status = User.Status.ACTIVE;
-        store.persistUser(user);
+        UserStore.persistUser(user);
         return user;
     }
 
@@ -248,7 +169,7 @@ public class UserService {
         user.username = username.trim();
         user.passwordHash = PasswordHasher.hash(password.toCharArray());
         user.role = User.Role.MEMBER;
-        store.persistUser(user);
+        UserStore.persistUser(user);
         return user;
     }
 
@@ -258,7 +179,7 @@ public class UserService {
         int resolvedPage = PageView.normalizePage(page);
         int resolvedSize = PageView.normalizeSize(size);
         String filter = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
-        PageResult result = store.listUsers(filter, resolvedPage - 1, resolvedSize);
+        UserPage result = UserStore.listUsers(filter, resolvedPage - 1, resolvedSize);
         Map<UUID, Set<String>> sources = authSourcesFor(result.items());
         List<UserView> items = result.items().stream()
                 .map(user -> toView(user, sources.getOrDefault(user.id, Set.of())))
@@ -272,7 +193,7 @@ public class UserService {
             throw new Rejected(Rejected.Kind.POLICY, "username is required");
         }
         String username = request.username().trim();
-        if (store.countByUsernameIgnoreCase(username.toLowerCase(Locale.ROOT)) > 0) {
+        if (UserStore.countByUsernameIgnoreCase(username.toLowerCase(Locale.ROOT)) > 0) {
             throw new Rejected(Rejected.Kind.CONFLICT, "username already exists");
         }
         String displayName = normalizeDisplayName(request.displayName());
@@ -290,7 +211,7 @@ public class UserService {
         user.role = request.role() == null ? User.Role.MEMBER : request.role();
         user.status = User.Status.ACTIVE;
         user.passwordHash = PasswordHasher.hash(request.password());
-        store.persistUser(user);
+        UserStore.persistUser(user);
         return toView(user, Set.of("LOCAL"));
     }
 
@@ -348,7 +269,7 @@ public class UserService {
         if (user.role == User.Role.ADMIN && user.status == User.Status.ACTIVE && activeAdministrators() <= 1) {
             throw new Rejected(Rejected.Kind.CONFLICT, "last administrator");
         }
-        store.deleteUserAndIdentities(user);
+        UserStore.deleteUserAndIdentities(user);
     }
 
     @Transactional
@@ -407,7 +328,7 @@ public class UserService {
     }
 
     private long activeAdministrators() {
-        return store.countActiveAdministrators();
+        return UserStore.countActiveAdministrators();
     }
 
     private void requireUniqueEmail(String email, UUID exceptId) {
@@ -415,7 +336,7 @@ public class UserService {
             return;
         }
         String normalized = email.toLowerCase(Locale.ROOT);
-        if (store.countByEmailIgnoreCase(normalized, exceptId) > 0) {
+        if (UserStore.countByEmailIgnoreCase(normalized, exceptId) > 0) {
             throw new Rejected(Rejected.Kind.CONFLICT, "email already in use");
         }
     }
@@ -459,7 +380,7 @@ public class UserService {
             sources.put(user.id, userSources);
             ids.add(user.id);
         }
-        for (UserIdentity identity : store.listIdentitiesForUsers(ids)) {
+        for (UserIdentity identity : UserStore.listIdentitiesForUsers(ids)) {
             sources.computeIfAbsent(identity.userId, key -> new LinkedHashSet<>()).add("OIDC");
         }
         return sources;
@@ -480,7 +401,7 @@ public class UserService {
                 user.updatedAt);
     }
 
-    private static final class PanacheStore implements Store {
+    private static final class PanacheStore implements UserStore {
         @Override
         public Optional<User> findByUsername(String username) {
             return User.<User>find("username", username).firstResultOptional();
@@ -514,7 +435,7 @@ public class UserService {
         }
 
         @Override
-        public PageResult listUsers(String filterLowercase, int pageIndexZeroBased, int size) {
+        public UserPage listUsers(String filterLowercase, int pageIndexZeroBased, int size) {
             var panacheQuery = filterLowercase.isEmpty()
                     ? User.findAll(Sort.by("username"))
                     : User.find(
@@ -523,7 +444,7 @@ public class UserService {
                             "%" + filterLowercase + "%");
             long totalItems = panacheQuery.count();
             List<User> items = panacheQuery.page(Page.of(pageIndexZeroBased, size)).list();
-            return new PageResult(items, totalItems);
+            return new UserPage(items, totalItems);
         }
 
         @Override
