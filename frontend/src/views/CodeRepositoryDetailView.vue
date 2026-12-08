@@ -58,6 +58,7 @@ import {
 import { buildFileTree } from '@/lib/fileTree'
 import type { FileTreeFile } from '@/lib/fileTree'
 import { cn } from '@/lib/utils'
+import { useSplitResize } from '@/composables/useSplitResize'
 import { useCodeRepositoriesStore } from '@/stores/codeRepositories'
 
 const HISTORY_PAGE_SIZE = 100
@@ -137,59 +138,15 @@ const selectedSeverityCounts = computed(() => {
   return counts
 })
 
-const MIN_TREE_WIDTH = 200
-const MIN_PREVIEW_WIDTH = 320
-const RESIZE_STEP = 16
-
 const filesSplit = shallowRef<HTMLElement | null>(null)
-const treeWidth = shallowRef(280)
-const resizing = shallowRef(false)
-let stopResize: (() => void) | null = null
-
-function clampTreeWidth(value: number): number {
-  const total = filesSplit.value?.clientWidth ?? 0
-  if (total <= 0) return Math.max(MIN_TREE_WIDTH, value)
-  const max = Math.max(MIN_TREE_WIDTH, total - MIN_PREVIEW_WIDTH - RESIZE_STEP)
-  return Math.min(Math.max(MIN_TREE_WIDTH, value), max)
-}
-
-function startResize(event: PointerEvent): void {
-  if (event.button !== 0) return
-  event.preventDefault()
-  stopResize?.()
-  resizing.value = true
-  const startX = event.clientX
-  const startWidth = treeWidth.value
-  const move = (moveEvent: PointerEvent) => {
-    treeWidth.value = clampTreeWidth(startWidth + moveEvent.clientX - startX)
-  }
-  const stop = () => {
-    resizing.value = false
-    window.removeEventListener('pointermove', move)
-    window.removeEventListener('pointerup', stop)
-    window.removeEventListener('pointercancel', stop)
-    stopResize = null
-  }
-  stopResize = stop
-  window.addEventListener('pointermove', move)
-  window.addEventListener('pointerup', stop)
-  window.addEventListener('pointercancel', stop)
-}
-
-function resizeWithKeyboard(event: KeyboardEvent): void {
-  if (event.key === 'ArrowLeft') {
-    treeWidth.value = clampTreeWidth(treeWidth.value - RESIZE_STEP)
-  } else if (event.key === 'ArrowRight') {
-    treeWidth.value = clampTreeWidth(treeWidth.value + RESIZE_STEP)
-  } else if (event.key === 'Home') {
-    treeWidth.value = MIN_TREE_WIDTH
-  } else if (event.key === 'End') {
-    treeWidth.value = clampTreeWidth(Number.MAX_SAFE_INTEGER)
-  } else {
-    return
-  }
-  event.preventDefault()
-}
+const {
+  size: treeWidth,
+  resizing,
+  start: startResize,
+  onKeydown: resizeWithKeyboard,
+  stop: stopResize,
+  minStart: MIN_TREE_WIDTH,
+} = useSplitResize(filesSplit)
 
 function resetSelectedFile(): void {
   fileRequest += 1
