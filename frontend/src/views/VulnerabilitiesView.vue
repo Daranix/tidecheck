@@ -13,13 +13,11 @@ import type { AcceptableValue } from 'reka-ui'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter, type LocationQuery } from 'vue-router'
-import { apiFetch } from '@/api/client'
 import type {
   CodeFindingView,
   FindingView,
   ImageScanOverviewView,
   ImageView,
-  PageView,
   Severity,
 } from '@/api/types'
 import TriggerScanSheet from '@/components/images/TriggerScanSheet.vue'
@@ -72,6 +70,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import FindingDetailSheet from '@/components/vulnerabilities/FindingDetailSheet.vue'
 import { useListData } from '@/composables/useListData'
 import { useListQuery } from '@/composables/useListQuery'
+import { useCodeFindings } from '@/composables/useCodeFindings'
 import { useTidecheckI18n } from '@/i18n'
 import { useDomainLabels } from '@/i18n/domain'
 import {
@@ -96,7 +95,6 @@ const SEVERITY_COLOR: Record<Severity, string> = {
 }
 
 type VulnerabilityTab = 'findings' | 'images'
-type FindingSource = 'CONTAINER' | 'CODE'
 
 const findings = useFindingsStore()
 const images = useImagesStore()
@@ -110,17 +108,21 @@ const { severityLabels } = useDomainLabels()
 const activeTab = shallowRef<VulnerabilityTab>(
   route.query.tab === 'images' ? 'images' : 'findings',
 )
-const findingSource = shallowRef<FindingSource>('CONTAINER')
+const {
+  source: findingSource,
+  items: codeFindings,
+  loading: codeFindingsLoading,
+  error: codeFindingsError,
+  page: codeFindingsPage,
+  pageSize: codeFindingsPageSize,
+  totalItems: codeFindingsTotalItems,
+  totalPages: codeFindingsTotalPages,
+  load: loadCodeFindings,
+  setSource: setFindingSource,
+} = useCodeFindings(findings)
 const detailOpen = shallowRef(false)
 const selectedFindingId = shallowRef<string | null>(null)
 const selectedCodeFindingId = shallowRef<string | null>(null)
-const codeFindings = shallowRef<CodeFindingView[]>([])
-const codeFindingsLoading = shallowRef(false)
-const codeFindingsError = shallowRef<string | null>(null)
-const codeFindingsPage = shallowRef(1)
-const codeFindingsPageSize = shallowRef(100)
-const codeFindingsTotalItems = shallowRef(0)
-const codeFindingsTotalPages = shallowRef(1)
 const scanSheetOpen = shallowRef(false)
 const scanTarget = shallowRef<Pick<ImageView, 'id' | 'reference' | 'architecture'> | null>(null)
 const historyOpen = shallowRef(false)
@@ -232,40 +234,8 @@ function onFindingsPageChange(nextPage: number): void {
   listQuery.setPage(nextPage)
 }
 
-let codeFindingsRequestId = 0
-
-async function loadCodeFindings(): Promise<void> {
-  const requestId = ++codeFindingsRequestId
-  const params = new URLSearchParams({
-    page: String(codeFindingsPage.value),
-    size: String(codeFindingsPageSize.value),
-  })
-  if (findings.severity) params.set('severity', findings.severity)
-  if (findings.status) params.set('status', findings.status)
-  if (findings.searchQuery.trim()) params.set('q', findings.searchQuery.trim())
-
-  codeFindingsLoading.value = true
-  codeFindingsError.value = null
-  try {
-    const result = await apiFetch<PageView<CodeFindingView>>(`/code-findings?${params.toString()}`)
-    if (requestId !== codeFindingsRequestId) return
-    codeFindings.value = result.items
-    codeFindingsTotalItems.value = result.totalItems
-    codeFindingsTotalPages.value = result.totalPages
-    codeFindingsPage.value = result.page
-    codeFindingsPageSize.value = result.size
-  } catch (cause) {
-    if (requestId === codeFindingsRequestId) {
-      codeFindingsError.value = cause instanceof Error ? cause.message : String(cause)
-    }
-  } finally {
-    if (requestId === codeFindingsRequestId) codeFindingsLoading.value = false
-  }
-}
-
 function onFindingSourceChange(value: AcceptableValue): void {
-  findingSource.value = value === 'CODE' ? 'CODE' : 'CONTAINER'
-  codeFindingsPage.value = 1
+  setFindingSource(value === 'CODE' ? 'CODE' : 'CONTAINER')
 }
 
 const hasActiveFilters = computed(
