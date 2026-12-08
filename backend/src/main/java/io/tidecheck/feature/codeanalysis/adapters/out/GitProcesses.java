@@ -1,7 +1,7 @@
 package io.tidecheck.feature.codeanalysis.adapters.out;
 
 import io.tidecheck.feature.auth.domain.Rejected;
-import io.tidecheck.feature.scanning.ports.out.ScannerProcess.ProcessResult;
+import io.tidecheck.feature.scanning.ports.out.ProcessResult;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;

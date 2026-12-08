@@ -1,5 +1,6 @@
 package io.tidecheck.feature.image.adapters.out;
 
+import io.tidecheck.feature.scanning.ports.out.ProcessResult;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.tidecheck.feature.image.ports.out.ImageFetcher;
@@ -51,7 +52,7 @@ public class ProcessImageFetcher implements ImageFetcher {
     private Result fetchWithSkopeo(String reference, String architecture) {
         List<String> arguments = new ArrayList<>(List.of(
                 "inspect", "--override-os", "linux", "--override-arch", architecture, "docker://" + reference));
-        ScannerProcess.ProcessResult result = process.run(executable, arguments);
+        ProcessResult result = process.run(executable, arguments);
         if (result.exitCode() != 0) {
             throw new IllegalStateException("Unable to inspect image " + reference + ": "
                     + new String(result.stderr(), StandardCharsets.UTF_8).trim());
@@ -62,7 +63,7 @@ public class ProcessImageFetcher implements ImageFetcher {
     }
 
     private Result fetchWithDocker(String reference, String architecture) {
-        ScannerProcess.ProcessResult result =
+        ProcessResult result =
                 process.run("docker", List.of("manifest", "inspect", reference));
         if (result.exitCode() != 0) {
             throw new IllegalStateException("Unable to inspect image with Docker " + reference + ": "
@@ -97,7 +98,7 @@ public class ProcessImageFetcher implements ImageFetcher {
         }
         List<String> arguments = new ArrayList<>(List.of(
                 "inspect", "--override-os", "linux", "--override-arch", architecture, "docker-archive:" + archive));
-        ScannerProcess.ProcessResult result = process.run(executable, arguments);
+        ProcessResult result = process.run(executable, arguments);
         if (result.exitCode() != 0) {
             throw new IllegalStateException("Unable to inspect archive " + archive + ": "
                     + new String(result.stderr(), StandardCharsets.UTF_8).trim());

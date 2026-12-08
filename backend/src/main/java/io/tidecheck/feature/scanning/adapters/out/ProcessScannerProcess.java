@@ -1,5 +1,6 @@
 package io.tidecheck.feature.scanning.adapters.out;
 
+import io.tidecheck.feature.scanning.ports.out.ProcessResult;
 import io.tidecheck.feature.scanning.ports.out.ScannerProcess;
 import io.tidecheck.feature.scanning.ports.out.Scanner;
 import jakarta.enterprise.context.ApplicationScoped;

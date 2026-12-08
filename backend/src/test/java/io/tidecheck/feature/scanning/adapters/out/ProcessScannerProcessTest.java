@@ -1,5 +1,6 @@
 package io.tidecheck.feature.scanning.adapters.out;
 
+import io.tidecheck.feature.scanning.ports.out.ProcessResult;
 import io.tidecheck.feature.scanning.ports.out.ScannerProcess;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -16,7 +17,7 @@ class ProcessScannerProcessTest {
     @Test
     void drainsLargeStdoutAndStderrWithoutDeadlock() throws Exception {
         ProcessScannerProcess runner = new ProcessScannerProcess(Duration.ofSeconds(10));
-        ScannerProcess.ProcessResult result = runner.run(
+        ProcessResult result = runner.run(
                 javaExecutable(),
                 List.of("-cp", testClassesPath(), HelperProcess.class.getName(), "flood"));
 

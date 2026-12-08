@@ -6,7 +6,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.tidecheck.feature.scanning.ports.out.ScannerProcess;
-import io.tidecheck.feature.scanning.ports.out.ScannerProcess.ProcessResult;
+import io.tidecheck.feature.scanning.ports.out.ProcessResult;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.eclipse.microprofile.config.inject.ConfigProperty;

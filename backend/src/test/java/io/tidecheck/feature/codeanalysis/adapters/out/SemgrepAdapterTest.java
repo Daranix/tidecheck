@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.tidecheck.feature.scanning.ports.out.ScannerProcess;
-import io.tidecheck.feature.scanning.ports.out.ScannerProcess.ProcessResult;
+import io.tidecheck.feature.scanning.ports.out.ProcessResult;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

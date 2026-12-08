@@ -1,5 +1,6 @@
 package io.tidecheck.feature.scanning.adapters.out;
 
+import io.tidecheck.feature.scanning.ports.out.ProcessResult;
 import io.tidecheck.feature.scanning.ports.out.ScannerProcess;
 import io.tidecheck.feature.scanning.domain.ScanTarget;
 import io.tidecheck.feature.scanning.domain.ScanReport;
@@ -24,7 +25,7 @@ abstract class AbstractJsonScanner implements Scanner {
 
     @Override
     public final ScanReport scan(ScanTarget target) {
-        ScannerProcess.ProcessResult result = process.run(name(), arguments(target), target.environment());
+        ProcessResult result = process.run(name(), arguments(target), target.environment());
         List<String> warnings = new ArrayList<>();
         String stderr = result.stderrUtf8().trim();
         if (!stderr.isBlank()) {

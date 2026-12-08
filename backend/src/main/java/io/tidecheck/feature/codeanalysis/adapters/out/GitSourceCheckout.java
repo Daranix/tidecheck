@@ -2,7 +2,7 @@ package io.tidecheck.feature.codeanalysis.adapters.out;
 
 import io.tidecheck.feature.codeanalysis.ports.out.SourceCheckoutPort;
 import io.tidecheck.feature.scanning.ports.out.ScannerProcess;
-import io.tidecheck.feature.scanning.ports.out.ScannerProcess.ProcessResult;
+import io.tidecheck.feature.scanning.ports.out.ProcessResult;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.eclipse.microprofile.config.inject.ConfigProperty;

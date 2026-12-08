@@ -1,5 +1,6 @@
 package io.tidecheck.feature.scanning.adapters.out;
 
+import io.tidecheck.feature.scanning.ports.out.ProcessResult;
 import io.tidecheck.feature.scanning.ports.out.ScannerProcess;
 import io.tidecheck.feature.scanning.domain.ScanTarget;
 import io.tidecheck.feature.scanning.domain.ScanReport;
@@ -88,7 +89,7 @@ class ScannerParsingTest {
 
     @Test
     void nonZeroExitWithNonJsonOutputThrowsWithExitCode() {
-        ScannerProcess failing = (executable, arguments) -> new ScannerProcess.ProcessResult(
+        ScannerProcess failing = (executable, arguments) -> new ProcessResult(
                 2, "fatal error".getBytes(StandardCharsets.UTF_8), "bad flag".getBytes(StandardCharsets.UTF_8));
         GrypeAdapter adapter = new GrypeAdapter(failing, new ObjectMapper());
         IllegalStateException ex = assertThrows(IllegalStateException.class, () -> adapter.scan(TARGET));
@@ -98,7 +99,7 @@ class ScannerParsingTest {
 
     @Test
     void recordsStderrAsWarning() {
-        ScannerProcess fake = (executable, arguments) -> new ScannerProcess.ProcessResult(
+        ScannerProcess fake = (executable, arguments) -> new ProcessResult(
                 0, "{}".getBytes(StandardCharsets.UTF_8), "notice".getBytes(StandardCharsets.UTF_8));
         TrivyAdapter adapter = new TrivyAdapter(fake, new ObjectMapper());
         ScanReport report = adapter.scan(TARGET);
@@ -106,7 +107,7 @@ class ScannerParsingTest {
     }
 
     private static ScannerProcess process(String json) {
-        return (executable, arguments) -> new ScannerProcess.ProcessResult(
+        return (executable, arguments) -> new ProcessResult(
                 0, json.getBytes(StandardCharsets.UTF_8), new byte[0]);
     }
 

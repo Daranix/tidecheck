@@ -1,5 +1,6 @@
 package io.tidecheck.feature.codeanalysis.adapters.out;
 
+import io.tidecheck.feature.scanning.ports.out.ProcessResult;
 import io.tidecheck.feature.scanning.ports.out.ScannerProcess;
 import java.nio.file.Path;
 import java.time.Duration;

@@ -1,5 +1,6 @@
 package io.tidecheck.feature.image.adapters.out;
 
+import io.tidecheck.feature.scanning.ports.out.ProcessResult;
 import io.tidecheck.feature.image.ports.out.ImageFetcher;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -30,10 +31,10 @@ class ProcessImageFetcherTest {
     void unreachableRegistrySourceSurfacesProcessError() {
         ScannerProcess process = mock(ScannerProcess.class);
         when(process.run(eq("skopeo"), org.mockito.ArgumentMatchers.anyList()))
-                .thenReturn(new ScannerProcess.ProcessResult(
+                .thenReturn(new ProcessResult(
                         1, new byte[0], "connection refused".getBytes(StandardCharsets.UTF_8)));
         when(process.run(eq("docker"), org.mockito.ArgumentMatchers.anyList()))
-                .thenReturn(new ScannerProcess.ProcessResult(
+                .thenReturn(new ProcessResult(
                         1, new byte[0], "docker unavailable".getBytes(StandardCharsets.UTF_8)));
         ProcessImageFetcher fetcher = new ProcessImageFetcher(process, "skopeo");
 
@@ -49,10 +50,10 @@ class ProcessImageFetcherTest {
     void fallsBackToDockerManifestWhenSkopeoFails() {
         ScannerProcess process = mock(ScannerProcess.class);
         when(process.run(eq("skopeo"), org.mockito.ArgumentMatchers.anyList()))
-                .thenReturn(new ScannerProcess.ProcessResult(
+                .thenReturn(new ProcessResult(
                         1, new byte[0], "skopeo missing".getBytes(StandardCharsets.UTF_8)));
         when(process.run(eq("docker"), org.mockito.ArgumentMatchers.anyList()))
-                .thenReturn(new ScannerProcess.ProcessResult(
+                .thenReturn(new ProcessResult(
                         0,
                         ("{\"manifests\":["
                                 + "{\"digest\":\"" + DIGEST + "\",\"platform\":{\"architecture\":\"amd64\",\"os\":\"linux\"}},"
@@ -68,7 +69,7 @@ class ProcessImageFetcherTest {
     void fetchExtractsDigestForRequestedArchitecture() {
         ScannerProcess process = mock(ScannerProcess.class);
         when(process.run(eq("skopeo"), org.mockito.ArgumentMatchers.anyList()))
-                .thenReturn(new ScannerProcess.ProcessResult(
+                .thenReturn(new ProcessResult(
                         0, ("{\"Digest\":\"" + DIGEST + "\"}").getBytes(StandardCharsets.UTF_8),
                         new byte[0]));
         ProcessImageFetcher fetcher = new ProcessImageFetcher(process, "skopeo");
@@ -95,7 +96,7 @@ class ProcessImageFetcherTest {
         Path archive = Files.write(tempDir.resolve("image.tar"), new byte[128]);
         ScannerProcess process = mock(ScannerProcess.class);
         when(process.run(eq("skopeo"), org.mockito.ArgumentMatchers.anyList()))
-                .thenReturn(new ScannerProcess.ProcessResult(
+                .thenReturn(new ProcessResult(
                         0, ("{\"Digest\":\"" + DIGEST + "\"}").getBytes(StandardCharsets.UTF_8),
                         new byte[0]));
         ProcessImageFetcher fetcher = new ProcessImageFetcher(process, "skopeo");
@@ -112,7 +113,7 @@ class ProcessImageFetcherTest {
     void outputWithoutDigestReturnsNullDigest() {
         ScannerProcess process = mock(ScannerProcess.class);
         when(process.run(eq("skopeo"), org.mockito.ArgumentMatchers.anyList()))
-                .thenReturn(new ScannerProcess.ProcessResult(
+                .thenReturn(new ProcessResult(
                         0, "{}".getBytes(StandardCharsets.UTF_8), new byte[0]));
         ProcessImageFetcher fetcher = new ProcessImageFetcher(process, "skopeo");
 
