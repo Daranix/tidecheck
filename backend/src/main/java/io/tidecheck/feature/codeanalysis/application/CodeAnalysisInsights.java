@@ -1,5 +1,10 @@
 package io.tidecheck.feature.codeanalysis.application;
 
+import io.tidecheck.feature.codeanalysis.domain.insights.Snapshot;
+import io.tidecheck.feature.codeanalysis.domain.insights.AnalysisInventory;
+import io.tidecheck.feature.codeanalysis.domain.insights.LanguageRow;
+import io.tidecheck.feature.codeanalysis.domain.insights.InventoryRow;
+import io.tidecheck.feature.codeanalysis.domain.insights.FindingsTally;
 import java.util.UUID;
 import io.tidecheck.feature.scanning.domain.Severity;
 import io.quarkus.narayana.jta.QuarkusTransaction;
@@ -15,42 +20,12 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Read-only queries behind the code repository insight views (inventory, per-file findings and
+ * Read-only queries behind the code repository insight views (AnalysisInventory, per-file findings and
  * per-repository vulnerability totals). Kept apart from {@link CodeAnalysisService} so the
  * repository listing can be enriched without depending on the analysis runner.
  */
 @ApplicationScoped
 public class CodeAnalysisInsights {
-
-    public record FindingsTally(int total, Map<String, Integer> bySeverity) {
-
-        public static FindingsTally empty() {
-            return new FindingsTally(0, Map.of());
-        }
-    }
-
-    public record InventoryRow(
-            String path, String language, int lines, Map<String, Integer> findingCounts) {
-    }
-
-    public record LanguageRow(String language, int files, long lines) {
-    }
-
-    public record Inventory(
-            int fileCount,
-            long lineCount,
-            boolean truncated,
-            List<LanguageRow> languages,
-            List<InventoryRow> files) {
-
-        public static Inventory empty() {
-            return new Inventory(0, 0, false, List.of(), List.of());
-        }
-    }
-
-    /** An analysis run with its finding tally; {@code inventory} is only loaded for the summary. */
-    public record Snapshot(CodeAnalysisJob job, FindingsTally tally, Inventory inventory) {
-    }
 
     /** Newest analysis for a repository, whatever its status. */
     public CodeAnalysisJob latest(UUID codeRepositoryId) {
@@ -59,7 +34,7 @@ public class CodeAnalysisInsights {
                 .firstResult());
     }
 
-    /** Newest completed analysis of the repository with its full inventory, or {@code null}. */
+    /** Newest completed analysis of the repository with its full AnalysisInventory, or {@code null}. */
     public Snapshot completedSummary(UUID codeRepositoryId) {        return QuarkusTransaction.requiringNew().call(() -> {
             CodeAnalysisJob job = latestCompleted(codeRepositoryId);
             return job == null ? null : snapshot(job, true);
@@ -121,7 +96,7 @@ public class CodeAnalysisInsights {
                 ? rows.stream().mapToLong(InventoryRow::lines).sum()
                 : job.lineCount;
         boolean truncated = rows.size() >= CodeInventory.MAX_FILES;
-        return new Snapshot(job, tally, new Inventory(fileCount, lineCount, truncated,
+        return new Snapshot(job, tally, new AnalysisInventory(fileCount, lineCount, truncated,
                 languages(job.id), List.copyOf(rows)));
     }
 

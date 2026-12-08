@@ -1,5 +1,7 @@
 package io.tidecheck.feature.codeanalysis.application;
 
+import io.tidecheck.feature.codeanalysis.domain.insights.Snapshot;
+
 import java.util.UUID;
 import io.tidecheck.feature.codeanalysis.ports.out.GitRemotePort;
 import io.tidecheck.feature.codeanalysis.adapters.out.GitRemoteInspector;
@@ -216,7 +218,7 @@ public class CodeRepositoryService {
         if (repositories.isEmpty()) {
             return List.of();
         }
-        Map<UUID, CodeAnalysisInsights.Snapshot> summaries = insights.completedSummaries(
+        Map<UUID, Snapshot> summaries = insights.completedSummaries(
                 repositories.stream().map(repository -> repository.id).toList());
         return repositories.stream()
                 .map(repository -> view(repository, summaries.get(repository.id)))
@@ -228,7 +230,7 @@ public class CodeRepositoryService {
     }
 
     private CodeRepositoryView view(
-            CodeRepository repository, CodeAnalysisInsights.Snapshot latestAnalysis) {
+            CodeRepository repository, Snapshot latestAnalysis) {
         return new CodeRepositoryView(
                 repository.id,
                 repository.name,

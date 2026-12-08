@@ -1,5 +1,8 @@
 package io.tidecheck.feature.codeanalysis.application;
 
+import io.tidecheck.feature.codeanalysis.domain.insights.AnalysisInventory;
+import io.tidecheck.feature.codeanalysis.domain.insights.Snapshot;
+
 import io.tidecheck.feature.codeanalysis.domain.inventory.SourceInventory;
 import io.tidecheck.feature.codeanalysis.domain.inventory.FileStats;
 import java.util.UUID;
@@ -108,12 +111,12 @@ public class CodeAnalysisService {
     public record CodeAnalysisSummaryView(
             CodeAnalysisJobView latestJob,
             CodeAnalysisJobView job,
-            CodeAnalysisInsights.Inventory inventory) {
+            AnalysisInventory inventory) {
     }
 
     public CodeAnalysisSummaryView summary(UUID codeRepositoryId) {
         CodeAnalysisJob latest = insights.latest(codeRepositoryId);
-        CodeAnalysisInsights.Snapshot completed = insights.completedSummary(codeRepositoryId);
+        Snapshot completed = insights.completedSummary(codeRepositoryId);
         return new CodeAnalysisSummaryView(
                 latest == null
                         ? null
