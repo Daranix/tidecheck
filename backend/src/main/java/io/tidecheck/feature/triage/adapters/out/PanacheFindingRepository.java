@@ -1,5 +1,6 @@
 package io.tidecheck.feature.triage.adapters.out;
 
+import io.tidecheck.feature.scanning.domain.ScanFindingPage;
 import java.util.UUID;
 import io.tidecheck.feature.scanning.domain.Severity;
 import io.tidecheck.domain.Finding;
@@ -46,7 +47,7 @@ public class PanacheFindingRepository implements FindingRepositoryPort {
             String sortDir,
             int page,
             int size) {
-        FindingService.FindingPage result = findingService.searchPage(
+        ScanFindingPage result = findingService.searchPage(
                 severity, status, imageId, scanJobId, query, sortBy, sortDir, page, size);
         return new FindingPage(
                 result.items().stream().map(mapper::toFindingView).toList(),

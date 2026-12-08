@@ -1,5 +1,6 @@
 package io.tidecheck.feature.mcp.application;
 
+import io.tidecheck.feature.mcp.domain.ProgressEvent;
 import io.quarkiverse.mcp.server.McpConnection;
 import io.quarkiverse.mcp.server.Progress;
 import io.quarkiverse.mcp.server.ToolCallException;
@@ -18,9 +19,6 @@ import lombok.RequiredArgsConstructor;
 @ApplicationScoped
 @RequiredArgsConstructor(onConstructor_ = @Inject)
 public class McpToolSupport {
-
-    public record ProgressEvent(int progress, int total, String message, Map<String, Object> data) {
-    }
 
     private final McpIdentityRegistry identities;
 

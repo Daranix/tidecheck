@@ -1,5 +1,6 @@
 package io.tidecheck.feature.mcp.application;
 
+import io.tidecheck.feature.mcp.domain.ProgressEvent;
 import io.quarkiverse.mcp.server.McpConnection;
 import io.quarkiverse.mcp.server.Progress;
 import io.quarkiverse.mcp.server.ToolResponse;
@@ -30,7 +31,7 @@ public abstract class AbstractMcpTools {
             McpConnection connection,
             ApiScope scope,
             Progress progress,
-            Function<Consumer<McpToolSupport.ProgressEvent>, Map<String, Object>> work) {
+            Function<Consumer<ProgressEvent>, Map<String, Object>> work) {
         support.require(connection, scope);
         try {
             return ToolResponse.structuredSuccess(work.apply(support.progress(progress)));

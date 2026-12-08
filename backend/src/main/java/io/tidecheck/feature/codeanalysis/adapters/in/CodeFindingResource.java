@@ -7,7 +7,7 @@ import io.tidecheck.api.PageView;
 import io.tidecheck.api.PageQueryParams;
 import io.tidecheck.api.StatusRequest;
 import io.tidecheck.feature.codeanalysis.application.CodeFindingService;
-import io.tidecheck.feature.codeanalysis.application.CodeFindingService.CodeFindingView;
+import io.tidecheck.feature.codeanalysis.domain.CodeFindingView;
 import io.tidecheck.domain.Finding;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;

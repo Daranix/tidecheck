@@ -1,5 +1,6 @@
 package io.tidecheck.feature.scanning.application;
 
+import io.tidecheck.feature.scanning.domain.LogChunk;
 import java.util.UUID;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -73,8 +74,5 @@ public class ScanLogService {
 
     private Path logFile(UUID jobId) {
         return logDir.resolve("job-" + jobId + ".log");
-    }
-
-    public record LogChunk(long offset, String content) {
     }
 }

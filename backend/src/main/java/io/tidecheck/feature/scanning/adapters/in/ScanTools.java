@@ -1,5 +1,6 @@
 package io.tidecheck.feature.scanning.adapters.in;
 
+import io.tidecheck.feature.scanning.domain.LogChunk;
 import java.util.UUID;
 import io.tidecheck.feature.scanning.ports.out.Scanner;
 import io.quarkiverse.mcp.server.McpConnection;
@@ -14,7 +15,7 @@ import io.tidecheck.domain.ScanJob;
 import io.tidecheck.mapper.EntityMapper;
 import io.tidecheck.feature.mcp.application.AbstractMcpTools;
 import io.tidecheck.feature.mcp.application.FindingSummary;
-import io.tidecheck.feature.mcp.application.McpToolSupport.ProgressEvent;
+import io.tidecheck.feature.mcp.domain.ProgressEvent;
 import io.tidecheck.feature.scanning.application.ScanJobService;
 import io.tidecheck.feature.scanning.domain.JobView;
 import io.tidecheck.feature.scanning.application.ScanLogService;
@@ -142,7 +143,7 @@ public class ScanTools extends AbstractMcpTools {
             if (resolved == null) {
                 return Map.of("message", "No matching scan jobs found.");
             }
-            ScanLogService.LogChunk chunk = logService.readFrom(resolved.id(), resolvedOffset);
+            LogChunk chunk = logService.readFrom(resolved.id(), resolvedOffset);
             boolean finished = resolved.status() == ScanJob.Status.COMPLETED
                     || resolved.status() == ScanJob.Status.FAILED;
             Map<String, Object> result = new LinkedHashMap<>();
@@ -271,7 +272,7 @@ public class ScanTools extends AbstractMcpTools {
     private List<Map<String, Object>> readLogsForJobs(List<JobView> jobs) {
         List<Map<String, Object>> logs = new ArrayList<>();
         for (JobView job : jobs) {
-            ScanLogService.LogChunk chunk = logService.readFrom(job.id(), 0L);
+            LogChunk chunk = logService.readFrom(job.id(), 0L);
             boolean finished = job.status() == ScanJob.Status.COMPLETED
                     || job.status() == ScanJob.Status.FAILED;
             Map<String, Object> entry = new LinkedHashMap<>();

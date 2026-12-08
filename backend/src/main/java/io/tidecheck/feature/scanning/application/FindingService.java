@@ -1,5 +1,6 @@
 package io.tidecheck.feature.scanning.application;
 
+import io.tidecheck.feature.scanning.domain.ScanFindingPage;
 import java.util.UUID;
 import io.tidecheck.feature.scanning.domain.Severity;
 import io.tidecheck.feature.scanning.ports.out.Scanner;
@@ -15,9 +16,6 @@ import java.util.List;
 
 @ApplicationScoped
 public class FindingService {
-
-    public record FindingPage(List<Finding> items, long totalItems) {
-    }
 
     @Transactional
     public void persist(UUID jobId, List<NormalizedFinding> findings) {
@@ -74,7 +72,7 @@ public class FindingService {
     }
 
     /** Filters, sorts and pages in the database; the caller never materializes the full table. */
-    public FindingPage searchPage(
+    public ScanFindingPage searchPage(
             Finding.Severity severity,
             Finding.Status status,
             UUID imageId,
@@ -87,7 +85,7 @@ public class FindingService {
         PanacheQuery<Finding> query = query(severity, status, imageId, scanJobId, q, sortBy, sortDir);
         long totalItems = query.count();
         List<Finding> items = query.page(Page.of(Math.max(0, page - 1), Math.max(1, size))).list();
-        return new FindingPage(items, totalItems);
+        return new ScanFindingPage(items, totalItems);
     }
 
     private PanacheQuery<Finding> query(

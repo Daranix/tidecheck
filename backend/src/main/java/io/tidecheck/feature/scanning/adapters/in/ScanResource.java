@@ -1,5 +1,6 @@
 package io.tidecheck.feature.scanning.adapters.in;
 
+import io.tidecheck.feature.scanning.domain.LogChunk;
 import java.util.UUID;
 import io.tidecheck.api.PageView;
 import io.tidecheck.api.PageQueryParams;
@@ -147,7 +148,7 @@ public class ScanResource {
         if (job == null) {
             return notFound("scan job").build();
         }
-        ScanLogService.LogChunk chunk = logService.readFrom(id, offset);
+        LogChunk chunk = logService.readFrom(id, offset);
         boolean finished = job.status == ScanJob.Status.COMPLETED || job.status == ScanJob.Status.FAILED;
         return Response.ok(new ScanLogsView(id, job.status, chunk.offset(), chunk.content(), finished)).build();
     }

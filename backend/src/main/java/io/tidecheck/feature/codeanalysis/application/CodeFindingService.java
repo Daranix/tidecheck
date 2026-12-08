@@ -1,5 +1,6 @@
 package io.tidecheck.feature.codeanalysis.application;
 
+import io.tidecheck.feature.codeanalysis.domain.CodeFindingView;
 import java.util.UUID;
 import io.tidecheck.feature.scanning.domain.Severity;
 import io.tidecheck.api.PageView;
@@ -25,23 +26,6 @@ import lombok.RequiredArgsConstructor;
 public class CodeFindingService {
 
     private final EntityManager entityManager;
-
-    public record CodeFindingView(
-            String source,
-            UUID id,
-            UUID codeRepositoryId,
-            String codeRepositoryName,
-            UUID analysisJobId,
-            String ruleId,
-            Finding.Severity severity,
-            String filePath,
-            Integer startLine,
-            Integer endLine,
-            String message,
-            String codeSnippet,
-            Finding.Status status,
-            Instant createdAt) {
-    }
 
     public PageView<CodeFindingView> search(
             Finding.Severity severity,
