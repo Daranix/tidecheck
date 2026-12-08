@@ -12,8 +12,7 @@ import {
   Trash2,
   X,
 } from '@lucide/vue'
-import { useIntervalFn } from '@vueuse/core'
-import { computed, nextTick, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, onMounted, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import { apiFetch } from '@/api/client'
@@ -24,7 +23,6 @@ import {
   type ImageView,
   type JobView,
   type PageView,
-  type ScanLogsView,
   type Severity,
 } from '@/api/types'
 import DonutChart, { type DonutSegment } from '@/components/charts/DonutChart.vue'
@@ -56,8 +54,8 @@ import FindingDetailSheet from '@/components/vulnerabilities/FindingDetailSheet.
 import { useAsyncData } from '@/composables/useAsyncData'
 import { usePagination } from '@/composables/usePagination'
 import { useTidecheckI18n } from '@/i18n'
+import { useScanLogs } from '@/composables/useScanLogs'
 import { useDomainLabels } from '@/i18n/domain'
-import { parseAnsiSegments } from '@/lib/ansi'
 import {
   buildListQueryString,
   parseQueryDir,
@@ -114,11 +112,6 @@ const activeTab = shallowRef<'scans' | 'vulnerabilities'>(
 const scanSheetOpen = shallowRef(false)
 const clearingHistory = shallowRef(false)
 const selectedScanId = shallowRef<string | null>(null)
-const logContent = shallowRef('')
-const logOffset = shallowRef(0)
-const logFinished = shallowRef(false)
-const logError = shallowRef<string | null>(null)
-const logPreRef = useTemplateRef<HTMLPreElement>('logPre')
 
 const findingsTotalItems = shallowRef(0)
 
@@ -394,47 +387,22 @@ const hasFinishedScans = computed(() =>
   scans.history.some((job) => job.status === 'COMPLETED' || job.status === 'FAILED'),
 )
 
-const logSegments = computed(() =>
-  logContent.value ? parseAnsiSegments(logContent.value) : [],
-)
-
-async function fetchLogChunk(): Promise<void> {
-  if (!selectedScanId.value) return
-  try {
-    const wasFinished = logFinished.value
-    const chunk = await apiFetch<ScanLogsView>(
-      `/scans/${selectedScanId.value}/logs?offset=${logOffset.value}`,
-    )
-    if (chunk.content) {
-      logContent.value += chunk.content
-      await nextTick()
-      if (logPreRef.value) {
-        logPreRef.value.scrollTop = logPreRef.value.scrollHeight
-      }
-    }
-    logOffset.value = chunk.offset
-    logFinished.value = chunk.finished
-    logError.value = null
-    if (!wasFinished && chunk.finished && imageId.value) {
+const {
+  finished: logFinished,
+  error: logError,
+  segments: logSegments,
+  reset: resetLogs,
+  start: startLogs,
+} = useScanLogs({
+  scanId: selectedScanId,
+  onFinished: () => {
+    if (imageId.value) {
       void scans.loadHistory(imageId.value)
       void findingsResource.execute(imageId.value)
     }
-  } catch (cause) {
-    logError.value = cause instanceof Error ? cause.message : t('common.errorPrefix')
-  }
-}
-
-const { pause: pauseLogs, resume: resumeLogs } = useIntervalFn(
-  () => {
-    if (!logFinished.value) {
-      void fetchLogChunk()
-    } else {
-      pauseLogs()
-    }
   },
-  1000,
-  { immediate: false },
-)
+  errorFallback: () => t('common.errorPrefix'),
+})
 
 onMounted(() => {
   if (!images.items.length) {
@@ -469,26 +437,14 @@ watch(scanSheetOpen, (isOpen, wasOpen) => {
 })
 
 function selectScan(job: JobView): void {
-  pauseLogs()
+  resetLogs()
   selectedScanId.value = job.id
-  logContent.value = ''
-  logOffset.value = 0
-  logFinished.value = false
-  logError.value = null
-  void fetchLogChunk().then(() => {
-    if (!logFinished.value) {
-      resumeLogs()
-    }
-  })
+  void startLogs()
 }
 
 function closeScanDetail(): void {
-  pauseLogs()
+  resetLogs()
   selectedScanId.value = null
-  logContent.value = ''
-  logOffset.value = 0
-  logFinished.value = false
-  logError.value = null
 }
 
 async function clearHistory(): Promise<void> {
