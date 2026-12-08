@@ -1,5 +1,8 @@
 package io.tidecheck.feature.registry.application;
 
+import io.tidecheck.feature.registry.domain.ValidationView;
+import io.tidecheck.feature.registry.domain.CreateContainerRegistry;
+import io.tidecheck.feature.registry.domain.ContainerRegistryView;
 import java.util.UUID;
 import io.tidecheck.feature.registry.ports.out.RegistryAdapter;
 import io.tidecheck.feature.registry.ports.out.RegistryValidatorPort;
@@ -28,26 +31,6 @@ public class ContainerRegistryService {
     private final CredentialCipher cipher;
     private final EntityMapper mapper;
     private final RegistryValidatorPort RegistryValidatorPort;
-
-    public record ContainerRegistryView(
-            UUID id,
-            String name,
-            String url,
-            ContainerRegistry.RegistryType registryType,
-            String credentialFingerprint,
-            java.time.Instant createdAt) {
-    }
-
-    public record CreateContainerRegistry(
-            @NotBlank(message = "Registry name is required") @Size(max = 120) String name,
-            @NotBlank(message = "Registry URL is required") @Size(max = 512) String url,
-            ContainerRegistry.RegistryType registryType,
-            @Size(max = 2048) String credential,
-            Boolean clearCredential) {
-    }
-
-    public record ValidationView(boolean valid, String message, String credentialFingerprint) {
-    }
 
     private static Sort resolveSort(String sortBy, String sortDir) {
         String field = switch (sortBy == null ? "" : sortBy.trim()) {

@@ -1,12 +1,13 @@
 package io.tidecheck.mapper;
 
+import io.tidecheck.feature.registry.domain.ContainerRegistryView;
 import io.tidecheck.crypto.CredentialCipher;
 import io.tidecheck.domain.ContainerRegistry;
 import io.tidecheck.domain.Finding;
 import io.tidecheck.domain.Image;
 import io.tidecheck.domain.Schedule;
 import io.tidecheck.domain.ScanJob;
-import io.tidecheck.feature.image.application.ImageService.ImageView;
+import io.tidecheck.feature.image.domain.ImageView;
 import io.tidecheck.feature.registry.application.ContainerRegistryService;
 import io.tidecheck.feature.scheduling.application.ScheduleService.ScheduleView;
 import io.tidecheck.feature.scanning.domain.JobView;
@@ -49,7 +50,7 @@ public interface EntityMapper {
     ScheduleView toScheduleView(Schedule schedule);
 
     @Mapping(target = "credentialFingerprint", expression = "java(fingerprint(registry, cipher))")
-    ContainerRegistryService.ContainerRegistryView toContainerRegistryView(
+    ContainerRegistryView toContainerRegistryView(
             ContainerRegistry registry, @Context CredentialCipher cipher);
 
     default String fingerprint(ContainerRegistry registry, CredentialCipher cipher) {

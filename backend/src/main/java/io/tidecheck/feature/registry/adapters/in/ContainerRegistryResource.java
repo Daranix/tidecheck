@@ -1,5 +1,6 @@
 package io.tidecheck.feature.registry.adapters.in;
 
+import io.tidecheck.feature.registry.domain.ValidationView;
 import java.util.UUID;
 import io.tidecheck.api.PageView;
 import io.tidecheck.api.PageQueryParams;
@@ -7,8 +8,8 @@ import io.tidecheck.domain.ContainerRegistry;
 import io.tidecheck.domain.Image;
 import io.tidecheck.feature.image.application.ImageService;
 import io.tidecheck.feature.registry.application.ContainerRegistryService;
-import io.tidecheck.feature.registry.application.ContainerRegistryService.ContainerRegistryView;
-import io.tidecheck.feature.registry.application.ContainerRegistryService.CreateContainerRegistry;
+import io.tidecheck.feature.registry.domain.ContainerRegistryView;
+import io.tidecheck.feature.registry.domain.CreateContainerRegistry;
 import io.tidecheck.feature.registry.ports.out.RegistryValidatorPort;
 import io.tidecheck.feature.registry.application.RegistryCatalogService;
 import jakarta.inject.Inject;
@@ -97,7 +98,7 @@ public class ContainerRegistryResource {
 
     @POST
     @Path("/{id}/validate")
-    @APIResponse(responseCode = "200", description = "Registry validated", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ContainerRegistryService.ValidationView.class)))
+    @APIResponse(responseCode = "200", description = "Registry validated", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ValidationView.class)))
     @APIResponse(responseCode = "404", description = "Registry not found")
     public Response validate(@PathParam("id") UUID id) {
         return registryService.validate(id)

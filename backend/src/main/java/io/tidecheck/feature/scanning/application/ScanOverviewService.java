@@ -6,7 +6,7 @@ import io.tidecheck.domain.Finding;
 import io.tidecheck.domain.Image;
 import io.tidecheck.domain.ScanJob;
 import io.tidecheck.feature.image.application.ImageService;
-import io.tidecheck.feature.image.application.ImageService.ImageView;
+import io.tidecheck.feature.image.domain.ImageView;
 import io.tidecheck.mapper.EntityMapper;
 import io.tidecheck.feature.scanning.domain.JobView;
 import jakarta.enterprise.context.ApplicationScoped;

@@ -1,5 +1,7 @@
 package io.tidecheck.feature.image.application;
 
+import io.tidecheck.feature.image.domain.RegisterImage;
+import io.tidecheck.feature.image.domain.ImageView;
 import java.util.UUID;
 import io.tidecheck.feature.image.ports.out.ImageFetcher;
 import io.quarkus.hibernate.orm.panache.PanacheQuery;
@@ -27,22 +29,6 @@ public class ImageService {
 
     private final ImageFetcher fetcher;
     private final EntityMapper mapper;
-
-    public record ImageView(
-            UUID id,
-            String reference,
-            String digest,
-            Image.SourceType sourceType,
-            String architecture,
-            Long sizeBytes,
-            Image.Status status,
-            Instant createdAt) {
-    }
-
-    public record RegisterImage(
-            @NotBlank(message = "Image reference is required") @Size(max = 512) String reference,
-            @Size(max = 16) String architecture) {
-    }
 
     private static Sort resolveSort(String sortBy, String sortDir) {
         String field = switch (sortBy == null ? "" : sortBy.trim()) {
