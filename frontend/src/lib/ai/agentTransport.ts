@@ -10,7 +10,6 @@ import {
   toUIMessageStream,
 } from 'ai'
 import { z } from 'zod'
-import { useDebounceFn, useIntervalFn } from '@vueuse/core'
 import { apiFetch } from '@/api/client'
 import {
   normalizePageView,
@@ -24,8 +23,9 @@ import {
   type ScheduleInput,
   type ScheduleView,
 } from '@/api/types'
-import { SUPPORTED_SCANNERS, type ScannerName } from '@/schemas/constants'
-import { callMcpTool, McpUnavailableError } from './mcpClient'
+import { buildFindingsSummary, buildSystemPrompt, extractUsageNumbers, isFinishedStatus, normalizeScanners } from './agentTransport/helpers'
+import { runMcpOrFallback } from './agentTransport/progress'
+import type { ScanWaitResult } from './agentTransport/types'
 import {
   type AiChainStep,
   type AiFileTreeNode,
@@ -59,181 +59,6 @@ export interface TidecheckAgentDeps {
   pollIntervalMs?: number
 }
 
-interface ScanFindingsSummary {
-  total: number
-  bySeverity: Record<string, number>
-  topFindings: FindingView[]
-}
-
-interface ScanWaitResult {
-  jobs: JobView[]
-  completed: boolean
-  timedOut: boolean
-  logs: ScanLogsView[]
-  findingsSummary: ScanFindingsSummary
-}
-
-function buildSystemPrompt(images: ImageView[], schedules: ScheduleView[]): string {
-  const imageSummary =
-    images.length > 0
-      ? images.map((img) => `#${img.id} ${img.reference} (${img.architecture})`).join(', ')
-      : 'None registered yet'
-  const scheduleSummary =
-    schedules.length > 0
-      ? schedules
-          .map(
-            (s) =>
-              `#${s.id} "${s.name}" ${s.imageId === null ? 'imageId=ALL' : `imageId=${s.imageId}`} cron="${s.cron}" enabled=${String(s.enabled)}`,
-          )
-          .join(', ')
-      : 'None configured yet'
-
-  return [
-    'You are the TIDECHECK Container Security Assistant connected to the TIDECHECK MCP server.',
-    'Help operators scan container images, inspect findings, triage vulnerabilities, and manage recurring UTC cron scan schedules using natural language.',
-    'Supported vulnerability scanners: trivy, grype, syft, dockle. Default to ["trivy", "grype"] when the user does not specify scanners.',
-    'When the user references a container image tag not yet tracked, call registerImage first, then call triggerImageScan or createScanSchedule.',
-    'triggerImageScan waits for scan completion by default (waitForCompletion=true) and returns the final job statuses, scanner logs, and findingsSummary.',
-    'NEVER end your reply saying "give me a few seconds" or promising to send findings later when a job is still QUEUED or RUNNING: if completed=false or timedOut=true, call waitForScan({ jobId }) until completed=true, then summarize the actual findingsSummary or error.',
-    'Use searchFindings and triageFinding when operators ask about CVEs or want to change finding statuses.',
-    'Always convert natural-language scheduling cadences (e.g. "daily at 03:00", "every 6 hours", "every Monday at 02:00") into valid 5-field UNIX UTC cron expressions.',
-    `Tracked images: ${imageSummary}.`,
-    `Existing schedules: ${scheduleSummary}.`,
-  ].join('\n')
-}
-
-function extractUsageNumbers(usage: unknown): Partial<AiTokenUsage> {
-  if (!usage || typeof usage !== 'object') return {}
-  const u = usage as Record<string, unknown>
-  const readCount = (val: unknown): number => {
-    if (typeof val === 'number' && Number.isFinite(val)) return val
-    if (val && typeof val === 'object' && 'total' in val) {
-      const total = (val as { total?: unknown }).total
-      return typeof total === 'number' && Number.isFinite(total) ? total : 0
-    }
-    return 0
-  }
-  const inputTokens = readCount(u.inputTokens)
-  const outputTokens = readCount(u.outputTokens)
-  const reasoningTokens =
-    readCount(u.reasoningTokens)
-    || (u.outputTokens && typeof u.outputTokens === 'object' && 'reasoning' in u.outputTokens
-      ? Number((u.outputTokens as { reasoning?: unknown }).reasoning ?? 0)
-      : 0)
-  const totalTokens = readCount(u.totalTokens) || inputTokens + outputTokens
-  return { inputTokens, outputTokens, reasoningTokens, totalTokens }
-}
-
-function normalizeScanners(input?: string[]): ScannerName[] {
-  const valid = (input ?? []).filter((s): s is ScannerName =>
-    (SUPPORTED_SCANNERS as readonly string[]).includes(s.toLowerCase()),
-  )
-  return valid.length > 0 ? valid : ['trivy', 'grype']
-}
-
-function isFinishedStatus(status: string | undefined): boolean {
-  return status === 'COMPLETED' || status === 'FAILED'
-}
-
-function buildFindingsSummary(findings: FindingView[]): ScanFindingsSummary {
-  const bySeverity: Record<string, number> = {}
-  const order = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO', 'UNKNOWN']
-  for (const item of findings) {
-    bySeverity[item.severity] = (bySeverity[item.severity] ?? 0) + 1
-  }
-  const sorted = [...findings].sort((a, b) => {
-    const rankDiff = order.indexOf(a.severity) - order.indexOf(b.severity)
-    return rankDiff !== 0 ? rankDiff : b.id.localeCompare(a.id)
-  })
-  return {
-    total: findings.length,
-    bySeverity,
-    topFindings: sorted.slice(0, 25),
-  }
-}
-
-/**
- * The AI SDK MCP client does not surface progress notifications, so long-running scan
- * tools are polled through the REST API while the MCP call is in flight.
- */
-function startScanProgressPolling(
-  args: Record<string, unknown>,
-  onProgress: (data: Record<string, unknown> | undefined) => void,
-  signal?: AbortSignal,
-): () => void {
-  const jobId = typeof args.jobId === 'number' ? args.jobId : undefined
-  const imageIds = Array.isArray(args.imageIds)
-    ? args.imageIds.filter((value): value is number => typeof value === 'number')
-    : []
-  if (!jobId && imageIds.length === 0) {
-    return () => {}
-  }
-  let stopped = false
-  let inFlight = false
-  const tick = async (): Promise<void> => {
-    if (stopped || inFlight || signal?.aborted) return
-    inFlight = true
-    try {
-      const jobs: JobView[] = []
-      if (jobId) {
-        jobs.push(await apiFetch<JobView>(`/scans/${jobId}`))
-      }
-      for (const imageId of imageIds) {
-        const page = await apiFetch<{ items?: JobView[] }>(`/scans?imageId=${imageId}&limit=10`)
-        jobs.push(...(page.items ?? []))
-      }
-      if (jobs.length === 0) return
-      const logs: ScanLogsView[] = []
-      for (const job of jobs) {
-        try {
-          logs.push(await apiFetch<ScanLogsView>(`/scans/${job.id}/logs?offset=0`))
-        } catch {
-          // A job without logs yet keeps the previous artifacts.
-        }
-      }
-      onProgress({ jobs, logs })
-    } catch {
-      // Progress polling is best effort: the tool call still returns the final result.
-    } finally {
-      inFlight = false
-    }
-  }
-  const collectDebounced = useDebounceFn(tick, 300, { maxWait: 1000 })
-  const { pause } = useIntervalFn(() => {
-    void collectDebounced()
-  }, 2000)
-  return () => {
-    stopped = true
-    pause()
-    collectDebounced.cancel()
-  }
-}
-
-async function runMcpOrFallback<T>(
-  toolName: string,
-  args: Record<string, unknown>,
-  fallback: () => Promise<T>,
-  options?: {
-    signal?: AbortSignal
-    onProgress?: (data: Record<string, unknown> | undefined) => void
-  },
-): Promise<T> {
-  const stopPolling = options?.onProgress
-    ? startScanProgressPolling(args, options.onProgress, options.signal)
-    : () => {}
-  try {
-    try {
-      return await callMcpTool<T>(toolName, args, { signal: options?.signal })
-    } catch (cause) {
-      if (cause instanceof McpUnavailableError) {
-        return await fallback()
-      }
-      throw cause
-    }
-  } finally {
-    stopPolling()
-  }
-}
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   if (signal?.aborted) {
@@ -416,7 +241,7 @@ export function createTidecheckChatTransport(
               upsertQueueItem({
                 id: `queue-job-${job.id}`,
                 label: `Scan #${job.id} (${ref})`,
-                detail: `${scanners.join(', ')} · ${job.status}`,
+                detail: `${scanners.join(', ')} Â· ${job.status}`,
                 status: job.status === 'FAILED' ? 'error' : job.status === 'COMPLETED' ? 'completed' : 'pending',
                 timestamp: job.finishedAt ?? job.startedAt ?? job.createdAt,
               })
@@ -425,7 +250,7 @@ export function createTidecheckChatTransport(
                   id: `job-${job.id}`,
                   label: `job #${job.id}`,
                   kind: 'job',
-                  summary: `${ref} · ${scanners.join(', ')}`,
+                  summary: `${ref} Â· ${scanners.join(', ')}`,
                   status: job.status,
                   to: `/images/${job.imageId}`,
                 })
@@ -461,7 +286,7 @@ export function createTidecheckChatTransport(
                   title: `Scan #${job.id} (${ref})`,
                   command: `$ tidecheck scan --job ${job.id} --scanners ${scanners.join(',')}`,
                   status: matchingLog.status,
-                  content: matchingLog.content || '[tidecheck] Waiting for scanner stdout…',
+                  content: matchingLog.content || '[tidecheck] Waiting for scanner stdoutâ€¦',
                   finished: matchingLog.finished,
                 }
                 writer.write({ type: 'data-terminal', data: terminalEntry })
@@ -545,7 +370,7 @@ export function createTidecheckChatTransport(
                   jobId: job.id,
                   status: job.status,
                   offset: 0,
-                  content: '[tidecheck] Scan job queued; awaiting worker output…',
+                  content: '[tidecheck] Scan job queued; awaiting worker outputâ€¦',
                   finished: isFinishedStatus(job.status),
                 })),
               ),
@@ -597,7 +422,7 @@ export function createTidecheckChatTransport(
                     id: `img-${img.id}`,
                     label: img.reference,
                     kind: 'image',
-                    summary: `${img.sourceType} · ${img.architecture}`,
+                    summary: `${img.sourceType} Â· ${img.architecture}`,
                     status: img.status,
                     to: `/images/${img.id}`,
                   })
@@ -990,7 +815,7 @@ export function createTidecheckChatTransport(
                   queueItems.push({
                     id: `queue-sched-${name}`,
                     label: `Schedule "${name}"`,
-                    detail: `${cron} · All images`,
+                    detail: `${cron} Â· All images`,
                     status: 'completed',
                     timestamp: new Date().toISOString(),
                   })
@@ -1010,7 +835,7 @@ export function createTidecheckChatTransport(
                     id: `sched-${name}`,
                     label: name,
                     kind: 'schedule',
-                    summary: `${cron} · All images · ${normalized.join(', ')}`,
+                    summary: `${cron} Â· All images Â· ${normalized.join(', ')}`,
                     status: enabled ? 'ENABLED' : 'DISABLED',
                     to: '/scheduled-scans',
                   })
@@ -1033,7 +858,7 @@ export function createTidecheckChatTransport(
                     queueItems.push({
                       id: `queue-sched-${scheduleName}`,
                       label: `Schedule "${scheduleName}"`,
-                      detail: `${cron} · ${ref}`,
+                      detail: `${cron} Â· ${ref}`,
                       status: 'completed',
                       timestamp: new Date().toISOString(),
                     })
@@ -1053,7 +878,7 @@ export function createTidecheckChatTransport(
                       id: `sched-${scheduleName}`,
                       label: scheduleName,
                       kind: 'schedule',
-                      summary: `${cron} · ${normalized.join(', ')}`,
+                      summary: `${cron} Â· ${normalized.join(', ')}`,
                       status: enabled ? 'ENABLED' : 'DISABLED',
                       to: '/scheduled-scans',
                     })
@@ -1179,7 +1004,7 @@ export function createTidecheckChatTransport(
                         jobId: targetJobId!,
                         status: 'QUEUED' as const,
                         offset: 0,
-                        content: '[tidecheck] Scan job queued; awaiting worker output…',
+                        content: '[tidecheck] Scan job queued; awaiting worker outputâ€¦',
                         finished: false,
                       }),
                     )
@@ -1207,7 +1032,7 @@ export function createTidecheckChatTransport(
                   title: `Scan #${targetJobId} (${labelRef})`,
                   command: `$ tidecheck scan --job ${targetJobId} --scanners ${scanners.join(',')}`,
                   status: resolvedStatus,
-                  content: mcpResult.content || '[tidecheck] Waiting for scanner stdout…',
+                  content: mcpResult.content || '[tidecheck] Waiting for scanner stdoutâ€¦',
                   finished: resolvedFinished,
                 }
                 writer.write({ type: 'data-terminal', data: terminalEntry })
