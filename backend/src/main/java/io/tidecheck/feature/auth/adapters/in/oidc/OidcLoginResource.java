@@ -1,5 +1,6 @@
 package io.tidecheck.feature.auth.adapters.in.oidc;
 
+import io.tidecheck.feature.auth.domain.IssuedSession;
 import io.tidecheck.feature.auth.domain.AuthSource;
 import io.tidecheck.feature.auth.application.OidcSettings;
 import io.tidecheck.feature.auth.application.oidc.OidcAccountService;
@@ -104,7 +105,7 @@ public class OidcLoginResource {
 
         try {
             User user = oidcAccountService.resolve(claims);
-            SessionService.Issued issued = sessionService.create(user.id, SessionService.ABSOLUTE_TTL);
+            IssuedSession issued = sessionService.create(user.id, SessionService.ABSOLUTE_TTL);
             String access = authService.issueAccess(
                     user.username, AuthSource.OIDC, user.sessionEpoch, issued.session().jtid);
             return Response.status(Response.Status.FOUND)

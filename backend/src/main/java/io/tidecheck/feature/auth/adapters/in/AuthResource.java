@@ -1,5 +1,7 @@
 package io.tidecheck.feature.auth.adapters.in;
 
+import io.tidecheck.feature.auth.domain.IssuedSession;
+import io.tidecheck.feature.auth.domain.SessionRejected;
 import io.tidecheck.feature.auth.domain.Rejected;
 import io.tidecheck.feature.auth.domain.AuthSource;
 import io.tidecheck.feature.auth.application.UserService;
@@ -181,7 +183,7 @@ public class AuthResource {
         }
         users.recordLogin(user.username);
         Duration ttl = request.rememberMe() ? SessionService.ABSOLUTE_TTL : shortSessionTtl;
-        SessionService.Issued issued = sessions.create(user.id, ttl);
+        IssuedSession issued = sessions.create(user.id, ttl);
         return Response.ok(new LoginView(user.username, user.role))
                 .cookie(accessCookie(user, issued))
                 .cookie(refreshCookie(issued))
@@ -196,7 +198,7 @@ public class AuthResource {
     public Response refresh(@Context HttpHeaders headers) {
         String rawRefresh = refreshToken(headers);
         try {
-            SessionService.Issued issued = sessions.rotate(rawRefresh);
+            IssuedSession issued = sessions.rotate(rawRefresh);
             Optional<User> user = users.findById(issued.session().userId);
             if (user.isEmpty() || user.get().status != User.Status.ACTIVE) {
                 return unauthorizedRefresh();
@@ -205,7 +207,7 @@ public class AuthResource {
                     .cookie(accessCookie(user.get(), issued))
                     .cookie(refreshCookie(issued))
                     .build();
-        } catch (SessionService.SessionRejected rejected) {
+        } catch (SessionRejected rejected) {
             return unauthorizedRefresh();
         }
     }
@@ -287,7 +289,7 @@ public class AuthResource {
         try {
             User user = users.changeOwnPassword(username, request.currentPassword(), request.newPassword());
             sessions.revokeAll(user.id);
-            SessionService.Issued issued = sessions.create(user.id, shortSessionTtl);
+            IssuedSession issued = sessions.create(user.id, shortSessionTtl);
             return Response.ok(new LoginView(user.username, user.role))
                     .cookie(accessCookie(user, issued))
                     .cookie(refreshCookie(issued))
@@ -308,12 +310,12 @@ public class AuthResource {
                 .build();
     }
 
-    private jakarta.ws.rs.core.NewCookie accessCookie(User user, SessionService.Issued issued) {
+    private jakarta.ws.rs.core.NewCookie accessCookie(User user, IssuedSession issued) {
         return authService.accessCookie(authService.issueAccess(
                 user.username, AuthSource.LOCAL, user.sessionEpoch, issued.session().jtid));
     }
 
-    private jakarta.ws.rs.core.NewCookie refreshCookie(SessionService.Issued issued) {
+    private jakarta.ws.rs.core.NewCookie refreshCookie(IssuedSession issued) {
         long remaining = Duration.between(Instant.now(), issued.session().expiresAt).getSeconds();
         return authService.refreshCookie(issued.refreshToken(), Math.max(1, Math.toIntExact(remaining)));
     }

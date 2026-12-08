@@ -1,5 +1,9 @@
 package io.tidecheck.feature.auth.application;
 
+import io.tidecheck.feature.auth.ports.out.SessionStore;
+import io.tidecheck.feature.auth.domain.IssuedSession;
+import io.tidecheck.feature.auth.domain.SessionRejected;
+import io.tidecheck.feature.auth.domain.SessionRejection;
 import io.tidecheck.domain.UserSession;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -30,48 +34,7 @@ public class SessionService {
     public static final Duration IDLE_TTL = Duration.ofDays(7);
 
 
-    public enum Rejection {
-        UNKNOWN,
-        EXPIRED,
-        REVOKED,
-        REUSED
-    }
-
-    public static class SessionRejected extends RuntimeException {
-
-        private final Rejection reason;
-
-        public SessionRejected(Rejection reason) {
-            super(reason.name());
-            this.reason = reason;
-        }
-
-        public Rejection reason() {
-            return reason;
-        }
-    }
-
-    public record Issued(UserSession session, String refreshToken) {
-    }
-
-    interface Store {
-
-        Optional<UserSession> findByCurrentHash(String hash);
-
-        Optional<UserSession> findByPreviousHash(String hash);
-
-        List<UserSession> listActive(UUID userId, Instant now);
-
-        void persist(UserSession session);
-
-        int revokeAllForUser(UUID userId, Instant now);
-
-        int revokeOthers(UUID userId, String keepJtid, Instant now);
-
-        int revokeOwned(UUID userId, String jtid, Instant now);
-    }
-
-    private final Store store;
+    private final SessionStore SessionStore;
     private final Duration idleTtl;
 
     @Inject
@@ -79,13 +42,13 @@ public class SessionService {
         this(new PanacheStore(), IDLE_TTL);
     }
 
-    SessionService(Store store, Duration idleTtl) {
-        this.store = store;
+    SessionService(SessionStore SessionStore, Duration idleTtl) {
+        this.SessionStore = SessionStore;
         this.idleTtl = idleTtl;
     }
 
     @Transactional
-    public Issued create(UUID userId, Duration absoluteTtl) {
+    public IssuedSession create(UUID userId, Duration absoluteTtl) {
         Instant now = Instant.now();
         UserSession session = new UserSession();
         session.jtid = UUID.randomUUID().toString();
@@ -95,41 +58,41 @@ public class SessionService {
         session.expiresAt = now.plus(absoluteTtl);
         String refreshToken = newRefreshToken();
         session.currentRefreshHash = hash(refreshToken);
-        store.persist(session);
-        return new Issued(session, refreshToken);
+        SessionStore.persist(session);
+        return new IssuedSession(session, refreshToken);
     }
 
     @Transactional(dontRollbackOn = SessionRejected.class)
-    public Issued rotate(String rawRefreshToken) {
+    public IssuedSession rotate(String rawRefreshToken) {
         if (rawRefreshToken == null || rawRefreshToken.isBlank()) {
-            throw new SessionRejected(Rejection.UNKNOWN);
+            throw new SessionRejected(SessionRejection.UNKNOWN);
         }
         String presented = hash(rawRefreshToken);
         Instant now = Instant.now();
 
-        Optional<UserSession> current = store.findByCurrentHash(presented);
+        Optional<UserSession> current = SessionStore.findByCurrentHash(presented);
         if (current.isPresent()) {
             UserSession session = current.get();
             if (session.revokedAt != null) {
-                throw new SessionRejected(Rejection.REVOKED);
+                throw new SessionRejected(SessionRejection.REVOKED);
             }
             if (!session.expiresAt.isAfter(now) || session.lastSeenAt.plus(idleTtl).isBefore(now)) {
                 session.revokedAt = now;
-                throw new SessionRejected(Rejection.EXPIRED);
+                throw new SessionRejected(SessionRejection.EXPIRED);
             }
             String refreshToken = newRefreshToken();
             session.previousRefreshHash = session.currentRefreshHash;
             session.currentRefreshHash = hash(refreshToken);
             session.lastSeenAt = now;
-            return new Issued(session, refreshToken);
+            return new IssuedSession(session, refreshToken);
         }
 
-        Optional<UserSession> previous = store.findByPreviousHash(presented);
+        Optional<UserSession> previous = SessionStore.findByPreviousHash(presented);
         if (previous.isPresent()) {
             previous.get().revokedAt = now;
-            throw new SessionRejected(Rejection.REUSED);
+            throw new SessionRejected(SessionRejection.REUSED);
         }
-        throw new SessionRejected(Rejection.UNKNOWN);
+        throw new SessionRejected(SessionRejection.UNKNOWN);
     }
 
     @Transactional
@@ -138,14 +101,14 @@ public class SessionService {
             return;
         }
         String presented = hash(rawRefreshToken);
-        store.findByCurrentHash(presented)
-                .or(() -> store.findByPreviousHash(presented))
+        SessionStore.findByCurrentHash(presented)
+                .or(() -> SessionStore.findByPreviousHash(presented))
                 .ifPresent(session -> session.revokedAt = Instant.now());
     }
 
     @Transactional
     public List<UserSession> listActive(UUID userId) {
-        return store.listActive(userId, Instant.now());
+        return SessionStore.listActive(userId, Instant.now());
     }
 
     @Transactional
@@ -153,22 +116,22 @@ public class SessionService {
         if (rawRefreshToken == null || rawRefreshToken.isBlank()) {
             return Optional.empty();
         }
-        return store.findByCurrentHash(hash(rawRefreshToken));
+        return SessionStore.findByCurrentHash(hash(rawRefreshToken));
     }
 
     @Transactional
     public boolean revoke(UUID userId, String jtid) {
-        return store.revokeOwned(userId, jtid, Instant.now()) > 0;
+        return SessionStore.revokeOwned(userId, jtid, Instant.now()) > 0;
     }
 
     @Transactional
     public int revokeAll(UUID userId) {
-        return store.revokeAllForUser(userId, Instant.now());
+        return SessionStore.revokeAllForUser(userId, Instant.now());
     }
 
     @Transactional
     public int revokeOthers(UUID userId, String keepJtid) {
-        return store.revokeOthers(userId, keepJtid, Instant.now());
+        return SessionStore.revokeOthers(userId, keepJtid, Instant.now());
     }
 
     static String newRefreshToken() {
@@ -187,7 +150,7 @@ public class SessionService {
         }
     }
 
-    private static final class PanacheStore implements Store {
+    private static final class PanacheStore implements SessionStore {
 
         @Override
         public Optional<UserSession> findByCurrentHash(String hash) {

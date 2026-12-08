@@ -1,5 +1,6 @@
 package io.tidecheck.feature.auth.adapters.in;
 
+import io.tidecheck.feature.auth.domain.IssuedSession;
 import io.tidecheck.feature.auth.domain.AuthSource;
 import io.tidecheck.feature.auth.domain.ApiScope;
 import io.tidecheck.feature.auth.application.UserService;
@@ -229,7 +230,7 @@ class RoleGateTest {
         currentSession.jtid = "jtid-1";
         currentSession.expiresAt = Instant.now().plus(Duration.ofDays(1));
         when(sessionService.create(any(), any()))
-                .thenReturn(new SessionService.Issued(currentSession, "refresh-token"));
+                .thenReturn(new IssuedSession(currentSession, "refresh-token"));
         AuthResource resource = new AuthResource(authService, userService, oidcSettings, sessionService);
 
         Response loginResp = resource.login(

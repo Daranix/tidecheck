@@ -1,5 +1,9 @@
 package io.tidecheck.feature.auth.application;
 
+import io.tidecheck.feature.auth.ports.out.SessionStore;
+import io.tidecheck.feature.auth.domain.IssuedSession;
+import io.tidecheck.feature.auth.domain.SessionRejected;
+import io.tidecheck.feature.auth.domain.SessionRejection;
 import io.tidecheck.feature.auth.domain.Rejected;
 import java.util.UUID;
 import io.tidecheck.feature.auth.application.SessionService;
@@ -23,14 +27,14 @@ class SessionServiceTest {
     private static final UUID USER_ID = UUID.randomUUID();
 
     private final Map<String, UserSession> rows = new LinkedHashMap<>();
-    private final SessionService.Store store = new InMemoryStore(rows);
+    private final SessionStore store = new InMemoryStore(rows);
     private final SessionService service = new SessionService(store, Duration.ofDays(7));
 
     @Test
     void rotationKeepsTheSessionIdAndReplacesTheRefreshToken() {
-        SessionService.Issued created = service.create(USER_ID, Duration.ofDays(30));
+        IssuedSession created = service.create(USER_ID, Duration.ofDays(30));
 
-        SessionService.Issued rotated = service.rotate(created.refreshToken());
+        IssuedSession rotated = service.rotate(created.refreshToken());
 
         assertEquals(created.session().jtid, rotated.session().jtid);
         assertNotEquals(created.refreshToken(), rotated.refreshToken());
@@ -39,32 +43,32 @@ class SessionServiceTest {
 
     @Test
     void replayingARotatedTokenRevokesTheWholeSession() {
-        SessionService.Issued created = service.create(USER_ID, Duration.ofDays(30));
+        IssuedSession created = service.create(USER_ID, Duration.ofDays(30));
         String firstToken = created.refreshToken();
         service.rotate(firstToken);
 
-        SessionService.SessionRejected rejected =
-                assertThrows(SessionService.SessionRejected.class, () -> service.rotate(firstToken));
+        SessionRejected rejected =
+                assertThrows(SessionRejected.class, () -> service.rotate(firstToken));
 
-        assertEquals(SessionService.Rejection.REUSED, rejected.reason());
+        assertEquals(SessionRejection.REUSED, rejected.reason());
         assertNotNull(rows.get(created.session().jtid).revokedAt);
     }
 
     @Test
     void idleExpiryRevokesTheSession() {
-        SessionService.Issued created = service.create(USER_ID, Duration.ofDays(30));
+        IssuedSession created = service.create(USER_ID, Duration.ofDays(30));
         created.session().lastSeenAt = Instant.now().minus(Duration.ofDays(8));
 
-        SessionService.SessionRejected rejected =
-                assertThrows(SessionService.SessionRejected.class, () -> service.rotate(created.refreshToken()));
+        SessionRejected rejected =
+                assertThrows(SessionRejected.class, () -> service.rotate(created.refreshToken()));
 
-        assertEquals(SessionService.Rejection.EXPIRED, rejected.reason());
+        assertEquals(SessionRejection.EXPIRED, rejected.reason());
         assertNotNull(rows.get(created.session().jtid).revokedAt);
     }
 
     @Test
     void absoluteExpiryIsNotRenewedByRotation() {
-        SessionService.Issued created = service.create(USER_ID, Duration.ofDays(30));
+        IssuedSession created = service.create(USER_ID, Duration.ofDays(30));
         Instant absolute = created.session().expiresAt;
         service.rotate(created.refreshToken());
 
@@ -73,19 +77,19 @@ class SessionServiceTest {
 
     @Test
     void revokedSessionCannotRotate() {
-        SessionService.Issued created = service.create(USER_ID, Duration.ofDays(30));
+        IssuedSession created = service.create(USER_ID, Duration.ofDays(30));
         service.revoke(created.refreshToken());
 
-        SessionService.SessionRejected rejected =
-                assertThrows(SessionService.SessionRejected.class, () -> service.rotate(created.refreshToken()));
+        SessionRejected rejected =
+                assertThrows(SessionRejected.class, () -> service.rotate(created.refreshToken()));
 
-        assertEquals(SessionService.Rejection.REVOKED, rejected.reason());
+        assertEquals(SessionRejection.REVOKED, rejected.reason());
     }
 
     @Test
     void revokeOthersKeepsOnlyTheCurrentSession() {
-        SessionService.Issued first = service.create(USER_ID, Duration.ofDays(30));
-        SessionService.Issued second = service.create(USER_ID, Duration.ofDays(30));
+        IssuedSession first = service.create(USER_ID, Duration.ofDays(30));
+        IssuedSession second = service.create(USER_ID, Duration.ofDays(30));
 
         int revoked = service.revokeOthers(USER_ID, second.session().jtid);
 
@@ -94,7 +98,7 @@ class SessionServiceTest {
         assertTrue(rows.get(second.session().jtid).revokedAt == null);
     }
 
-    private static final class InMemoryStore implements SessionService.Store {
+    private static final class InMemoryStore implements SessionStore {
 
         private final Map<String, UserSession> rows;
 
