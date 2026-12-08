@@ -1031,7 +1031,7 @@ test('vulnerabilities images tab shows last scan status, failure reason, and his
 })
 
 test('schedule creation, toggle, run history, and removal work', async ({ page }) => {
-  const queuedImageIds: number[] = []
+  const queuedImageIds: string[] = []
   await stubApi(page, {
     images: [
       {
@@ -1058,7 +1058,7 @@ test('schedule creation, toggle, run history, and removal work', async ({ page }
   })
   await page.route('**/api/scans', async (route) => {
     if (route.request().method() === 'POST') {
-      const body = route.request().postDataJSON() as { imageId: number }
+      const body = route.request().postDataJSON() as { imageId: string }
       queuedImageIds.push(body.imageId)
       return route.fulfill(json({ id: '100' + queuedImageIds.length }, 202))
     }
@@ -1092,7 +1092,7 @@ test('schedule creation, toggle, run history, and removal work', async ({ page }
 
   const fleetRow = page.getByRole('row', { name: /fleet-nightly/ })
   await fleetRow.getByRole('button', { name: 'Run now' }).click()
-  await expect.poll(() => [...queuedImageIds]).toEqual([1, 2])
+  await expect.poll(() => [...queuedImageIds]).toEqual(['1', '2'])
 
   await fleetRow.getByRole('button', { name: 'Remove' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click()
