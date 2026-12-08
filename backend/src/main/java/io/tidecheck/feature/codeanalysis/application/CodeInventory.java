@@ -1,5 +1,8 @@
 package io.tidecheck.feature.codeanalysis.application;
 
+import io.tidecheck.feature.codeanalysis.domain.inventory.SourceInventory;
+import io.tidecheck.feature.codeanalysis.domain.inventory.LanguageStats;
+import io.tidecheck.feature.codeanalysis.domain.inventory.FileStats;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -17,7 +20,7 @@ import java.util.stream.Stream;
  * Snapshot of the source tree that was analysed: which files exist, how large they are, and in
  * which language they are written.
  *
- * <p>The inventory is deliberately best-effort: unreadable files are skipped and an unreadable
+ * <p>The SourceInventory is deliberately best-effort: unreadable files are skipped and an unreadable
  * directory never fails the analysis. It is also bounded so a huge checkout cannot turn a scan
  * into a multi-minute disk walk.
  */
@@ -40,27 +43,10 @@ public final class CodeInventory {
     private CodeInventory() {
     }
 
-    public record FileStats(String path, String language, int lines) {
-    }
 
-    public record LanguageStats(String language, int files, long lines) {
-    }
-
-    public record Inventory(
-            int fileCount,
-            long lineCount,
-            boolean truncated,
-            List<LanguageStats> languages,
-            List<FileStats> files) {
-
-        public static Inventory empty() {
-            return new Inventory(0, 0, false, List.of(), List.of());
-        }
-    }
-
-    public static Inventory scan(Path root) {
+    public static SourceInventory scan(Path root) {
         if (root == null || !Files.isDirectory(root)) {
-            return Inventory.empty();
+            return SourceInventory.empty();
         }
         List<FileStats> files = new ArrayList<>();
         boolean truncated = false;
@@ -87,7 +73,7 @@ public final class CodeInventory {
         return summarize(files, truncated);
     }
 
-    static Inventory summarize(List<FileStats> files, boolean truncated) {
+    static SourceInventory summarize(List<FileStats> files, boolean truncated) {
         Map<String, int[]> aggregated = new HashMap<>();
         long lineTotal = 0;
         for (FileStats file : files) {
@@ -103,7 +89,7 @@ public final class CodeInventory {
                         .reversed()
                         .thenComparing(LanguageStats::language))
                 .toList();
-        return new Inventory(files.size(), lineTotal, truncated, languages, List.copyOf(files));
+        return new SourceInventory(files.size(), lineTotal, truncated, languages, List.copyOf(files));
     }
 
     /** Maps a file name to a display language, or {@code null} when it is not a source file. */

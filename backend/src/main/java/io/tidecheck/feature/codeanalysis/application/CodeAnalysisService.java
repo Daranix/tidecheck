@@ -1,5 +1,7 @@
 package io.tidecheck.feature.codeanalysis.application;
 
+import io.tidecheck.feature.codeanalysis.domain.inventory.SourceInventory;
+import io.tidecheck.feature.codeanalysis.domain.inventory.FileStats;
 import java.util.UUID;
 import io.tidecheck.feature.scanning.domain.JobView;
 import io.tidecheck.feature.scanning.domain.Severity;
@@ -279,7 +281,7 @@ public class CodeAnalysisService {
         try (SourceCheckoutPort.Checkout source =
                 checkout.checkout(queued.url(), queued.branch(), queued.credential())) {
             stage = "inventory";
-            CodeInventory.Inventory inventory = CodeInventory.scan(source.directory());
+            SourceInventory inventory = CodeInventory.scan(source.directory());
             stage = "semgrep";
             List<StaticAnalyzerPort.Finding> results = semgrep.run(source.directory());
             List<StoredFile> storedFiles = storeSourceFiles(source.directory(), results);
@@ -288,7 +290,7 @@ public class CodeAnalysisService {
                 job.commit = commit;
                 job.fileCount = inventory.fileCount();
                 job.lineCount = inventory.lineCount();
-                for (CodeInventory.FileStats file : inventory.files()) {
+                for (FileStats file : inventory.files()) {
                     CodeAnalysisFile entity = new CodeAnalysisFile();
                     entity.jobId = job.id;
                     entity.filePath = file.path();

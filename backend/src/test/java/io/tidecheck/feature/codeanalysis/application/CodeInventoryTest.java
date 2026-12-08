@@ -1,5 +1,8 @@
 package io.tidecheck.feature.codeanalysis.application;
 
+import io.tidecheck.feature.codeanalysis.domain.inventory.SourceInventory;
+import io.tidecheck.feature.codeanalysis.domain.inventory.LanguageStats;
+import io.tidecheck.feature.codeanalysis.domain.inventory.FileStats;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -24,7 +27,7 @@ class CodeInventoryTest {
         write("README.md", "no trailing newline");
         write("Dockerfile", "FROM scratch\n");
 
-        CodeInventory.Inventory inventory = CodeInventory.scan(root);
+        SourceInventory inventory = CodeInventory.scan(root);
 
         assertEquals(4, inventory.fileCount());
         assertEquals(List.of(
@@ -32,7 +35,7 @@ class CodeInventoryTest {
                 "README.md",
                 "src/main/App.java",
                 "src/main/view.ts"),
-                inventory.files().stream().map(CodeInventory.FileStats::path).toList());
+                inventory.files().stream().map(FileStats::path).toList());
         assertEquals("Java", inventory.files().get(2).language());
         assertEquals(2, inventory.files().get(2).lines());
         assertEquals(2, inventory.files().get(3).lines());
@@ -49,7 +52,7 @@ class CodeInventoryTest {
         write(".git/config.json", "{}\n");
         write("vendor/lib.go", "package lib\n");
 
-        CodeInventory.Inventory inventory = CodeInventory.scan(root);
+        SourceInventory inventory = CodeInventory.scan(root);
 
         assertEquals(1, inventory.fileCount());
         assertEquals("src/app.py", inventory.files().get(0).path());
@@ -62,7 +65,7 @@ class CodeInventoryTest {
         write("notes", "plain text without extension");
         write("main.go", "package main\n");
 
-        CodeInventory.Inventory inventory = CodeInventory.scan(root);
+        SourceInventory inventory = CodeInventory.scan(root);
 
         assertEquals(1, inventory.fileCount());
         assertEquals("Go", inventory.files().get(0).language());
@@ -74,20 +77,20 @@ class CodeInventoryTest {
         write("b/B.java", "1\n");
         write("c/C.ts", "1\n2\n");
 
-        CodeInventory.Inventory inventory = CodeInventory.scan(root);
+        SourceInventory inventory = CodeInventory.scan(root);
 
         assertEquals(2, inventory.languages().size());
-        assertEquals(new CodeInventory.LanguageStats("Java", 2, 4), inventory.languages().get(0));
-        assertEquals(new CodeInventory.LanguageStats("TypeScript", 1, 2), inventory.languages().get(1));
+        assertEquals(new LanguageStats("Java", 2, 4), inventory.languages().get(0));
+        assertEquals(new LanguageStats("TypeScript", 1, 2), inventory.languages().get(1));
     }
 
     @Test
     void reportsTruncationWithoutDroppingTheSummary() {
-        List<CodeInventory.FileStats> files = List.of(
-                new CodeInventory.FileStats("a.java", "Java", 10),
-                new CodeInventory.FileStats("b.ts", "TypeScript", 5));
+        List<FileStats> files = List.of(
+                new FileStats("a.java", "Java", 10),
+                new FileStats("b.ts", "TypeScript", 5));
 
-        CodeInventory.Inventory inventory = CodeInventory.summarize(files, true);
+        SourceInventory inventory = CodeInventory.summarize(files, true);
 
         assertTrue(inventory.truncated());
         assertEquals(2, inventory.fileCount());
@@ -107,7 +110,7 @@ class CodeInventoryTest {
 
     @Test
     void returnsAnEmptyInventoryForAMissingDirectory() {
-        CodeInventory.Inventory inventory = CodeInventory.scan(root.resolve("does-not-exist"));
+        SourceInventory inventory = CodeInventory.scan(root.resolve("does-not-exist"));
 
         assertEquals(0, inventory.fileCount());
         assertEquals(0, inventory.lineCount());
