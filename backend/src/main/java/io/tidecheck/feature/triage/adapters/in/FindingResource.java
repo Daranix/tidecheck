@@ -1,5 +1,7 @@
 package io.tidecheck.feature.triage.adapters.in;
 
+import io.tidecheck.ai.AiNotConfiguredException;
+import io.tidecheck.ai.FindingNotFoundException;
 import java.util.UUID;
 import io.tidecheck.feature.scanning.domain.Severity;
 import io.smallrye.common.annotation.Blocking;
@@ -100,12 +102,12 @@ public class FindingResource {
         try {
             StreamingOutput output = explanationService.prepareExplanation(id);
             return Response.ok(output, "text/plain; charset=utf-8").build();
-        } catch (FindingExplanationService.FindingNotFoundException exception) {
+        } catch (FindingNotFoundException exception) {
             return Response.status(Response.Status.NOT_FOUND)
                     .type(MediaType.APPLICATION_JSON_TYPE)
                     .entity(Map.of("error", "finding not found"))
                     .build();
-        } catch (FindingExplanationService.AiNotConfiguredException exception) {
+        } catch (AiNotConfiguredException exception) {
             return Response.status(Response.Status.CONFLICT)
                     .type(MediaType.APPLICATION_JSON_TYPE)
                     .entity(Map.of("error", "ai provider is not configured"))

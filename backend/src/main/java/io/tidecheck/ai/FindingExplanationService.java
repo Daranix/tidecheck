@@ -41,28 +41,6 @@ public class FindingExplanationService {
             how it is exploited in practice (general terms), and the concrete remediation for this image.
             Keep it under 250 words. Plain text, no markdown headings.""";
 
-    public static final class FindingNotFoundException extends RuntimeException {
-        public FindingNotFoundException() {
-            super("finding not found");
-        }
-    }
-
-    public static final class AiNotConfiguredException extends RuntimeException {
-        public AiNotConfiguredException() {
-            super("ai provider is not configured");
-        }
-    }
-
-    record FindingContext(
-            Finding finding,
-            String imageReference,
-            String imageArchitecture) {
-    }
-
-    interface FindingLookup {
-        Optional<FindingContext> findByFindingId(UUID findingId);
-    }
-
     private final SettingsService settingsService;
     private final UpstreamAiClient upstreamAiClient;
     private final ObjectMapper objectMapper;

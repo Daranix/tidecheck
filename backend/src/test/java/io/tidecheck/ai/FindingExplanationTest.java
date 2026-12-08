@@ -51,7 +51,7 @@ class FindingExplanationTest {
                 settings,
                 new UpstreamAiClient(),
                 MAPPER,
-                id -> Optional.of(new FindingExplanationService.FindingContext(finding, "nginx:1.25", "amd64")));
+                id -> Optional.of(new FindingContext(finding, "nginx:1.25", "amd64")));
         when(settings.ai()).thenReturn(new AiProviderSettingsView(
                 AiProviderMode.NONE, "", "", "", false, "medium", false));
 
@@ -64,7 +64,7 @@ class FindingExplanationTest {
     void promptIncludesDetailUnavailableAndForbidsInvention() {
         Finding withoutDetail = sampleFinding(null);
         String prompt = FindingExplanationService.buildUserPrompt(
-                new FindingExplanationService.FindingContext(withoutDetail, "nginx:1.25", "amd64"));
+                new FindingContext(withoutDetail, "nginx:1.25", "amd64"));
 
         assertTrue(prompt.contains("image=nginx:1.25 (amd64)"));
         assertTrue(prompt.contains("scanner=trivy"));
@@ -113,7 +113,7 @@ class FindingExplanationTest {
                     settings,
                     new UpstreamAiClient(),
                     MAPPER,
-                    id -> Optional.of(new FindingExplanationService.FindingContext(finding, "nginx:1.25", "amd64")));
+                    id -> Optional.of(new FindingContext(finding, "nginx:1.25", "amd64")));
             FindingResource resource = new FindingResource(mock(TriageUseCase.class), svc);
 
             Response response = resource.explain(UUID.randomUUID());
