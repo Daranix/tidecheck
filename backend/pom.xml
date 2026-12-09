@@ -6,7 +6,7 @@
 
   <groupId>io.tidecheck</groupId>
   <artifactId>tidecheck-backend</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>1.0.0</version>
   <name>tidecheck-backend</name>
   <description>Tidecheck container CVE analysis backend</description>
 
