@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="{report.locale}">
+<head>
+    <meta charset="utf-8" />
+    <title>{report.title}</title>
+    <style>
+{css}
+    </style>
+</head>
+<body>
+
+<div class="running-header">
+    <span class="running-brand">{report.branding.displayName}</span>
+    <span class="running-title">{report.title}</span>
+</div>
+<div class="running-footer">
+    <span>{#if report.branding.hasFooterNote}{report.branding.footerNote}{#else}Tidecheck{/if}</span>
+</div>
+
+<section class="cover">
+    <div class="cover-logo">
+        {#if report.branding.hasLogo}
+        <img src="{report.branding.logoDataUri}" alt="{report.branding.displayName}" />
+        {#else}
+        <div class="wordmark">Tidecheck</div>
+        {/if}
+    </div>
+    <h1>{report.title}</h1>
+    <p class="cover-image">{report.imageReference}</p>
+    <table class="cover-meta">
+        <tr>
+            <td>{report.labels.generatedOn}</td>
+            <td>{report.generatedAt}</td>
+        </tr>
+        <tr>
+            <td>{report.labels.scanJob}</td>
+            <td class="mono">{report.scanJobId}</td>
+        </tr>
+    </table>
+</section>
+<div class="page-break"></div>
+
+{#if report.combined}
+<section class="toc">
+    <h2>{report.labels.tableOfContents}</h2>
+    <table class="toc-table">
+        <tr>
+            <td>{report.labels.scanMetadata}</td>
+            <td class="toc-page" href="#metadata"></td>
+        </tr>
+        {#if report.executive}
+        <tr>
+            <td>{report.labels.executiveSummary}</td>
+            <td class="toc-page" href="#summary"></td>
+        </tr>
+        <tr>
+            <td>{report.labels.topFindings}</td>
+            <td class="toc-page" href="#top"></td>
+        </tr>
+        <tr>
+            <td>{report.labels.triageStatus}</td>
+            <td class="toc-page" href="#triage"></td>
+        </tr>
+        <tr>
+            <td>{report.labels.recommendations}</td>
+            <td class="toc-page" href="#recommendations"></td>
+        </tr>
+        {/if}
+        {#if report.technical}
+        <tr>
+            <td>{report.labels.technicalDetails}</td>
+            <td class="toc-page" href="#findings"></td>
+        </tr>
+        <tr>
+            <td>{report.labels.appendix}</td>
+            <td class="toc-page" href="#appendix"></td>
+        </tr>
+        {/if}
+    </table>
+</section>
+<div class="page-break"></div>
+{/if}
+
+<section id="metadata" class="section">
+    <h2>{report.labels.scanMetadata}</h2>
+    <table class="kv">
+        <tr>
+            <th>{report.labels.image}</th>
+            <td class="mono">{report.imageReference}</td>
+        </tr>
+        {#if report.imageDigest}
+        <tr>
+            <th>{report.labels.digest}</th>
+            <td class="mono small">{report.imageDigest}</td>
+        </tr>
+        {/if}
+        <tr>
+            <th>{report.labels.scanJob}</th>
+            <td class="mono">{report.scanJobId}</td>
+        </tr>
+        <tr>
+            <th>{report.labels.status}</th>
+            <td>{report.scanStatus}</td>
+        </tr>
+        <tr>
+            <th>{report.labels.scanners}</th>
+            <td>{report.scannerList}</td>
+        </tr>
+        <tr>
+            <th>{report.labels.triggeredBy}</th>
+            <td>{report.triggeredBy}</td>
+        </tr>
+        {#if report.startedAt}
+        <tr>
+            <th>{report.labels.startedAt}</th>
+            <td>{report.startedAt}</td>
+        </tr>
+        {/if}
+        {#if report.finishedAt}
+        <tr>
+            <th>{report.labels.finishedAt}</th>
+            <td>{report.finishedAt}</td>
+        </tr>
+        {/if}
+        <tr>
+            <th>{report.labels.duration}</th>
+            <td>{report.duration}</td>
+        </tr>
+    </table>
+</section>
+
+{#if report.executive}
+<section id="summary" class="section">
+    <h2>{report.labels.executiveSummary}</h2>
+    <div class="summary-grid">
+        <span class="summary-total">
+            <span class="big">{report.totalFindings}</span>
+            <span class="caption">{report.labels.totalFindings}</span>
+        </span>
+    </div>
+
+    <h3>{report.labels.findingsBySeverity}</h3>
+    {#if report.totalFindings == 0}
+    <p class="muted">{report.labels.noFindings}</p>
+    {#else}
+    {#for bar in report.severityBars}
+    <div class="bar-row">
+        <span class="bar-label">{bar.label}</span><span class="bar-track"><span class="bar-fill" style="width: {bar.percent}%; background-color: {bar.color};"></span></span><span class="bar-count">{bar.count}</span>
+    </div>
+    {/for}
+    {/if}
+</section>
+
+<section id="top" class="section">
+    <h2>{report.labels.topFindings}</h2>
+    {#if report.totalFindings == 0}
+    <p class="muted">{report.labels.noFindings}</p>
+    {#else}
+    <ol class="top-list">
+        {#for finding in report.topFindings}
+        <li>
+            <span class="sev {finding.severityCssClass}">{finding.severity}</span>
+            <span class="mono"><strong>{finding.vulnId}</strong></span>
+            <span class="mono"> - {finding.component}{#if finding.hasVersion} @ {finding.version}{/if}</span>
+            {#if finding.hasDetail}
+            <div class="finding-line">{finding.detail}</div>
+            {/if}
+        </li>
+        {/for}
+    </ol>
+    {/if}
+</section>
+
+<section id="triage" class="section">
+    <h2>{report.labels.triageStatus}</h2>
+    <table class="kv">
+        <tr>
+            <th>{report.labels.triageOpen}</th>
+            <td>{report.triageCounts.open}</td>
+        </tr>
+        <tr>
+            <th>{report.labels.triageTriaged}</th>
+            <td>{report.triageCounts.triaged}</td>
+        </tr>
+        <tr>
+            <th>{report.labels.triageResolved}</th>
+            <td>{report.triageCounts.resolved}</td>
+        </tr>
+        <tr>
+            <th>{report.labels.triageIgnored}</th>
+            <td>{report.triageCounts.ignored}</td>
+        </tr>
+    </table>
+</section>
+
+<section id="recommendations" class="section">
+    <h2>{report.labels.recommendations}</h2>
+    <ul class="plain">
+        <li>{report.labels.recommendationCritical}</li>
+        <li>{report.labels.recommendationTriage}</li>
+        <li>{report.labels.recommendationRescan}</li>
+    </ul>
+</section>
+{/if}
+
+{#if report.technical}
+<section id="findings" class="section">
+    <h2>{report.labels.technicalDetails}</h2>
+    {#if report.totalFindings == 0}
+    <p class="muted">{report.labels.noFindings}</p>
+    {#else}
+    {#for group in report.groups}
+    <h3 class="group-title">
+        <span class="sev {group.cssClass}">{group.label}</span>
+        <span class="group-count">({group.findings.size})</span>
+    </h3>
+    <table class="findings">
+        <thead>
+            <tr>
+                <th>{report.labels.vulnerability}</th>
+                <th>{report.labels.packageLabel}</th>
+                <th>{report.labels.installedVersion}</th>
+                <th>{report.labels.scanner}</th>
+                <th>{report.labels.status}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {#for finding in group.findings}
+            <tr>
+                <td class="mono"><strong>{finding.vulnId}</strong></td>
+                <td class="mono">{finding.component}</td>
+                <td class="mono">{#if finding.hasVersion}{finding.version}{#else}-{/if}</td>
+                <td>{finding.scanner}</td>
+                <td>{finding.status}</td>
+            </tr>
+            {#if finding.hasDetail}
+            <tr class="detail-row">
+                <td colspan="5"><span class="detail-label">{report.labels.detail}:</span> {finding.detail}</td>
+            </tr>
+            {/if}
+            {/for}
+        </tbody>
+    </table>
+    {/for}
+    {/if}
+</section>
+
+<section id="appendix" class="section">
+    <h2>{report.labels.appendix}</h2>
+    <h3>{report.labels.rawArtifacts}</h3>
+    <p>{#if report.rawReportAvailable}{report.labels.rawAvailable}{#else}{report.labels.rawUnavailable}{/if}</p>
+</section>
+{/if}
+
+</body>
+</html>

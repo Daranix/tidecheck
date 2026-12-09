@@ -1,0 +1,325 @@
+/* Tidecheck PDF report stylesheet. Print-first: OpenHTMLtoPDF supports CSS 2.1-level layout
+   (tables and blocks, no flexbox or grid). __ACCENT__ is replaced with the configured accent. */
+
+@page {
+    size: A4;
+    margin: 20mm 16mm 18mm 16mm;
+
+    @top-center {
+        content: element(runningHeader);
+    }
+
+    @bottom-left {
+        content: element(runningFooter);
+    }
+
+    @bottom-right {
+        content: counter(page) " / " counter(pages);
+        font-size: 8pt;
+        color: #6b7280;
+    }
+}
+
+@page :first {
+    margin-top: 14mm;
+
+    @top-center {
+        content: none;
+    }
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    font-family: "Helvetica", "Arial", sans-serif;
+    font-size: 9.5pt;
+    line-height: 1.42;
+    color: #111827;
+    margin: 0;
+}
+
+h1 {
+    font-size: 22pt;
+    margin: 4mm 0 2mm 0;
+}
+
+h2 {
+    font-size: 14pt;
+    margin: 8mm 0 3mm 0;
+    padding-bottom: 1.5mm;
+    border-bottom: 1.5pt solid __ACCENT__;
+    page-break-after: avoid;
+}
+
+h3 {
+    font-size: 11pt;
+    margin: 5mm 0 2mm 0;
+    page-break-after: avoid;
+}
+
+p {
+    margin: 1.5mm 0;
+}
+
+.page-break {
+    page-break-after: always;
+}
+
+.section {
+    margin-top: 5mm;
+}
+
+.mono {
+    font-family: "Courier", "Courier New", monospace;
+}
+
+.small {
+    font-size: 8pt;
+}
+
+.muted {
+    color: #6b7280;
+}
+
+/* Running header and footer, painted in the page margin boxes. */
+.running-header {
+    position: running(runningHeader);
+    width: 100%;
+    border-bottom: 0.6pt solid #d1d5db;
+    padding-bottom: 2mm;
+    font-size: 8pt;
+    color: #6b7280;
+}
+
+.running-header .running-title {
+    float: right;
+    color: #374151;
+}
+
+.running-footer {
+    position: running(runningFooter);
+    width: 100%;
+    border-top: 0.6pt solid #d1d5db;
+    padding-top: 1.5mm;
+    font-size: 8pt;
+    color: #6b7280;
+}
+
+/* Cover */
+.cover {
+    padding-top: 38mm;
+}
+
+.cover-logo img {
+    max-height: 24mm;
+    max-width: 70mm;
+}
+
+.wordmark {
+    font-size: 30pt;
+    font-weight: bold;
+    letter-spacing: 1pt;
+    color: __ACCENT__;
+}
+
+.cover h1 {
+    margin-top: 10mm;
+}
+
+.cover-image {
+    font-family: "Courier", "Courier New", monospace;
+    font-size: 11pt;
+    color: #374151;
+}
+
+.cover-meta {
+    margin-top: 30mm;
+    font-size: 9pt;
+    color: #6b7280;
+    border-collapse: collapse;
+}
+
+.cover-meta td {
+    padding: 1mm 6mm 1mm 0;
+    vertical-align: top;
+}
+
+/* Table of contents. href lives on the page-number cell: OpenHTMLtoPDF resolves
+   attr(href) from the element that owns the pseudo-element, and a floated generated box
+   loses that association. */
+.toc-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11pt;
+}
+
+.toc-table td {
+    padding: 2mm 0;
+    border-bottom: 0.4pt dotted #d1d5db;
+}
+
+.toc-table .toc-page {
+    width: 20mm;
+    text-align: right;
+}
+
+.toc-table .toc-page::after {
+    content: target-counter(attr(href), page);
+    font-family: "Courier", "Courier New", monospace;
+    color: #6b7280;
+}
+
+/* Key/value metadata tables */
+.kv {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.kv th {
+    text-align: left;
+    width: 34mm;
+    color: #6b7280;
+    font-weight: normal;
+    padding: 1.2mm 0;
+    vertical-align: top;
+}
+
+.kv td {
+    padding: 1.2mm 0;
+    vertical-align: top;
+    word-wrap: break-word;
+}
+
+/* Severity badges */
+.sev {
+    display: inline-block;
+    color: #ffffff;
+    font-size: 7.5pt;
+    font-weight: bold;
+    padding: 0.6mm 2mm;
+}
+
+.sev-critical { background-color: #b91c1c; }
+.sev-high { background-color: #ea580c; }
+.sev-medium { background-color: #ca8a04; }
+.sev-low { background-color: #2563eb; }
+.sev-info { background-color: #6b7280; }
+.sev-unknown { background-color: #9ca3af; }
+
+/* Severity chart */
+.bar-row {
+    margin: 1.4mm 0;
+}
+
+.bar-label {
+    display: inline-block;
+    width: 26mm;
+    font-size: 8.5pt;
+}
+
+.bar-track {
+    display: inline-block;
+    width: 95mm;
+    height: 4mm;
+    background-color: #e5e7eb;
+    vertical-align: middle;
+}
+
+.bar-fill {
+    display: inline-block;
+    height: 4mm;
+    vertical-align: middle;
+}
+
+.bar-count {
+    margin-left: 2mm;
+    font-family: "Courier", "Courier New", monospace;
+    font-size: 8.5pt;
+}
+
+/* Summary counters */
+.summary-grid {
+    margin: 2mm 0 4mm 0;
+}
+
+.summary-total {
+    display: inline-block;
+    margin-right: 12mm;
+}
+
+.summary-total .big {
+    font-size: 24pt;
+    font-weight: bold;
+    margin-right: 2mm;
+}
+
+.summary-total .caption {
+    color: #6b7280;
+    font-size: 9pt;
+}
+
+/* Findings tables */
+.findings {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 8.5pt;
+    margin-bottom: 3mm;
+}
+
+.findings th {
+    text-align: left;
+    background-color: #f3f4f6;
+    padding: 1.3mm;
+    border-bottom: 0.6pt solid #d1d5db;
+}
+
+.findings td {
+    padding: 1.3mm;
+    border-bottom: 0.4pt solid #e5e7eb;
+    vertical-align: top;
+    word-wrap: break-word;
+}
+
+.findings tr {
+    page-break-inside: avoid;
+}
+
+.findings .detail-row td {
+    color: #4b5563;
+    background-color: #fafafa;
+    font-size: 8pt;
+}
+
+.detail-label {
+    font-weight: bold;
+}
+
+.group-title {
+    margin-top: 6mm;
+}
+
+.group-count {
+    color: #6b7280;
+    font-size: 9pt;
+}
+
+/* Lists */
+ul.plain,
+ol.top-list {
+    padding-left: 5mm;
+    margin: 2mm 0;
+}
+
+ul.plain li,
+ol.top-list li {
+    margin: 1.5mm 0;
+    page-break-inside: avoid;
+}
+
+.top-list .finding-line {
+    margin-top: 0.5mm;
+    color: #4b5563;
+    font-size: 8.5pt;
+}
