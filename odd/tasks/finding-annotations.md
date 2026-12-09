@@ -28,15 +28,15 @@ S10. Tests: fixtures and assertions updated, plus coverage for the migration map
 
 | ID | Specs | Description | Route | Status |
 |----|-------|-------------|-------|--------|
-| T1 | S1,S4 | V2 Flyway migrations (postgresql + sqlite) and entity fields (`ignored`, `note`) for both finding kinds. | inline | pending |
-| T2 | S1,S5 | Triage backend: use case, port, adapter, resource and view switch to ignored/note. | inline | pending |
-| T3 | S1,S5 | Code findings backend: service, resource and view switch to ignored/note. | inline | pending |
-| T4 | S1,S6 | MCP tools and the AI chat tool schemas. | inline | pending |
-| T5 | S7 | Dashboard and scan overview counts use `ignored = false`. | inline | pending |
-| T6 | S8 | Reports: drop the STATUS column, render ignored reasons and notes. | inline | pending |
-| T7 | S9 | Frontend types, store, detail sheet editor, list filter and i18n. | inline | pending |
-| T8 | S10 | Backend unit/integration and frontend unit tests. | inline | pending |
-| T9 | all | Full verification (backend suite + integration test, frontend typecheck/tests/build). | inline | pending |
+| T1 | S1,S4 | V2 Flyway migrations (postgresql + sqlite) and entity fields (`ignored`, `note`) for both finding kinds. | inline | done (6fcfe99) |
+| T2 | S1,S5 | Triage backend: use case, port, adapter, resource and view switch to ignored/note. | inline | done (6fcfe99) |
+| T3 | S1,S5 | Code findings backend: service, resource and view switch to ignored/note. | inline | done (6fcfe99) |
+| T4 | S1,S6 | MCP tools and the AI chat tool schemas. | inline | done (6fcfe99, 2594332) |
+| T5 | S7 | Dashboard and scan overview counts use `ignored = false`. | inline | done (6fcfe99) |
+| T6 | S8 | Reports: drop the STATUS column, render ignored reasons and notes. | inline | done (6fcfe99) |
+| T7 | S9 | Frontend types, store, detail sheet editor, list filter and i18n. | inline | done (2594332) |
+| T8 | S10 | Backend unit/integration and frontend unit tests. | inline | done (6fcfe99, 2594332) |
+| T9 | all | Full verification (backend suite + integration test, frontend typecheck/tests/build). | inline | done (see L5) |
 
 ## Log
 
@@ -50,3 +50,10 @@ L3 (verbatim user request):
 "En toda la aplicacion"
 
 L4 decision: "complete" means the finding triage status everywhere in the app, not job/image/user statuses. It is replaced by the `ignored` flag plus an optional `note`; existing statuses are migrated losslessly as described in S4.
+
+L5 (verification evidence, 2026-12-09):
+- `backend`: `mvn -B test` -> "Tests run: 234, Failures: 0, Errors: 0, Skipped: 0", BUILD SUCCESS (ArchitectureTest included).
+- `backend` integration (SQLite profile classes): `mvn -B test -Pintegration -Dtest=ApiAuthIntegrationTest,ApiCodeAnalysisIntegrationTest,ApiDocsIntegrationTest,ApiMcpIntegrationTest,ApiRegistryIntegrationTest,ApiScanningIntegrationTest,ApiSettingsIntegrationTest,ReportApiIntegrationTest` -> "Tests run: 26, Failures: 0, Errors: 0", BUILD SUCCESS. The SQLite V2 migration is exercised there.
+- Not run: `ApiIntegrationTest` and `OidcFlowIntegrationTest`, which use the Postgres profile and need Docker (unavailable here) -> the Postgres V2 migration is written but not executed in this session.
+- `frontend`: `npm run typecheck` exit 0; `npx vitest run` -> 36 files / 141 tests passed; `npm run build` -> built in 1.84s.
+- Commits: 6fcfe99 (backend), 2594332 (frontend).
