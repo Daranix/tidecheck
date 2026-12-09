@@ -85,3 +85,6 @@ L8 (verification evidence, 2026-12-09):
 - `backend`: `mvn -B test` -> "Tests run: 225, Failures: 0, Errors: 0, Skipped: 0", BUILD SUCCESS (includes ArchitectureTest with 7 rules). `mvn -B verify` was not run to the end; the suite is the same `test` phase plus JaCoCo.
 - `frontend`: `npm run typecheck` exit 0; `npx vitest run` -> 36 files / 140 tests passed; `npm run build` -> built successfully.
 - PDF inspection is automated: the smoke test extracts the text of the executive, technical and combined PDFs and asserts their sections.
+- Runtime smoke with the packaged app (SQLite profile, fresh database): startup OK, admin login 200, `GET /api/settings` returned the branding defaults (`#0f766e`), the report endpoint answered 404 for a missing job and 400 for an unknown type.
+
+L9 (integration coverage, 2026-12-09): added `ReportApiIntegrationTest` (`@QuarkusTest`, SQLite profile) and ran it with `mvn -B test -Pintegration -Dtest=ReportApiIntegrationTest` -> 2 tests passed. It persists an image, a completed scan job and a HIGH finding, downloads the executive, technical and combined PDFs over HTTP and extracts their text with PDFBox. Docker is not needed for the SQLite profile; the default Postgres profile still needs it.
