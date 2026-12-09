@@ -27,6 +27,7 @@ import CodeFileTree from '@/components/codeRepositories/CodeFileTree.vue'
 import CodeRepositoryFormSheet from '@/components/codeRepositories/CodeRepositoryFormSheet.vue'
 import ConfirmDeleteDialog from '@/components/shared/ConfirmDeleteDialog.vue'
 import JobStatusBadge from '@/components/shared/JobStatusBadge.vue'
+import ReportDownloadMenu from '@/components/shared/ReportDownloadMenu.vue'
 import TimestampCell from '@/components/shared/TimestampCell.vue'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -386,7 +387,14 @@ onBeforeUnmount(() => {
                 </button>
               </CollapsibleTrigger>
             </CardTitle>
-            <JobStatusBadge v-if="latestJob" :status="latestJob.status" />
+            <div v-if="latestJob" class="flex items-center gap-2">
+              <ReportDownloadMenu
+                v-if="completedJob"
+                :code-repository-id="codeRepositoryId"
+                :code-analysis-job-id="completedJob.id"
+              />
+              <JobStatusBadge :status="latestJob.status" />
+            </div>
           </CardHeader>
           <CollapsibleContent>
             <CardContent class="flex flex-col gap-5">
@@ -767,18 +775,24 @@ onBeforeUnmount(() => {
                     {{ findingTotal(job.findingCounts) }}
                   </TableCell>
                   <TableCell class="text-right">
-                    <RouterLink
-                      :to="{
-                        name: 'code-findings',
-                        params: { id: codeRepositoryId, scanId: job.id },
-                      }"
-                      :class="buttonVariants({ variant: 'outline', size: 'sm' })"
-                      :data-testid="`analysis-findings-${job.id}`"
-                      :aria-label="t('codeRepositories.codeAnalysisViewFindings', { id: job.id })"
-                    >
-                      <ShieldAlert data-icon="inline-start" aria-hidden="true" />
-                      {{ t('codeRepositories.viewFindings') }}
-                    </RouterLink>
+                    <div class="flex items-center justify-end gap-2">
+                      <RouterLink
+                        :to="{
+                          name: 'code-findings',
+                          params: { id: codeRepositoryId, scanId: job.id },
+                        }"
+                        :class="buttonVariants({ variant: 'outline', size: 'sm' })"
+                        :data-testid="`analysis-findings-${job.id}`"
+                        :aria-label="t('codeRepositories.codeAnalysisViewFindings', { id: job.id })"
+                      >
+                        <ShieldAlert data-icon="inline-start" aria-hidden="true" />
+                        {{ t('codeRepositories.viewFindings') }}
+                      </RouterLink>
+                      <ReportDownloadMenu
+                        :code-repository-id="codeRepositoryId"
+                        :code-analysis-job-id="job.id"
+                      />
+                    </div>
                   </TableCell>
                 </TableRow>
               </TableBody>

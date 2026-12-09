@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { downloadScanReport, REPORT_TYPES, reportUrl } from '@/api/reports'
+import { codeReportUrl, downloadScanReport, REPORT_TYPES, reportUrl } from '@/api/reports'
 
 describe('reports api', () => {
   afterEach(() => {
@@ -10,6 +10,12 @@ describe('reports api', () => {
   it('builds the report URL with type and locale', () => {
     expect(reportUrl('scan 123', 'technical', 'es')).toBe(
       '/api/scans/scan%20123/report?type=technical&locale=es',
+    )
+  })
+
+  it('builds the code analysis report URL', () => {
+    expect(codeReportUrl('repo-1', 'job 2', 'executive', 'en')).toBe(
+      '/api/code-repositories/repo-1/code-analysis/job%202/report?type=executive&locale=en',
     )
   })
 

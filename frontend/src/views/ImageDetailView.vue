@@ -3,7 +3,6 @@ import {
   AlertCircle,
   ArrowLeft,
   Container,
-  Download,
   History,
   Play,
   ShieldAlert,
@@ -17,7 +16,6 @@ import { computed, onMounted, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import { apiFetch } from '@/api/client'
-import { downloadScanReport, REPORT_TYPES, type ReportType } from '@/api/reports'
 import {
   normalizePageView,
   type FindingStatus,
@@ -31,6 +29,7 @@ import DonutChart, { type DonutSegment } from '@/components/charts/DonutChart.vu
 import HorizontalBarChart, { type HorizontalBarItem } from '@/components/charts/HorizontalBarChart.vue'
 import TriggerScanSheet from '@/components/images/TriggerScanSheet.vue'
 import JobStatusBadge from '@/components/shared/JobStatusBadge.vue'
+import ReportDownloadMenu from '@/components/shared/ReportDownloadMenu.vue'
 import ScanDiagnostics from '@/components/shared/ScanDiagnostics.vue'
 import SeverityBadge from '@/components/shared/SeverityBadge.vue'
 import SortableTableHead from '@/components/shared/SortableTableHead.vue'
@@ -41,12 +40,6 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
@@ -61,7 +54,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import FindingDetailSheet from '@/components/vulnerabilities/FindingDetailSheet.vue'
 import { useAsyncData } from '@/composables/useAsyncData'
 import { usePagination } from '@/composables/usePagination'
-import { useTidecheckI18n, type MessageKey } from '@/i18n'
+import { useTidecheckI18n } from '@/i18n'
 import { useScanLogs } from '@/composables/useScanLogs'
 import { useDomainLabels } from '@/i18n/domain'
 import {
@@ -106,7 +99,7 @@ const findings = useFindingsStore()
 const images = useImagesStore()
 const scans = useScansStore()
 const settings = useSettingsStore()
-const { t, n, locale } = useTidecheckI18n()
+const { t, n } = useTidecheckI18n()
 const { severityLabels, findingStatusLabels } = useDomainLabels()
 
 const imageId = computed(() => String(route.params.id))
@@ -120,13 +113,6 @@ const activeTab = shallowRef<'scans' | 'vulnerabilities'>(
 const scanSheetOpen = shallowRef(false)
 const clearingHistory = shallowRef(false)
 const selectedScanId = shallowRef<string | null>(null)
-const downloadingReport = shallowRef<ReportType | null>(null)
-
-const REPORT_TYPE_LABELS: Record<ReportType, MessageKey> = {
-  executive: 'reports.types.executive',
-  technical: 'reports.types.technical',
-  combined: 'reports.types.combined',
-}
 
 const findingsTotalItems = shallowRef(0)
 
@@ -462,19 +448,6 @@ function closeScanDetail(): void {
   selectedScanId.value = null
 }
 
-async function downloadReport(type: ReportType): Promise<void> {
-  const scan = selectedScan.value
-  if (!scan || downloadingReport.value) return
-  downloadingReport.value = type
-  try {
-    await downloadScanReport(scan.id, type, locale.value)
-  } catch (cause) {
-    toast.error(cause instanceof Error ? cause.message : t('reports.downloadFailed'))
-  } finally {
-    downloadingReport.value = null
-  }
-}
-
 async function clearHistory(): Promise<void> {
   if (!imageId.value || clearingHistory.value) return
   clearingHistory.value = true
@@ -781,29 +754,7 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
               </Badge>
             </div>
             <div class="flex items-center gap-1">
-              <DropdownMenu>
-                <DropdownMenuTrigger as-child>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    :disabled="downloadingReport !== null"
-                  >
-                    <Download data-icon="inline-start" aria-hidden="true" />
-                    {{ t('reports.download') }}
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem
-                    v-for="type in REPORT_TYPES"
-                    :key="type"
-                    :disabled="downloadingReport !== null"
-                    @select="downloadReport(type)"
-                  >
-                    {{ t(REPORT_TYPE_LABELS[type]) }}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <ReportDownloadMenu :scan-id="selectedScan.id" />
               <Button
                 type="button"
                 variant="ghost"

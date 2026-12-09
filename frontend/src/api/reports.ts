@@ -2,22 +2,50 @@ export type ReportType = 'executive' | 'technical' | 'combined'
 
 export const REPORT_TYPES: readonly ReportType[] = ['executive', 'technical', 'combined']
 
-/** URL of the on-demand PDF report of one scan job. */
-export function reportUrl(scanId: string, type: ReportType, locale: string): string {
-  const params = new URLSearchParams({ type, locale })
-  return `/api/scans/${encodeURIComponent(scanId)}/report?${params.toString()}`
+function reportQuery(type: ReportType, locale: string): string {
+  return new URLSearchParams({ type, locale }).toString()
 }
 
-/**
- * Downloads the PDF report. Uses a bare fetch (the JSON client cannot read a binary
- * body), rotating the refresh cookie once on a 401 like the rest of the app.
- */
+/** URL of the on-demand PDF report of one scan job. */
+export function reportUrl(scanId: string, type: ReportType, locale: string): string {
+  return `/api/scans/${encodeURIComponent(scanId)}/report?${reportQuery(type, locale)}`
+}
+
+/** URL of the on-demand PDF report of one code analysis job. */
+export function codeReportUrl(
+  codeRepositoryId: string,
+  codeAnalysisJobId: string,
+  type: ReportType,
+  locale: string,
+): string {
+  return `/api/code-repositories/${encodeURIComponent(codeRepositoryId)}/code-analysis/${encodeURIComponent(codeAnalysisJobId)}/report?${reportQuery(type, locale)}`
+}
+
 export async function downloadScanReport(
   scanId: string,
   type: ReportType,
   locale: string,
 ): Promise<void> {
-  const url = reportUrl(scanId, type, locale)
+  await downloadPdf(reportUrl(scanId, type, locale), `tidecheck-${type}-report-${scanId}.pdf`)
+}
+
+export async function downloadCodeAnalysisReport(
+  codeRepositoryId: string,
+  codeAnalysisJobId: string,
+  type: ReportType,
+  locale: string,
+): Promise<void> {
+  await downloadPdf(
+    codeReportUrl(codeRepositoryId, codeAnalysisJobId, type, locale),
+    `tidecheck-code-${type}-report-${codeAnalysisJobId}.pdf`,
+  )
+}
+
+/**
+ * Downloads a PDF. Uses a bare fetch (the JSON client cannot read a binary body),
+ * rotating the refresh cookie once on a 401 like the rest of the app.
+ */
+async function downloadPdf(url: string, filename: string): Promise<void> {
   let response = await fetch(url, { credentials: 'include' })
   if (response.status === 401) {
     const refreshed = await fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' })
@@ -37,7 +65,7 @@ export async function downloadScanReport(
     }
     throw new Error(message)
   }
-  triggerDownload(await response.blob(), `tidecheck-${type}-report-${scanId}.pdf`)
+  triggerDownload(await response.blob(), filename)
 }
 
 function triggerDownload(blob: Blob, filename: string): void {
