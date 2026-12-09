@@ -320,7 +320,7 @@ async function confirmDelete(): Promise<void> {
                     size="icon-sm"
                     class="text-destructive hover:text-destructive"
                     :aria-label="t('users.delete')"
-                    :title="t('users.delete')"
+                    :tooltip="t('users.delete')"
                     @click="askDelete(user)"
                   >
                     <Trash2 aria-hidden="true" />

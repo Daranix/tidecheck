@@ -235,7 +235,7 @@ function isFailed(item: ImageScanOverviewView): boolean {
                     variant="ghost"
                     size="icon-sm"
                     :aria-label="t('scans.openHistory', { reference: item.reference })"
-                    :title="t('scans.history')"
+                    :tooltip="t('scans.history')"
                     @click="emit('history', item)"
                   >
                     <History aria-hidden="true" />
@@ -245,7 +245,7 @@ function isFailed(item: ImageScanOverviewView): boolean {
                     variant="outline"
                     size="icon-sm"
                     :aria-label="t('scans.startScan', { reference: item.reference })"
-                    :title="t('scans.scanNow')"
+                    :tooltip="t('scans.scanNow')"
                     @click="emit('scan', item)"
                   >
                     <Play aria-hidden="true" />
@@ -274,9 +274,9 @@ function isFailed(item: ImageScanOverviewView): boolean {
               {{ item.reference }}
             </RouterLink>
             <span class="font-mono text-[10px] tracking-wide text-muted-foreground">
-              {{ item.architecture }} · {{ sourceLabel(item) }}
+              {{ item.architecture }} Â· {{ sourceLabel(item) }}
               <template v-if="item.scanCount > 0">
-                · {{ item.scanCount }} {{ t('scans.scanCount') }}
+                Â· {{ item.scanCount }} {{ t('scans.scanCount') }}
               </template>
             </span>
           </div>
@@ -308,7 +308,7 @@ function isFailed(item: ImageScanOverviewView): boolean {
               variant="ghost"
               size="icon-sm"
               :aria-label="t('scans.openHistory', { reference: item.reference })"
-              :title="t('scans.history')"
+              :tooltip="t('scans.history')"
               @click="emit('history', item)"
             >
               <History aria-hidden="true" />
@@ -318,7 +318,7 @@ function isFailed(item: ImageScanOverviewView): boolean {
               variant="outline"
               size="icon-sm"
               :aria-label="t('scans.startScan', { reference: item.reference })"
-              :title="t('scans.scanNow')"
+              :tooltip="t('scans.scanNow')"
               @click="emit('scan', item)"
             >
               <Play aria-hidden="true" />

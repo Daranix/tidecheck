@@ -383,7 +383,7 @@ async function confirmDelete(): Promise<void> {
                   variant="ghost"
                   size="icon-sm"
                   :aria-label="t('registries.discover')"
-                  :title="t('registries.discover')"
+                  :tooltip="t('registries.discover')"
                   @click.stop="openCatalog(repo)"
                 >
                   <Radar aria-hidden="true" />
@@ -393,7 +393,7 @@ async function confirmDelete(): Promise<void> {
                   variant="ghost"
                   size="icon-sm"
                   :aria-label="t('registries.edit')"
-                  :title="t('registries.edit')"
+                  :tooltip="t('registries.edit')"
                   @click.stop="openEdit(repo)"
                 >
                   <Pencil aria-hidden="true" />
@@ -404,7 +404,7 @@ async function confirmDelete(): Promise<void> {
                   size="icon-sm"
                   class="text-destructive hover:text-destructive"
                   :aria-label="t('registries.remove')"
-                  :title="t('registries.remove')"
+                  :tooltip="t('registries.remove')"
                   @click.stop="askDelete(repo)"
                 >
                   <Trash2 aria-hidden="true" />

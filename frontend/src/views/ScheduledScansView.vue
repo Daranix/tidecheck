@@ -363,7 +363,7 @@ async function confirmDelete(): Promise<void> {
                   variant="ghost"
                   size="icon-sm"
                   :aria-label="t('schedules.edit')"
-                  :title="t('schedules.edit')"
+                  :tooltip="t('schedules.edit')"
                   @click="openEdit(schedule)"
                 >
                   <Pencil aria-hidden="true" />
@@ -374,7 +374,7 @@ async function confirmDelete(): Promise<void> {
                   size="icon-sm"
                   class="text-destructive hover:text-destructive"
                   :aria-label="t('common.remove')"
-                  :title="t('common.remove')"
+                  :tooltip="t('common.remove')"
                   @click="askDelete(schedule)"
                 >
                   <Trash2 aria-hidden="true" />

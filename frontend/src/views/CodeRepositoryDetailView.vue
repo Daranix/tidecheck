@@ -547,7 +547,7 @@ onBeforeUnmount(() => {
                   <span class="truncate font-medium text-foreground">{{ segment.language }}</span>
                 </span>
                 <span class="shrink-0 tabular-nums text-muted-foreground">
-                  {{ formatCount(segment.files) }} · {{ formatCount(segment.lines) }} ·
+                  {{ formatCount(segment.files) }} Â· {{ formatCount(segment.lines) }} Â·
                   {{ segment.share }}%
                 </span>
               </li>
@@ -723,7 +723,7 @@ onBeforeUnmount(() => {
                   size="sm"
                   class="text-destructive hover:text-destructive"
                   :disabled="oldScanCount === 0"
-                  :title="t('codeRepositories.clearOldScansHint')"
+                  :tooltip="t('codeRepositories.clearOldScansHint')"
                   data-testid="clear-old-scans"
                   @click="clearOldScansOpen = true"
                 >

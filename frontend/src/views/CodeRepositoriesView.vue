@@ -321,7 +321,7 @@ async function confirmDelete(): Promise<void> {
                   variant="ghost"
                   size="icon-sm"
                   :aria-label="t('codeRepositories.edit')"
-                  :title="t('codeRepositories.edit')"
+                  :tooltip="t('codeRepositories.edit')"
                   @click.stop="openEdit(repository)"
                 >
                   <Pencil aria-hidden="true" />
@@ -332,7 +332,7 @@ async function confirmDelete(): Promise<void> {
                   size="icon-sm"
                   class="text-destructive hover:text-destructive"
                   :aria-label="t('common.remove')"
-                  :title="t('common.remove')"
+                  :tooltip="t('common.remove')"
                   @click.stop="askDelete(repository)"
                 >
                   <Trash2 aria-hidden="true" />
