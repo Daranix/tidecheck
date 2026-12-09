@@ -54,7 +54,8 @@ class EntityMapperTest {
         finding.component = "openssl";
         finding.version = "3.0.1";
         finding.detail = "example";
-        finding.status = Finding.Status.OPEN;
+        finding.ignored = true;
+        finding.note = "accepted risk";
         finding.createdAt = Instant.parse("2026-11-18T10:00:00Z");
 
         var view = mapper.toFindingView(finding);
@@ -67,7 +68,8 @@ class EntityMapperTest {
         assertEquals("openssl", view.component());
         assertEquals("3.0.1", view.version());
         assertEquals("example", view.detail());
-        assertEquals(Finding.Status.OPEN, view.status());
+        assertEquals(true, view.ignored());
+        assertEquals("accepted risk", view.note());
         assertEquals(finding.createdAt, view.createdAt());
     }
 

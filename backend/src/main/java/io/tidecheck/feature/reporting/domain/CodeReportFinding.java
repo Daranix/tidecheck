@@ -11,16 +11,20 @@ public record CodeReportFinding(
         int endLine,
         String message,
         String codeSnippet,
-        String status) implements ReportItem {
+        boolean ignored,
+        String note) implements ReportItem {
 
     public CodeReportFinding {
         severity = severity == null ? Severity.UNKNOWN : severity;
-        status = status == null || status.isBlank() ? "OPEN" : status;
         filePath = filePath == null ? "" : filePath;
     }
 
     public boolean hasSnippet() {
         return codeSnippet != null && !codeSnippet.isBlank();
+    }
+
+    public boolean hasNote() {
+        return note != null && !note.isBlank();
     }
 
     public String location() {

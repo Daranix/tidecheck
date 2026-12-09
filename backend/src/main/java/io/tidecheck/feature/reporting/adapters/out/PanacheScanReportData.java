@@ -50,7 +50,8 @@ public class PanacheScanReportData implements ScanReportDataPort {
                 finding.component,
                 finding.version,
                 finding.detail,
-                finding.status == null ? null : finding.status.name());
+                finding.ignored,
+                finding.note);
     }
 
     private static String nullToEmpty(String value) {

@@ -54,7 +54,8 @@ public class PanacheCodeReportData implements CodeReportDataPort {
                 finding.endLine == null ? 0 : finding.endLine,
                 finding.message,
                 finding.codeSnippet,
-                finding.status == null ? null : finding.status.name());
+                finding.ignored,
+                finding.note);
     }
 
     private static String nullToEmpty(String value) {

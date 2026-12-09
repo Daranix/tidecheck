@@ -53,9 +53,8 @@ public class ScanOverviewService {
         List<Object[]> findingRows = Finding.getEntityManager()
                 .createQuery(
                         "select j.imageId, f.severity, count(f) from Finding f, ScanJob j "
-                                + "where f.scanJobId = j.id and f.status = :status group by j.imageId, f.severity",
+                                + "where f.scanJobId = j.id and f.ignored = false group by j.imageId, f.severity",
                         Object[].class)
-                .setParameter("status", Finding.Status.OPEN)
                 .getResultList();
         Map<UUID, long[]> vulnCounts = new HashMap<>();
         for (Object[] row : findingRows) {

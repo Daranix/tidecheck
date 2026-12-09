@@ -268,7 +268,6 @@ public class CodeAnalysisService {
                     finding.endLine = result.endLine();
                     finding.message = result.message();
                     finding.codeSnippet = result.codeSnippet();
-                    finding.status = Finding.Status.OPEN;
                     finding.createdAt = Instant.now();
                     finding.persist();
                 }

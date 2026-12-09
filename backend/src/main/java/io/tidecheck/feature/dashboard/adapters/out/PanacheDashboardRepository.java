@@ -30,9 +30,8 @@ public class PanacheDashboardRepository implements DashboardQueryPort {
     public Map<Finding.Severity, Long> openFindingsBySeverity() {
         List<Object[]> rows = Finding.getEntityManager()
                 .createQuery(
-                        "select f.severity, count(f) from Finding f where f.status = :status group by f.severity",
+                        "select f.severity, count(f) from Finding f where f.ignored = false group by f.severity",
                         Object[].class)
-                .setParameter("status", Finding.Status.OPEN)
                 .getResultList();
         return DashboardAggregates.severityCounts(rows);
     }
@@ -44,13 +43,13 @@ public class PanacheDashboardRepository implements DashboardQueryPort {
 
     @Override
     public long openFindings() {
-        return Finding.count("status", Finding.Status.OPEN);
+        return Finding.count("ignored", false);
     }
 
     @Override
     public long criticalOpenFindings() {
-        return Finding.count("severity = ?1 and status = ?2",
-                Finding.Severity.CRITICAL, Finding.Status.OPEN);
+        return Finding.count("severity = ?1 and ignored = ?2",
+                Finding.Severity.CRITICAL, false);
     }
 
     @Override

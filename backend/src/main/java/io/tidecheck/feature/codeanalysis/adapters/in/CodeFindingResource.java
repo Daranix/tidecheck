@@ -5,7 +5,7 @@ import io.tidecheck.feature.scanning.domain.Severity;
 import io.tidecheck.api.ErrorResponse;
 import io.tidecheck.api.PageView;
 import io.tidecheck.api.PageQueryParams;
-import io.tidecheck.api.StatusRequest;
+import io.tidecheck.api.TriageRequest;
 import io.tidecheck.feature.codeanalysis.application.CodeFindingService;
 import io.tidecheck.feature.codeanalysis.domain.CodeFindingView;
 import io.tidecheck.domain.Finding;
@@ -42,13 +42,13 @@ public class CodeFindingResource {
     @APIResponse(responseCode = "200", description = "Paginated code repository findings", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = PageView.class)))
     public PageView<CodeFindingView> search(
             @QueryParam("severity") String severity,
-            @QueryParam("status") String status,
+            @QueryParam("ignored") Boolean ignored,
             @QueryParam("codeRepositoryId") UUID codeRepositoryId,
             @QueryParam("q") String query,
             @BeanParam @Valid PageQueryParams page) {
         return codeFindingService.search(
                 parseSeverity(severity),
-                parseStatus(status),
+                ignored,
                 codeRepositoryId,
                 query,
                 page.page(),
@@ -56,18 +56,18 @@ public class CodeFindingResource {
     }
 
     @PATCH
-    @Path("/{id}/status")
+    @Path("/{id}/triage")
     @Consumes(MediaType.APPLICATION_JSON)
-    @Operation(summary = "Update code repository finding triage status")
-    @APIResponse(responseCode = "204", description = "Triage status updated")
+    @Operation(summary = "Update code repository finding triage", description = "Marks a finding as ignored and/or stores an optional note justifying it.")
+    @APIResponse(responseCode = "204", description = "Triage updated")
     @APIResponse(responseCode = "404", description = "Code finding not found", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ErrorResponse.class)))
-    public Response setStatus(
+    public Response updateTriage(
             @PathParam("id") UUID id,
-            @Valid StatusRequest request) {
-        if (request == null || request.status() == null || request.status().isBlank()) {
-            throw new IllegalArgumentException("status is required");
+            @Valid TriageRequest request) {
+        if (request == null || request.isEmpty()) {
+            throw new IllegalArgumentException("ignored or note is required");
         }
-        return codeFindingService.setStatus(id, parseStatus(request.status()))
+        return codeFindingService.updateTriage(id, request.ignored(), request.note())
                 ? Response.noContent().build()
                 : Response.status(Response.Status.NOT_FOUND)
                         .type(MediaType.APPLICATION_JSON_TYPE)
@@ -83,17 +83,6 @@ public class CodeFindingResource {
             return Finding.Severity.valueOf(value.trim().toUpperCase());
         } catch (IllegalArgumentException exception) {
             throw new IllegalArgumentException("Unknown severity: " + value, exception);
-        }
-    }
-
-    private static Finding.Status parseStatus(String value) {
-        if (value == null || value.isBlank()) {
-            return null;
-        }
-        try {
-            return Finding.Status.valueOf(value.trim().toUpperCase());
-        } catch (IllegalArgumentException exception) {
-            throw new IllegalArgumentException("Unknown status: " + value, exception);
         }
     }
 }

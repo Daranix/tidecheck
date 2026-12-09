@@ -37,9 +37,12 @@ public class CodeAnalysisFinding extends IdentityEntity {
     @Column(name = "code_snippet", length = 500)
     public String codeSnippet;
 
-    @Enumerated(EnumType.STRING)
+    /** Accepted risk marker: informational only, it never removes the finding from a report. */
     @Column(nullable = false)
-    public Finding.Status status = Finding.Status.OPEN;
+    public boolean ignored = false;
+
+    /** Optional free-text note, used as the justification when a finding is ignored. */
+    public String note;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     public Instant createdAt = Instant.now();

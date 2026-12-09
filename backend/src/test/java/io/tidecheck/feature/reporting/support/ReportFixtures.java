@@ -35,12 +35,13 @@ public final class ReportFixtures {
                 List.of(
                         new ReportFinding(
                                 "CVE-2024-0001", Severity.CRITICAL, "trivy", "openssl", "3.0.1",
-                                "Heap overflow in the TLS handshake", "OPEN"),
+                                "Heap overflow in the TLS handshake", false, null),
                         new ReportFinding(
                                 "CVE-2024-0002", Severity.HIGH, "grype", "zlib", "1.2.13",
-                                "Out-of-bounds read while inflating", "TRIAGED"),
+                                "Out-of-bounds read while inflating", false, "upstream fix pending"),
                         new ReportFinding(
-                                "CVE-2024-0003", Severity.LOW, "grype", "zlib", null, null, "IGNORED")));
+                                "CVE-2024-0003", Severity.LOW, "grype", "zlib", null, null,
+                                true, "accepted risk: not reachable")));
     }
 
     public static CodeReportSource codeSource() {
@@ -66,7 +67,8 @@ public final class ReportFixtures {
                                 12,
                                 "Avoid XML parsing without protections",
                                 "DocumentBuilderFactory.newInstance();",
-                                "OPEN"),
+                                false,
+                                null),
                         new CodeReportFinding(
                                 "javascript.lang.security.audit.no-eval",
                                 Severity.LOW,
@@ -75,7 +77,8 @@ public final class ReportFixtures {
                                 4,
                                 "Avoid dynamic evaluation",
                                 null,
-                                "TRIAGED")));
+                                true,
+                                "accepted risk: sandboxed input")));
     }
 
     public static Branding branding() {

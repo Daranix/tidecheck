@@ -2,7 +2,6 @@ package io.tidecheck.feature.triage.adapters.out;
 
 import io.tidecheck.feature.scanning.domain.ScanFindingPage;
 import java.util.UUID;
-import io.tidecheck.feature.scanning.domain.Severity;
 import io.tidecheck.domain.Finding;
 import io.tidecheck.feature.triage.domain.FindingPage;
 import io.tidecheck.feature.triage.domain.FindingView;
@@ -25,13 +24,14 @@ public class PanacheFindingRepository implements FindingRepositoryPort {
     @Override
     public List<FindingView> search(
             Finding.Severity severity,
-            Finding.Status status,
+            Boolean ignored,
             UUID imageId,
             UUID scanJobId,
             String query,
             String sortBy,
             String sortDir) {
-        return findingService.search(severity, status, imageId, scanJobId, query, sortBy, sortDir).stream()
+        return findingService.search(severity, ignored, imageId, scanJobId, query, sortBy, sortDir)
+                .stream()
                 .map(mapper::toFindingView)
                 .toList();
     }
@@ -39,7 +39,7 @@ public class PanacheFindingRepository implements FindingRepositoryPort {
     @Override
     public FindingPage searchPage(
             Finding.Severity severity,
-            Finding.Status status,
+            Boolean ignored,
             UUID imageId,
             UUID scanJobId,
             String query,
@@ -48,14 +48,14 @@ public class PanacheFindingRepository implements FindingRepositoryPort {
             int page,
             int size) {
         ScanFindingPage result = findingService.searchPage(
-                severity, status, imageId, scanJobId, query, sortBy, sortDir, page, size);
+                severity, ignored, imageId, scanJobId, query, sortBy, sortDir, page, size);
         return new FindingPage(
                 result.items().stream().map(mapper::toFindingView).toList(),
                 result.totalItems());
     }
 
     @Override
-    public boolean updateStatus(UUID findingId, Finding.Status status) {
-        return findingService.updateStatus(findingId, status);
+    public boolean updateTriage(UUID findingId, Boolean ignored, String note) {
+        return findingService.updateTriage(findingId, ignored, note);
     }
 }

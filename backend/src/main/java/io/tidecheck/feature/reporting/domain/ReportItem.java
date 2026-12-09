@@ -7,5 +7,7 @@ public interface ReportItem {
 
     Severity severity();
 
-    String status();
+    boolean ignored();
+
+    String note();
 }

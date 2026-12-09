@@ -29,14 +29,14 @@ public class CodeFindingService {
 
     public PageView<CodeFindingView> search(
             Finding.Severity severity,
-            Finding.Status status,
+            Boolean ignored,
             UUID codeRepositoryId,
             String query,
             Integer page,
             Integer size) {
         int resolvedPage = PageView.normalizePage(page);
         int resolvedSize = PageView.normalizeSize(size);
-        QueryParts parts = queryParts(severity, status, codeRepositoryId, query);
+        QueryParts parts = queryParts(severity, ignored, codeRepositoryId, query);
 
         TypedQuery<Long> countQuery = entityManager.createQuery(
                 "select count(f) from CodeAnalysisFinding f where " + parts.where(), Long.class);
@@ -63,12 +63,18 @@ public class CodeFindingService {
     }
 
     @Transactional
-    public boolean setStatus(UUID findingId, Finding.Status status) {
+    public boolean updateTriage(UUID findingId, Boolean ignored, String note) {
         CodeAnalysisFinding finding = CodeAnalysisFinding.findById(findingId);
         if (finding == null) {
             return false;
         }
-        finding.status = status;
+        if (ignored != null) {
+            finding.ignored = ignored;
+        }
+        if (note != null) {
+            String normalized = note.trim();
+            finding.note = normalized.isEmpty() ? null : normalized;
+        }
         return true;
     }
 
@@ -111,14 +117,15 @@ public class CodeFindingService {
                     finding.endLine,
                     finding.message,
                     finding.codeSnippet,
-                    finding.status,
+                    finding.ignored,
+                    finding.note,
                     finding.createdAt);
         }).toList();
     }
 
     private static QueryParts queryParts(
             Finding.Severity severity,
-            Finding.Status status,
+            Boolean ignored,
             UUID codeRepositoryId,
             String query) {
         List<String> filters = new ArrayList<>();
@@ -128,9 +135,9 @@ public class CodeFindingService {
             filters.add("f.severity = :severity");
             parameters.put("severity", severity.name());
         }
-        if (status != null) {
-            filters.add("f.status = :status");
-            parameters.put("status", status);
+        if (ignored != null) {
+            filters.add("f.ignored = :ignored");
+            parameters.put("ignored", ignored);
         }
         if (codeRepositoryId != null) {
             filters.add("f.jobId in (select j.id from CodeAnalysisJob j"

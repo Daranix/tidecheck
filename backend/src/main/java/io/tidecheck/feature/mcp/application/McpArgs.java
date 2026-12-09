@@ -89,17 +89,6 @@ public final class McpArgs {
         }
     }
 
-    public static Finding.Status status(String value) {
-        if (value == null || value.isBlank()) {
-            return null;
-        }
-        try {
-            return Finding.Status.valueOf(value.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException exception) {
-            throw new IllegalArgumentException("Unknown status: " + value, exception);
-        }
-    }
-
     public static String truncate(String value, int max) {
         return value.length() <= max ? value : value.substring(0, max);
     }

@@ -1,7 +1,6 @@
 package io.tidecheck.feature.triage.application;
 
 import java.util.UUID;
-import io.tidecheck.feature.scanning.domain.Severity;
 import io.tidecheck.domain.Finding;
 import io.tidecheck.feature.triage.domain.FindingPage;
 import io.tidecheck.feature.triage.domain.FindingView;
@@ -21,46 +20,32 @@ public class TriageApplicationService implements TriageUseCase {
     @Override
     public List<FindingView> search(
             Finding.Severity severity,
-            Finding.Status status,
+            Boolean ignored,
             UUID imageId,
             UUID scanJobId,
             String query,
             String sortBy,
             String sortDir) {
-        return findings.search(severity, status, imageId, scanJobId, query, sortBy, sortDir);
+        return findings.search(severity, ignored, imageId, scanJobId, query, sortBy, sortDir);
     }
 
     @Override
-
     public FindingPage searchPage(
-
             Finding.Severity severity,
-
-            Finding.Status status,
-
+            Boolean ignored,
             UUID imageId,
-
             UUID scanJobId,
-
             String query,
-
             String sortBy,
-
             String sortDir,
-
             int page,
-
             int size) {
-
-        return findings.searchPage(severity, status, imageId, scanJobId, query, sortBy, sortDir, page, size);
-
+        return findings.searchPage(
+                severity, ignored, imageId, scanJobId, query, sortBy, sortDir, page, size);
     }
 
-
-
     @Override
-
-    public boolean setStatus(UUID findingId, Finding.Status status) {
-        return findings.updateStatus(findingId, status);
+    public boolean updateTriage(UUID findingId, Boolean ignored, String note) {
+        return findings.updateTriage(findingId, ignored, note);
     }
 }

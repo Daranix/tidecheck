@@ -37,44 +37,50 @@ public class FindingService {
     }
 
     @Transactional
-    public boolean updateStatus(UUID findingId, Finding.Status status) {
+    public boolean updateTriage(UUID findingId, Boolean ignored, String note) {
         Finding finding = Finding.findById(findingId);
         if (finding == null) {
             return false;
         }
-        finding.status = status;
+        if (ignored != null) {
+            finding.ignored = ignored;
+        }
+        if (note != null) {
+            String normalized = note.trim();
+            finding.note = normalized.isEmpty() ? null : normalized;
+        }
         finding.updatedAt = Instant.now();
         return true;
     }
 
-    public List<Finding> search(Finding.Severity severity, Finding.Status status, UUID imageId) {
-        return query(severity, status, imageId, null, null, null, null).list();
+    public List<Finding> search(Finding.Severity severity, Boolean ignored, UUID imageId) {
+        return query(severity, ignored, imageId, null, null, null, null).list();
     }
 
     public List<Finding> search(
             Finding.Severity severity,
-            Finding.Status status,
+            Boolean ignored,
             UUID imageId,
             String sortBy,
             String sortDir) {
-        return query(severity, status, imageId, null, null, sortBy, sortDir).list();
+        return query(severity, ignored, imageId, null, null, sortBy, sortDir).list();
     }
 
     public List<Finding> search(
             Finding.Severity severity,
-            Finding.Status status,
+            Boolean ignored,
             UUID imageId,
             UUID scanJobId,
             String q,
             String sortBy,
             String sortDir) {
-        return query(severity, status, imageId, scanJobId, q, sortBy, sortDir).list();
+        return query(severity, ignored, imageId, scanJobId, q, sortBy, sortDir).list();
     }
 
     /** Filters, sorts and pages in the database; the caller never materializes the full table. */
     public ScanFindingPage searchPage(
             Finding.Severity severity,
-            Finding.Status status,
+            Boolean ignored,
             UUID imageId,
             UUID scanJobId,
             String q,
@@ -82,7 +88,7 @@ public class FindingService {
             String sortDir,
             int page,
             int size) {
-        PanacheQuery<Finding> query = query(severity, status, imageId, scanJobId, q, sortBy, sortDir);
+        PanacheQuery<Finding> query = query(severity, ignored, imageId, scanJobId, q, sortBy, sortDir);
         long totalItems = query.count();
         List<Finding> items = query.page(Page.of(Math.max(0, page - 1), Math.max(1, size))).list();
         return new ScanFindingPage(items, totalItems);
@@ -90,7 +96,7 @@ public class FindingService {
 
     private PanacheQuery<Finding> query(
             Finding.Severity severity,
-            Finding.Status status,
+            Boolean ignored,
             UUID imageId,
             UUID scanJobId,
             String q,
@@ -102,9 +108,9 @@ public class FindingService {
             where.append(" and severity = ?").append(parameters.size() + 1);
             parameters.add(severity);
         }
-        if (status != null) {
-            where.append(" and status = ?").append(parameters.size() + 1);
-            parameters.add(status);
+        if (ignored != null) {
+            where.append(" and ignored = ?").append(parameters.size() + 1);
+            parameters.add(ignored);
         }
         if (imageId != null) {
             where.append(" and scanJobId in (select id from ScanJob where imageId = ?")
@@ -129,7 +135,7 @@ public class FindingService {
             case "severity" -> "severity";
             case "component" -> "component";
             case "scanner" -> "scanner";
-            case "status" -> "status";
+            case "ignored" -> "ignored";
             case "created" -> "createdAt";
             default -> "id";
         };

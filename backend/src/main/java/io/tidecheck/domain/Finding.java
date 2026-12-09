@@ -34,9 +34,12 @@ public class Finding extends IdentityEntity {
 
     public String detail;
 
-    @Enumerated(EnumType.STRING)
+    /** Accepted risk marker: informational only, it never removes the finding from a report. */
     @Column(nullable = false)
-    public Status status = Status.OPEN;
+    public boolean ignored = false;
+
+    /** Optional free-text note, used as the justification when a finding is ignored. */
+    public String note;
 
     @Column(nullable = false, updatable = false)
     public Instant createdAt = Instant.now();
@@ -46,9 +49,5 @@ public class Finding extends IdentityEntity {
 
     public enum Severity {
         CRITICAL, HIGH, MEDIUM, LOW, INFO, UNKNOWN
-    }
-
-    public enum Status {
-        OPEN, TRIAGED, RESOLVED, IGNORED
     }
 }

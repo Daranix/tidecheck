@@ -307,7 +307,7 @@ class ApiCodeAnalysisIntegrationTest extends ApiIntegrationSupport {
                 .body("items[0].startLine", equalTo(12))
                 .body("items[0].ruleId", equalTo("javascript.lang.security.audit.eval-detected"))
                 .body("items[0].severity", equalTo("HIGH"))
-                .body("items[0].status", equalTo("OPEN"))
+                .body("items[0].ignored", equalTo(false))
                 .body("totalItems", equalTo(2))
                 .body("totalPages", equalTo(2))
                 .body("page", equalTo(1))
@@ -324,19 +324,20 @@ class ApiCodeAnalysisIntegrationTest extends ApiIntegrationSupport {
         given()
                 .cookie("tc_access", cookie)
                 .contentType("application/json")
-                .body(Map.of("status", "TRIAGED"))
-                .when().patch("/api/code-findings/" + fixture.secondFindingId() + "/status")
+                .body(Map.of("ignored", true, "note", "false positive"))
+                .when().patch("/api/code-findings/" + fixture.secondFindingId() + "/triage")
                 .then()
                 .statusCode(204);
 
         given()
                 .cookie("tc_access", cookie)
-                .when().get("/api/code-findings?status=TRIAGED")
+                .when().get("/api/code-findings?ignored=true")
                 .then()
                 .statusCode(200)
                 .body("items", hasSize(1))
                 .body("items[0].id", equalTo(fixture.secondFindingId().toString()))
-                .body("items[0].status", equalTo("TRIAGED"));
+                .body("items[0].ignored", equalTo(true))
+                .body("items[0].note", equalTo("false positive"));
     }
 
 }

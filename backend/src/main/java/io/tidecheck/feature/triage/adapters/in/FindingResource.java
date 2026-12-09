@@ -9,7 +9,7 @@ import io.tidecheck.ai.FindingExplanationService;
 import io.tidecheck.ai.UpstreamAiClient;
 import io.tidecheck.api.PageQueryParams;
 import io.tidecheck.api.PageView;
-import io.tidecheck.api.StatusRequest;
+import io.tidecheck.api.TriageRequest;
 import io.tidecheck.domain.Finding;
 import io.tidecheck.feature.triage.application.TriageUseCase;
 import io.tidecheck.feature.triage.domain.FindingPage;
@@ -47,10 +47,10 @@ public class FindingResource {
     private final FindingExplanationService explanationService;
 
     @GET
-    @Operation(summary = "Search vulnerability findings", description = "Filters normalized findings by severity, triage status, imageId, scanJobId, or keyword q.")
+    @Operation(summary = "Search vulnerability findings", description = "Filters normalized findings by severity, ignored flag, imageId, scanJobId, or keyword q.")
     public PageView<FindingView> search(
             @QueryParam("severity") String severity,
-            @QueryParam("status") String status,
+            @QueryParam("ignored") Boolean ignored,
             @QueryParam("imageId") UUID imageId,
             @QueryParam("scanJobId") UUID scanJobId,
             @QueryParam("q") String q,
@@ -59,7 +59,7 @@ public class FindingResource {
         int pageSize = query.size() == null ? 100 : Math.max(1, Math.min(500, query.size()));
         FindingPage page = triage.searchPage(
                 parseSeverity(severity),
-                parseStatus(status),
+                ignored,
                 imageId,
                 scanJobId,
                 q,
@@ -71,17 +71,16 @@ public class FindingResource {
     }
 
     @PATCH
-    @Path("/{id}/status")
+    @Path("/{id}/triage")
     @Consumes(MediaType.APPLICATION_JSON)
-    @Operation(summary = "Update finding triage status")
-    @APIResponse(responseCode = "204", description = "Triage status updated")
+    @Operation(summary = "Update finding triage", description = "Marks a finding as ignored and/or stores an optional note justifying it.")
+    @APIResponse(responseCode = "204", description = "Triage updated")
     @APIResponse(responseCode = "404", description = "Finding not found")
-    public Response setStatus(@PathParam("id") UUID id, @Valid StatusRequest request) {
-        if (request == null || request.status() == null || request.status().isBlank()) {
-            throw new IllegalArgumentException("status is required");
+    public Response updateTriage(@PathParam("id") UUID id, @Valid TriageRequest request) {
+        if (request == null || request.isEmpty()) {
+            throw new IllegalArgumentException("ignored or note is required");
         }
-        Finding.Status nextStatus = parseStatus(request.status());
-        return triage.setStatus(id, nextStatus)
+        return triage.updateTriage(id, request.ignored(), request.note())
                 ? Response.noContent().build()
                 : Response.status(Response.Status.NOT_FOUND)
                         .type(MediaType.APPLICATION_JSON_TYPE)
@@ -128,17 +127,6 @@ public class FindingResource {
             return Finding.Severity.valueOf(value.trim().toUpperCase());
         } catch (IllegalArgumentException exception) {
             throw new IllegalArgumentException("Unknown severity: " + value, exception);
-        }
-    }
-
-    private static Finding.Status parseStatus(String value) {
-        if (value == null || value.isBlank()) {
-            return null;
-        }
-        try {
-            return Finding.Status.valueOf(value.trim().toUpperCase());
-        } catch (IllegalArgumentException exception) {
-            throw new IllegalArgumentException("Unknown status: " + value, exception);
         }
     }
 }

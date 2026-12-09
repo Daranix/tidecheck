@@ -58,8 +58,8 @@
             <td class="toc-page" href="#top"></td>
         </tr>
         <tr>
-            <td>{report.labels.triageStatus}</td>
-            <td class="toc-page" href="#triage"></td>
+            <td>{report.labels.annotations}</td>
+            <td class="toc-page" href="#annotations"></td>
         </tr>
         <tr>
             <td>{report.labels.recommendations}</td>
@@ -160,6 +160,7 @@
         {#for finding in report.topFindings}
         <li>
             <span class="sev {finding.severityCssClass}">{finding.severity}</span>
+            {#if finding.ignored}<span class="sev sev-ignored">{report.labels.ignored}</span>{/if}
             <span class="mono"><strong>{finding.vulnId}</strong></span>
             <span class="mono"> - {finding.component}{#if finding.hasVersion} @ {finding.version}{/if}</span>
             {#if finding.hasDetail}
@@ -171,24 +172,20 @@
     {/if}
 </section>
 
-<section id="triage" class="section">
-    <h2>{report.labels.triageStatus}</h2>
+<section id="annotations" class="section">
+    <h2>{report.labels.annotations}</h2>
     <table class="kv">
         <tr>
-            <th>{report.labels.triageOpen}</th>
-            <td>{report.triageCounts.open}</td>
+            <th>{report.labels.ignoredFindings}</th>
+            <td>{report.annotationCounts.ignored}</td>
         </tr>
         <tr>
-            <th>{report.labels.triageTriaged}</th>
-            <td>{report.triageCounts.triaged}</td>
+            <th>{report.labels.activeFindings}</th>
+            <td>{report.annotationCounts.active}</td>
         </tr>
         <tr>
-            <th>{report.labels.triageResolved}</th>
-            <td>{report.triageCounts.resolved}</td>
-        </tr>
-        <tr>
-            <th>{report.labels.triageIgnored}</th>
-            <td>{report.triageCounts.ignored}</td>
+            <th>{report.labels.notedFindings}</th>
+            <td>{report.annotationCounts.noted}</td>
         </tr>
     </table>
 </section>
@@ -221,7 +218,6 @@
                 <th>{report.labels.packageLabel}</th>
                 <th>{report.labels.installedVersion}</th>
                 <th>{report.labels.scanner}</th>
-                <th>{report.labels.status}</th>
             </tr>
         </thead>
         <tbody>
@@ -231,11 +227,18 @@
                 <td class="mono">{finding.component}</td>
                 <td class="mono">{#if finding.hasVersion}{finding.version}{#else}-{/if}</td>
                 <td>{finding.scanner}</td>
-                <td>{finding.status}</td>
             </tr>
             {#if finding.hasDetail}
             <tr class="detail-row">
-                <td colspan="5"><span class="detail-label">{report.labels.detail}:</span> {finding.detail}</td>
+                <td colspan="4"><span class="detail-label">{report.labels.detail}:</span> {finding.detail}</td>
+            </tr>
+            {/if}
+            {#if finding.ignored || finding.hasNote}
+            <tr class="detail-row">
+                <td colspan="4">
+                    {#if finding.ignored}<span class="sev sev-ignored">{report.labels.ignored}</span>{/if}
+                    {#if finding.hasNote}<span class="annotation-note"><strong>{report.labels.note}:</strong> {finding.note}</span>{/if}
+                </td>
             </tr>
             {/if}
             {/for}

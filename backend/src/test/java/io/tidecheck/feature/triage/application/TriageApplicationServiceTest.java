@@ -32,22 +32,22 @@ class TriageApplicationServiceTest {
         UUID imageId = UUID.randomUUID();
         FindingView view = new FindingView(
                 findingId, UUID.randomUUID(), "trivy", "CVE-2026-0001", Finding.Severity.HIGH,
-                "openssl", "3.0.1", "example", Finding.Status.OPEN, Instant.parse("2026-11-18T10:00:00Z"));
-        when(findings.search(Finding.Severity.HIGH, Finding.Status.OPEN, imageId, null, null, "id", "desc"))
+                "openssl", "3.0.1", "example", false, null, Instant.parse("2026-11-18T10:00:00Z"));
+        when(findings.search(Finding.Severity.HIGH, true, imageId, null, null, "id", "desc"))
                 .thenReturn(List.of(view));
 
         List<FindingView> result = service.search(
-                Finding.Severity.HIGH, Finding.Status.OPEN, imageId, null, null, "id", "desc");
+                Finding.Severity.HIGH, true, imageId, null, null, "id", "desc");
 
         assertEquals(List.of(view), result);
     }
 
     @Test
-    void setStatusDelegatesToTheOutboundPort() {
+    void updateTriageDelegatesToTheOutboundPort() {
         UUID findingId = UUID.randomUUID();
-        when(findings.updateStatus(findingId, Finding.Status.IGNORED)).thenReturn(true);
+        when(findings.updateTriage(findingId, true, "accepted risk")).thenReturn(true);
 
-        assertTrue(service.setStatus(findingId, Finding.Status.IGNORED));
-        verify(findings).updateStatus(findingId, Finding.Status.IGNORED);
+        assertTrue(service.updateTriage(findingId, true, "accepted risk"));
+        verify(findings).updateTriage(findingId, true, "accepted risk");
     }
 }

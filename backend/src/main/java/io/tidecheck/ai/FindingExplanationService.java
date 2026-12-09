@@ -97,7 +97,10 @@ public class FindingExplanationService {
             component = component + "@" + finding.version.trim();
         }
         String severity = finding.severity == null ? "UNKNOWN" : finding.severity.name();
-        String status = finding.status == null ? "OPEN" : finding.status.name();
+        String triage = finding.ignored ? "ignored" : "active";
+        String note = finding.note == null || finding.note.isBlank()
+                ? "none"
+                : finding.note.trim();
         String detail = finding.detail == null || finding.detail.isBlank()
                 ? "detail unavailable"
                 : finding.detail.trim();
@@ -107,7 +110,8 @@ public class FindingExplanationService {
                 + "vulnId=" + vulnId + "; "
                 + "component=" + component + "; "
                 + "severity=" + severity + "; "
-                + "status=" + status + "; "
+                + "triage=" + triage + "; "
+                + "note=" + note + "; "
                 + "detail=" + detail;
     }
 

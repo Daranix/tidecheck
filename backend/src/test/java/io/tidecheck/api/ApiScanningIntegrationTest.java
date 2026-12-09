@@ -78,7 +78,7 @@ class ApiScanningIntegrationTest extends ApiIntegrationSupport {
 
         given()
                 .cookie("tc_access", cookie)
-                .when().get("/api/findings?status=OPEN")
+                .when().get("/api/findings?ignored=false")
                 .then()
                 .statusCode(200)
                 .body("items.vulnId", hasItem("CVE-2026-9999"));
@@ -86,18 +86,34 @@ class ApiScanningIntegrationTest extends ApiIntegrationSupport {
         given()
                 .cookie("tc_access", cookie)
                 .contentType("application/json")
-                .body(Map.of("status", "   "))
-                .when().patch("/api/findings/" + fixture.findingId() + "/status")
+                .body(Map.of())
+                .when().patch("/api/findings/" + fixture.findingId() + "/triage")
                 .then()
                 .statusCode(400);
 
         given()
                 .cookie("tc_access", cookie)
                 .contentType("application/json")
-                .body(Map.of("status", "TRIAGED"))
-                .when().patch("/api/findings/" + fixture.findingId() + "/status")
+                .body(Map.of("note", "x".repeat(501)))
+                .when().patch("/api/findings/" + fixture.findingId() + "/triage")
+                .then()
+                .statusCode(400);
+
+        given()
+                .cookie("tc_access", cookie)
+                .contentType("application/json")
+                .body(Map.of("ignored", true, "note", "accepted risk"))
+                .when().patch("/api/findings/" + fixture.findingId() + "/triage")
                 .then()
                 .statusCode(204);
+
+        given()
+                .cookie("tc_access", cookie)
+                .when().get("/api/findings?ignored=true")
+                .then()
+                .statusCode(200)
+                .body("items[0].ignored", equalTo(true))
+                .body("items[0].note", equalTo("accepted risk"));
     }
 
     @Test

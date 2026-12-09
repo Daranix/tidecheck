@@ -137,7 +137,6 @@ abstract class ApiIntegrationSupport {
         finding.component = "openssl";
         finding.version = "3.0.1";
         finding.detail = "Integration test finding";
-        finding.status = Finding.Status.OPEN;
         finding.persist();
 
         return new FixtureIds(image.id, job.id, finding.id);

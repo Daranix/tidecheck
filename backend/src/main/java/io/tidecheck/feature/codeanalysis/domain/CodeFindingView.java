@@ -17,6 +17,7 @@ public record CodeFindingView(
         Integer endLine,
         String message,
         String codeSnippet,
-        Finding.Status status,
+        boolean ignored,
+        String note,
         Instant createdAt) {
 }

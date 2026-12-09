@@ -71,7 +71,8 @@ class FindingExplanationTest {
         assertTrue(prompt.contains("vulnId=CVE-2023-1234"));
         assertTrue(prompt.contains("component=openssl@3.0.8"));
         assertTrue(prompt.contains("severity=HIGH"));
-        assertTrue(prompt.contains("status=OPEN"));
+        assertTrue(prompt.contains("triage=active"));
+        assertTrue(prompt.contains("note=reviewed by the security team"));
         assertTrue(prompt.contains("detail=detail unavailable"));
 
         assertTrue(FindingExplanationService.SYSTEM_PROMPT.contains("Do not invent CVSS scores"));
@@ -123,7 +124,7 @@ class FindingExplanationTest {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             ((StreamingOutput) response.getEntity()).write(out);
             assertEquals("OpenSSL buffer issue.", out.toString(StandardCharsets.UTF_8));
-            assertEquals(Finding.Status.OPEN, finding.status);
+            assertFalse(finding.ignored);
 
             JsonNode sent = MAPPER.readTree(capturedBody.get());
             assertEquals("gpt-4o-mini", sent.get("model").asText());
@@ -146,7 +147,8 @@ class FindingExplanationTest {
         finding.component = "openssl";
         finding.version = "3.0.8";
         finding.detail = detail;
-        finding.status = Finding.Status.OPEN;
+        finding.ignored = false;
+        finding.note = "reviewed by the security team";
         return finding;
     }
 }

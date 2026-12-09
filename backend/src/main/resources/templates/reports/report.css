@@ -207,6 +207,12 @@ p {
 .sev-low { background-color: #2563eb; }
 .sev-info { background-color: #6b7280; }
 .sev-unknown { background-color: #9ca3af; }
+.sev-ignored { background-color: #4b5563; }
+
+.annotation-note {
+    margin-left: 2mm;
+    color: #4b5563;
+}
 
 /* Severity chart */
 .bar-row {
