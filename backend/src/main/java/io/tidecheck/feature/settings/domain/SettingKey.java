@@ -10,7 +10,11 @@ public enum SettingKey {
     AI_PROVIDER_MODEL_ID("ai.provider.modelId", ""),
     AI_PROVIDER_API_KEY("ai.provider.apiKey", ""),
     AI_PROVIDER_REASONING_EFFORT("ai.provider.reasoningEffort", "medium"),
-    AI_PROVIDER_REQUIRE_CONFIRMATION("ai.provider.requireConfirmation", "false");
+    AI_PROVIDER_REQUIRE_CONFIRMATION("ai.provider.requireConfirmation", "false"),
+    REPORT_COMPANY_NAME("report.companyName", ""),
+    REPORT_LOGO("report.logo", ""),
+    REPORT_FOOTER_NOTE("report.footerNote", ""),
+    REPORT_ACCENT_COLOR("report.accentColor", "#0f766e");
 
     private final String key;
     private final String defaultValue;

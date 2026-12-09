@@ -13,6 +13,7 @@ import io.tidecheck.feature.auth.adapters.in.RequiresScope;
 import io.tidecheck.feature.settings.application.SettingsService;
 import io.tidecheck.feature.settings.domain.AppSettingsView;
 import io.tidecheck.feature.settings.domain.AiProviderUpdate;
+import io.tidecheck.feature.settings.domain.BrandingSettingsUpdate;
 import io.tidecheck.feature.settings.domain.GeneralSettingsUpdate;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
@@ -64,6 +65,18 @@ public class SettingsResource {
             GeneralSettingsUpdate request,
             @Context SecurityContext securityContext) {
         return settingsService.updateGeneral(request, actor(securityContext));
+    }
+
+    @PUT
+    @Path("/branding")
+    @RequiresRole(User.Role.ADMIN)
+    @RequiresScope(ApiScope.REST_ADMIN)
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Update PDF report branding settings (Admin only)")
+    public AppSettingsView updateBranding(
+            BrandingSettingsUpdate request,
+            @Context SecurityContext securityContext) {
+        return settingsService.updateBranding(request, actor(securityContext));
     }
 
     @PUT

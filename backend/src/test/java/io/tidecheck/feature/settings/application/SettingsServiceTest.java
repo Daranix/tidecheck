@@ -1,6 +1,7 @@
 package io.tidecheck.feature.settings.application;
 
 import io.tidecheck.feature.settings.domain.AiProviderUpdate;
+import io.tidecheck.feature.settings.domain.BrandingSettingsUpdate;
 import io.tidecheck.feature.settings.domain.GeneralSettingsUpdate;
 import io.tidecheck.feature.settings.domain.AppSettingsView;
 import io.tidecheck.feature.settings.domain.AiProviderMode;
@@ -154,6 +155,38 @@ class SettingsServiceTest {
                 "admin");
         assertFalse(cleared.ai().apiKeyConfigured());
         assertEquals("", service.apiKey());
+    }
+
+    @Test
+    void validatesAndPersistsReportBranding() {
+        assertEquals("", service.read().branding().companyName());
+        assertEquals("#0f766e", service.read().branding().accentColor());
+        assertFalse(service.read().branding().logoConfigured());
+
+        String logo = "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(new byte[]{1, 2, 3});
+        AppSettingsView saved = service.updateBranding(
+                new BrandingSettingsUpdate(" Acme Security ", logo, " Confidential ", "#ABCDEF"), "admin");
+        assertEquals("Acme Security", saved.branding().companyName());
+        assertEquals("Confidential", saved.branding().footerNote());
+        assertEquals("#abcdef", saved.branding().accentColor());
+        assertTrue(saved.branding().logoConfigured());
+
+        FieldValidationException badColor = assertThrows(FieldValidationException.class, () ->
+                service.updateBranding(new BrandingSettingsUpdate("", null, "", "red"), "admin"));
+        assertTrue(badColor.fields().containsKey("accentColor"));
+
+        FieldValidationException badLogo = assertThrows(FieldValidationException.class, () ->
+                service.updateBranding(
+                        new BrandingSettingsUpdate("", "data:text/html;base64,YWJj", "", "#fff"), "admin"));
+        assertTrue(badLogo.fields().containsKey("logo"));
+
+        // null keeps the stored logo, a blank string clears it
+        assertTrue(service.updateBranding(
+                new BrandingSettingsUpdate("Acme", null, "", "#abcdef"), "admin")
+                .branding().logoConfigured());
+        assertFalse(service.updateBranding(
+                new BrandingSettingsUpdate("Acme", "", "", "#abcdef"), "admin")
+                .branding().logoConfigured());
     }
 
     @Test

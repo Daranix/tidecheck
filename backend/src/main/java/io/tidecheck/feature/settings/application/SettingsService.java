@@ -1,6 +1,8 @@
 package io.tidecheck.feature.settings.application;
 
 import io.tidecheck.feature.settings.domain.AiProviderUpdate;
+import io.tidecheck.feature.settings.domain.BrandingSettingsUpdate;
+import io.tidecheck.feature.settings.domain.BrandingSettingsView;
 import io.tidecheck.feature.settings.domain.GeneralSettingsUpdate;
 import io.tidecheck.feature.settings.domain.AppSettingsView;
 import io.tidecheck.feature.settings.domain.CapabilitiesView;
@@ -20,6 +22,7 @@ import jakarta.transaction.Transactional;
 import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -29,6 +32,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Owns persisted application settings backed by the closed {@link SettingKey} registry.
@@ -39,6 +43,10 @@ public class SettingsService {
 
     private static final Set<String> VALID_REASONING_EFFORTS = Set.of("low", "medium", "high");
     private static final String CHAT_COMPLETIONS_SUFFIX = "/chat/completions";
+    private static final Pattern ACCENT_COLOR = Pattern.compile("^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$");
+    private static final int MAX_COMPANY_NAME = 120;
+    private static final int MAX_FOOTER_NOTE = 240;
+    private static final int MAX_LOGO_BYTES = 256 * 1024;
 
     private final SettingsStore store;
 
@@ -61,6 +69,7 @@ public class SettingsService {
 
         return new AppSettingsView(
                 general,
+                readBranding(byKey),
                 ai,
                 capabilities,
                 latest == null ? null : latest.updatedBy,
@@ -73,6 +82,10 @@ public class SettingsService {
 
     public AiProviderSettingsView ai() {
         return readAi(loadByKey());
+    }
+
+    public BrandingSettingsView branding() {
+        return readBranding(loadByKey());
     }
 
     public CapabilitiesView capabilities() {
@@ -163,6 +176,91 @@ public class SettingsService {
         return read();
     }
 
+    @Transactional
+    public AppSettingsView updateBranding(BrandingSettingsUpdate request, String actor) {
+        if (request == null) {
+            throw new FieldValidationException(
+                    "branding payload is required",
+                    Map.of("branding", "Branding payload is required"));
+        }
+
+        Map<String, String> fields = new LinkedHashMap<>();
+        String companyName = trimToEmpty(request.companyName());
+        if (companyName.length() > MAX_COMPANY_NAME) {
+            fields.put("companyName", "Company name must be at most " + MAX_COMPANY_NAME + " characters");
+        }
+        String footerNote = trimToEmpty(request.footerNote());
+        if (footerNote.length() > MAX_FOOTER_NOTE) {
+            fields.put("footerNote", "Footer note must be at most " + MAX_FOOTER_NOTE + " characters");
+        }
+        String accentColor = normalizeAccentColor(request.accentColor(), fields);
+        String logo = normalizeLogo(request.logo(), fields);
+        if (!fields.isEmpty()) {
+            throw new FieldValidationException(fields.values().iterator().next(), fields);
+        }
+
+        Instant now = Instant.now();
+        String effectiveActor = normalizeActor(actor);
+        upsert(SettingKey.REPORT_COMPANY_NAME, companyName, now, effectiveActor);
+        upsert(SettingKey.REPORT_FOOTER_NOTE, footerNote, now, effectiveActor);
+        upsert(SettingKey.REPORT_ACCENT_COLOR, accentColor, now, effectiveActor);
+        if (logo == null) {
+            // Keep the stored logo.
+        } else if (logo.isEmpty()) {
+            store.deleteByKey(SettingKey.REPORT_LOGO.key());
+        } else {
+            upsert(SettingKey.REPORT_LOGO, logo, now, effectiveActor);
+        }
+        return read();
+    }
+
+    private static String normalizeAccentColor(String raw, Map<String, String> fields) {
+        if (raw == null || raw.isBlank()) {
+            return SettingKey.REPORT_ACCENT_COLOR.defaultValue();
+        }
+        String trimmed = raw.trim();
+        if (!ACCENT_COLOR.matcher(trimmed).matches()) {
+            fields.put("accentColor", "Accent color must be a hex color such as #0f766e");
+            return SettingKey.REPORT_ACCENT_COLOR.defaultValue();
+        }
+        return trimmed.toLowerCase(Locale.ROOT);
+    }
+
+    /** Returns {@code null} to keep, an empty string to clear, or the normalized data URI. */
+    private static String normalizeLogo(String raw, Map<String, String> fields) {
+        if (raw == null) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty()) {
+            return "";
+        }
+        int comma = trimmed.indexOf(',');
+        String header = comma < 0 ? "" : trimmed.substring(0, comma);
+        boolean supportedType = header.equals("data:image/png;base64")
+                || header.equals("data:image/svg+xml;base64");
+        if (!supportedType) {
+            fields.put("logo", "Logo must be a base64 PNG or SVG data URI");
+            return null;
+        }
+        byte[] decoded;
+        try {
+            decoded = Base64.getDecoder().decode(trimmed.substring(comma + 1));
+        } catch (IllegalArgumentException exception) {
+            fields.put("logo", "Logo must be valid base64");
+            return null;
+        }
+        if (decoded.length > MAX_LOGO_BYTES) {
+            fields.put("logo", "Logo must be at most 256 KiB");
+            return null;
+        }
+        return header + "," + Base64.getEncoder().encodeToString(decoded);
+    }
+
+    private static String trimToEmpty(String value) {
+        return value == null ? "" : value.trim();
+    }
+
     public static String normalizeAndValidateEndpoint(String rawEndpoint) {
         if (rawEndpoint == null || rawEndpoint.isBlank()) {
             throw new IllegalArgumentException("Endpoint URL is required");
@@ -206,6 +304,14 @@ public class SettingsService {
             scanners = parseScanners(SettingKey.SCAN_DEFAULT_SCANNERS.defaultValue());
         }
         return new GeneralSettingsView(scanners);
+    }
+
+    private static BrandingSettingsView readBranding(Map<String, AppSetting> byKey) {
+        return new BrandingSettingsView(
+                valueOrDefault(byKey, SettingKey.REPORT_COMPANY_NAME),
+                valueOrDefault(byKey, SettingKey.REPORT_LOGO),
+                valueOrDefault(byKey, SettingKey.REPORT_FOOTER_NOTE),
+                valueOrDefault(byKey, SettingKey.REPORT_ACCENT_COLOR));
     }
 
     private static AiProviderSettingsView readAi(Map<String, AppSetting> byKey) {
