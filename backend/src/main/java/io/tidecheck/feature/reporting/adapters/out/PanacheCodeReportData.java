@@ -3,13 +3,16 @@ package io.tidecheck.feature.reporting.adapters.out;
 import io.tidecheck.domain.CodeAnalysisFinding;
 import io.tidecheck.domain.CodeAnalysisJob;
 import io.tidecheck.domain.CodeRepository;
+import io.tidecheck.domain.CodeRule;
 import io.tidecheck.feature.reporting.domain.CodeReportFinding;
 import io.tidecheck.feature.reporting.domain.CodeReportSource;
 import io.tidecheck.feature.reporting.ports.out.CodeReportDataPort;
 import io.tidecheck.feature.scanning.domain.Severity;
 import io.quarkus.panache.common.Sort;
 import jakarta.enterprise.context.ApplicationScoped;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -24,10 +27,12 @@ public class PanacheCodeReportData implements CodeReportDataPort {
             return Optional.empty();
         }
         CodeRepository repository = CodeRepository.findById(codeRepositoryId);
-        List<CodeReportFinding> findings = CodeAnalysisFinding
+        List<CodeAnalysisFinding> entities = CodeAnalysisFinding
                 .<CodeAnalysisFinding>find("jobId", Sort.by("filePath").and("startLine"), codeAnalysisJobId)
-                .stream()
-                .map(PanacheCodeReportData::toReportFinding)
+                .list();
+        Map<String, String> messages = messages(entities);
+        List<CodeReportFinding> findings = entities.stream()
+                .map(finding -> toReportFinding(finding, messages))
                 .toList();
         return Optional.of(new CodeReportSource(
                 codeRepositoryId,
@@ -45,14 +50,30 @@ public class PanacheCodeReportData implements CodeReportDataPort {
                 findings));
     }
 
-    private static CodeReportFinding toReportFinding(CodeAnalysisFinding finding) {
+    private static Map<String, String> messages(List<CodeAnalysisFinding> findings) {
+        List<String> ruleIds = findings.stream()
+                .map(finding -> finding.ruleId)
+                .distinct()
+                .toList();
+        if (ruleIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, String> messages = new HashMap<>();
+        for (CodeRule rule : CodeRule.<CodeRule>list("ruleId in ?1", ruleIds)) {
+            messages.put(rule.ruleId, rule.message);
+        }
+        return messages;
+    }
+
+    private static CodeReportFinding toReportFinding(
+            CodeAnalysisFinding finding, Map<String, String> messages) {
         return new CodeReportFinding(
                 finding.ruleId,
                 Severity.from(finding.severity),
                 finding.filePath,
                 finding.startLine == null ? 0 : finding.startLine,
                 finding.endLine == null ? 0 : finding.endLine,
-                finding.message,
+                messages.get(finding.ruleId),
                 finding.codeSnippet,
                 finding.ignored,
                 finding.note);

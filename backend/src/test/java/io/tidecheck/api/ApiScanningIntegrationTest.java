@@ -114,6 +114,26 @@ class ApiScanningIntegrationTest extends ApiIntegrationSupport {
                 .statusCode(200)
                 .body("items[0].ignored", equalTo(true))
                 .body("items[0].note", equalTo("accepted risk"));
+
+        // The description lives in the catalog and is still searchable and exposed per source.
+        given()
+                .cookie("tc_access", cookie)
+                .when().get("/api/findings?q=Integration")
+                .then()
+                .statusCode(200)
+                .body("items.vulnId", hasItem("CVE-2026-9999"));
+
+        given()
+                .cookie("tc_access", cookie)
+                .when().get("/api/findings")
+                .then()
+                .statusCode(200)
+                .body("items.find { it.vulnId == 'CVE-2026-9999' }.detail",
+                        equalTo("Integration test finding"))
+                .body("items.find { it.vulnId == 'CVE-2026-9999' }.sources[0].scanner",
+                        equalTo("trivy"))
+                .body("items.find { it.vulnId == 'CVE-2026-9999' }.sources[0].description",
+                        equalTo("Integration test finding"));
     }
 
     @Test

@@ -7,6 +7,7 @@ import io.tidecheck.api.PageView;
 import io.tidecheck.domain.CodeAnalysisFinding;
 import io.tidecheck.domain.CodeAnalysisJob;
 import io.tidecheck.domain.CodeRepository;
+import io.tidecheck.domain.CodeRule;
 import io.tidecheck.domain.Finding;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -100,6 +101,15 @@ public class CodeFindingService {
             }
         }
 
+        List<String> ruleIds = findings.stream()
+                .map(finding -> finding.ruleId)
+                .distinct()
+                .toList();
+        Map<String, String> messagesByRule = new HashMap<>();
+        for (CodeRule rule : CodeRule.<CodeRule>list("ruleId in ?1", ruleIds)) {
+            messagesByRule.put(rule.ruleId, rule.message);
+        }
+
         return findings.stream().map(finding -> {
             CodeAnalysisJob job = jobsById.get(finding.jobId);
             CodeRepository repository =
@@ -115,7 +125,7 @@ public class CodeFindingService {
                     finding.filePath,
                     finding.startLine,
                     finding.endLine,
-                    finding.message,
+                    messagesByRule.get(finding.ruleId),
                     finding.codeSnippet,
                     finding.ignored,
                     finding.note,

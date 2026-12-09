@@ -32,7 +32,8 @@ class TriageApplicationServiceTest {
         UUID imageId = UUID.randomUUID();
         FindingView view = new FindingView(
                 findingId, UUID.randomUUID(), "trivy", "CVE-2026-0001", Finding.Severity.HIGH,
-                "openssl", "3.0.1", "example", false, null, Instant.parse("2026-11-18T10:00:00Z"));
+                "openssl", "3.0.1", "example", List.of(), false, null,
+                Instant.parse("2026-11-18T10:00:00Z"));
         when(findings.search(Finding.Severity.HIGH, true, imageId, null, null, "id", "desc"))
                 .thenReturn(List.of(view));
 

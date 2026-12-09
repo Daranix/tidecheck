@@ -306,6 +306,7 @@ class ApiCodeAnalysisIntegrationTest extends ApiIntegrationSupport {
                 .body("items[0].filePath", equalTo("src/auth.ts"))
                 .body("items[0].startLine", equalTo(12))
                 .body("items[0].ruleId", equalTo("javascript.lang.security.audit.eval-detected"))
+                .body("items[0].message", equalTo("Avoid evaluating user input."))
                 .body("items[0].severity", equalTo("HIGH"))
                 .body("items[0].ignored", equalTo(false))
                 .body("totalItems", equalTo(2))

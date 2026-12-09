@@ -3,7 +3,6 @@ package io.tidecheck.mapper;
 import io.tidecheck.feature.registry.domain.ContainerRegistryView;
 import io.tidecheck.crypto.CredentialCipher;
 import io.tidecheck.domain.ContainerRegistry;
-import io.tidecheck.domain.Finding;
 import io.tidecheck.domain.Image;
 import io.tidecheck.domain.Schedule;
 import io.tidecheck.domain.ScanJob;
@@ -11,7 +10,6 @@ import io.tidecheck.feature.image.domain.ImageView;
 import io.tidecheck.feature.registry.application.ContainerRegistryService;
 import io.tidecheck.feature.scheduling.application.ScheduleService.ScheduleView;
 import io.tidecheck.feature.scanning.domain.JobView;
-import io.tidecheck.feature.triage.domain.FindingView;
 import org.mapstruct.Context;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
@@ -22,8 +20,6 @@ import org.mapstruct.MappingConstants;
 public interface EntityMapper {
 
     ImageView toImageView(Image image);
-
-    FindingView toFindingView(Finding finding);
 
     @Mapping(target = "imageReference", ignore = true)
     JobView toJobView(ScanJob job);

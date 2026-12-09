@@ -1,16 +1,22 @@
 package io.tidecheck.feature.triage.adapters.out;
 
 import io.tidecheck.feature.scanning.domain.ScanFindingPage;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import io.tidecheck.domain.Finding;
+import io.tidecheck.domain.VulnerabilityDescription;
+import io.tidecheck.feature.triage.domain.FindingDescriptionSource;
 import io.tidecheck.feature.triage.domain.FindingPage;
 import io.tidecheck.feature.triage.domain.FindingView;
 import io.tidecheck.feature.triage.ports.out.FindingRepositoryPort;
-import io.tidecheck.mapper.EntityMapper;
 import io.tidecheck.feature.scanning.application.FindingService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 
 /** Driven adapter: maps the existing Panache-backed finding service to the triage port. */
@@ -19,7 +25,6 @@ import lombok.RequiredArgsConstructor;
 public class PanacheFindingRepository implements FindingRepositoryPort {
 
     private final FindingService findingService;
-    private final EntityMapper mapper;
 
     @Override
     public List<FindingView> search(
@@ -30,10 +35,10 @@ public class PanacheFindingRepository implements FindingRepositoryPort {
             String query,
             String sortBy,
             String sortDir) {
-        return findingService.search(severity, ignored, imageId, scanJobId, query, sortBy, sortDir)
-                .stream()
-                .map(mapper::toFindingView)
-                .toList();
+        List<Finding> items = findingService.search(
+                severity, ignored, imageId, scanJobId, query, sortBy, sortDir);
+        Map<String, List<FindingDescriptionSource>> descriptions = descriptions(items);
+        return items.stream().map(finding -> toView(finding, descriptions)).toList();
     }
 
     @Override
@@ -49,13 +54,59 @@ public class PanacheFindingRepository implements FindingRepositoryPort {
             int size) {
         ScanFindingPage result = findingService.searchPage(
                 severity, ignored, imageId, scanJobId, query, sortBy, sortDir, page, size);
+        Map<String, List<FindingDescriptionSource>> descriptions = descriptions(result.items());
         return new FindingPage(
-                result.items().stream().map(mapper::toFindingView).toList(),
+                result.items().stream().map(finding -> toView(finding, descriptions)).toList(),
                 result.totalItems());
     }
 
     @Override
     public boolean updateTriage(UUID findingId, Boolean ignored, String note) {
         return findingService.updateTriage(findingId, ignored, note);
+    }
+
+    /** Bulk-loads every scanner description for the vulnerabilities of one page. */
+    static Map<String, List<FindingDescriptionSource>> descriptions(List<Finding> findings) {
+        List<String> vulnIds = findings.stream()
+                .map(finding -> finding.vulnId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (vulnIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, List<FindingDescriptionSource>> byVuln = new LinkedHashMap<>();
+        for (VulnerabilityDescription description
+                : VulnerabilityDescription.<VulnerabilityDescription>list("vulnId in ?1", vulnIds)) {
+            byVuln.computeIfAbsent(description.vulnId, key -> new ArrayList<>())
+                    .add(new FindingDescriptionSource(description.scanner, description.description));
+        }
+        return byVuln;
+    }
+
+    static FindingView toView(Finding finding, Map<String, List<FindingDescriptionSource>> descriptions) {
+        List<FindingDescriptionSource> sources = descriptions
+                .getOrDefault(finding.vulnId, List.of())
+                .stream()
+                .sorted(Comparator.comparing(FindingDescriptionSource::scanner))
+                .toList();
+        String detail = sources.stream()
+                .filter(source -> Objects.equals(source.scanner(), finding.scanner))
+                .map(FindingDescriptionSource::description)
+                .findFirst()
+                .orElse(null);
+        return new FindingView(
+                finding.id,
+                finding.scanJobId,
+                finding.scanner,
+                finding.vulnId,
+                finding.severity,
+                finding.component,
+                finding.version,
+                detail,
+                sources,
+                finding.ignored,
+                finding.note,
+                finding.createdAt);
     }
 }

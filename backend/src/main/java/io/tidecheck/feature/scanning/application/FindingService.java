@@ -2,24 +2,31 @@ package io.tidecheck.feature.scanning.application;
 
 import io.tidecheck.feature.scanning.domain.ScanFindingPage;
 import java.util.UUID;
-import io.tidecheck.feature.scanning.domain.Severity;
-import io.tidecheck.feature.scanning.ports.out.Scanner;
-import io.quarkus.hibernate.orm.panache.PanacheQuery;
-import io.quarkus.panache.common.Page;
 import io.tidecheck.domain.Finding;
+import io.tidecheck.domain.VulnerabilityDescription;
 import io.tidecheck.feature.scanning.domain.NormalizedFinding;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.TypedQuery;
 import jakarta.transaction.Transactional;
 import java.time.Instant;
-import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import lombok.RequiredArgsConstructor;
 
 @ApplicationScoped
+@RequiredArgsConstructor(onConstructor_ = @Inject)
 public class FindingService {
+
+    private final EntityManager entityManager;
 
     @Transactional
     public void persist(UUID jobId, List<NormalizedFinding> findings) {
         for (NormalizedFinding item : findings) {
+            ensureDescription(item.scanner(), item.vulnId(), item.detail());
             if (Finding.count("scanJobId = ?1 and scanner = ?2 and vulnId = ?3 and component = ?4",
                     jobId, item.scanner(), item.vulnId(), item.component()) > 0) {
                 continue;
@@ -31,8 +38,26 @@ public class FindingService {
             finding.severity = Finding.Severity.valueOf(item.severity().name());
             finding.component = item.component();
             finding.version = item.version();
-            finding.detail = item.detail();
             finding.persist();
+        }
+    }
+
+    /**
+     * Creates the catalog row for a scanner/vulnerability pair, or fills a still missing text.
+     * A stored description is never overwritten, so the report stays stable across scans.
+     */
+    private void ensureDescription(String scanner, String vulnId, String detail) {
+        VulnerabilityDescription existing = VulnerabilityDescription
+                .<VulnerabilityDescription>find("vulnId = ?1 and scanner = ?2", vulnId, scanner)
+                .firstResult();
+        if (existing == null) {
+            VulnerabilityDescription created = new VulnerabilityDescription();
+            created.vulnId = vulnId;
+            created.scanner = scanner;
+            created.description = detail;
+            created.persist();
+        } else if (existing.description == null && detail != null && !detail.isBlank()) {
+            existing.description = detail;
         }
     }
 
@@ -54,7 +79,7 @@ public class FindingService {
     }
 
     public List<Finding> search(Finding.Severity severity, Boolean ignored, UUID imageId) {
-        return query(severity, ignored, imageId, null, null, null, null).list();
+        return list(severity, ignored, imageId, null, null, null, null);
     }
 
     public List<Finding> search(
@@ -63,7 +88,7 @@ public class FindingService {
             UUID imageId,
             String sortBy,
             String sortDir) {
-        return query(severity, ignored, imageId, null, null, sortBy, sortDir).list();
+        return list(severity, ignored, imageId, null, null, sortBy, sortDir);
     }
 
     public List<Finding> search(
@@ -74,7 +99,7 @@ public class FindingService {
             String q,
             String sortBy,
             String sortDir) {
-        return query(severity, ignored, imageId, scanJobId, q, sortBy, sortDir).list();
+        return list(severity, ignored, imageId, scanJobId, q, sortBy, sortDir);
     }
 
     /** Filters, sorts and pages in the database; the caller never materializes the full table. */
@@ -88,13 +113,25 @@ public class FindingService {
             String sortDir,
             int page,
             int size) {
-        PanacheQuery<Finding> query = query(severity, ignored, imageId, scanJobId, q, sortBy, sortDir);
-        long totalItems = query.count();
-        List<Finding> items = query.page(Page.of(Math.max(0, page - 1), Math.max(1, size))).list();
+        QueryParts parts = where(severity, ignored, imageId, scanJobId, q);
+        TypedQuery<Long> countQuery = entityManager.createQuery(
+                "select count(f) from Finding f where " + parts.where(), Long.class);
+        apply(countQuery, parts.parameters());
+        long totalItems = countQuery.getSingleResult();
+
+        TypedQuery<Finding> resultQuery = entityManager.createQuery(
+                "select f from Finding f where " + parts.where() + orderBy(sortBy, sortDir),
+                Finding.class);
+        apply(resultQuery, parts.parameters());
+        int resolvedSize = Math.max(1, size);
+        List<Finding> items = resultQuery
+                .setFirstResult(Math.max(0, page - 1) * resolvedSize)
+                .setMaxResults(resolvedSize)
+                .getResultList();
         return new ScanFindingPage(items, totalItems);
     }
 
-    private PanacheQuery<Finding> query(
+    private List<Finding> list(
             Finding.Severity severity,
             Boolean ignored,
             UUID imageId,
@@ -102,34 +139,49 @@ public class FindingService {
             String q,
             String sortBy,
             String sortDir) {
+        QueryParts parts = where(severity, ignored, imageId, scanJobId, q);
+        TypedQuery<Finding> query = entityManager.createQuery(
+                "select f from Finding f where " + parts.where() + orderBy(sortBy, sortDir),
+                Finding.class);
+        apply(query, parts.parameters());
+        return query.getResultList();
+    }
+
+    private static QueryParts where(
+            Finding.Severity severity,
+            Boolean ignored,
+            UUID imageId,
+            UUID scanJobId,
+            String q) {
         StringBuilder where = new StringBuilder("1=1");
-        List<Object> parameters = new ArrayList<>();
+        Map<String, Object> parameters = new LinkedHashMap<>();
         if (severity != null) {
-            where.append(" and severity = ?").append(parameters.size() + 1);
-            parameters.add(severity);
+            where.append(" and f.severity = :severity");
+            parameters.put("severity", severity);
         }
         if (ignored != null) {
-            where.append(" and ignored = ?").append(parameters.size() + 1);
-            parameters.add(ignored);
+            where.append(" and f.ignored = :ignored");
+            parameters.put("ignored", ignored);
         }
         if (imageId != null) {
-            where.append(" and scanJobId in (select id from ScanJob where imageId = ?")
-                    .append(parameters.size() + 1).append(")");
-            parameters.add(imageId);
+            where.append(" and f.scanJobId in (select j.id from ScanJob j where j.imageId = :imageId)");
+            parameters.put("imageId", imageId);
         }
         if (scanJobId != null) {
-            where.append(" and scanJobId = ?").append(parameters.size() + 1);
-            parameters.add(scanJobId);
+            where.append(" and f.scanJobId = :scanJobId");
+            parameters.put("scanJobId", scanJobId);
         }
         if (q != null && !q.isBlank()) {
-            String pattern = "%" + q.trim().toLowerCase() + "%";
-            int paramIndex = parameters.size() + 1;
-            where.append(" and (lower(vulnId) like ?").append(paramIndex)
-                    .append(" or lower(component) like ?").append(paramIndex)
-                    .append(" or lower(coalesce(detail, '')) like ?").append(paramIndex)
-                    .append(")");
-            parameters.add(pattern);
+            where.append(" and (lower(f.vulnId) like :query or lower(f.component) like :query")
+                    .append(" or exists (select 1 from VulnerabilityDescription d")
+                    .append(" where d.vulnId = f.vulnId and d.scanner = f.scanner")
+                    .append(" and lower(d.description) like :query))");
+            parameters.put("query", "%" + q.trim().toLowerCase(Locale.ROOT) + "%");
         }
+        return new QueryParts(where.toString(), parameters);
+    }
+
+    private static String orderBy(String sortBy, String sortDir) {
         String field = switch (sortBy == null ? "" : sortBy.trim()) {
             case "vulnerability", "vulnId" -> "vulnId";
             case "severity" -> "severity";
@@ -139,12 +191,13 @@ public class FindingService {
             case "created" -> "createdAt";
             default -> "id";
         };
-        io.quarkus.panache.common.Sort.Direction direction = "asc".equalsIgnoreCase(sortDir)
-                ? io.quarkus.panache.common.Sort.Direction.Ascending
-                : io.quarkus.panache.common.Sort.Direction.Descending;
-        return Finding.find(
-                where.toString(),
-                io.quarkus.panache.common.Sort.by(field, direction),
-                parameters.toArray());
+        return " order by f." + field + ("asc".equalsIgnoreCase(sortDir) ? " asc" : " desc");
+    }
+
+    private static void apply(TypedQuery<?> query, Map<String, Object> parameters) {
+        parameters.forEach(query::setParameter);
+    }
+
+    private record QueryParts(String where, Map<String, Object> parameters) {
     }
 }

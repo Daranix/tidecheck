@@ -29,7 +29,9 @@ import io.tidecheck.domain.CodeAnalysisFileContent;
 import io.tidecheck.domain.CodeAnalysisFinding;
 import io.tidecheck.domain.CodeAnalysisJob;
 import io.tidecheck.domain.CodeRepository;
+import io.tidecheck.domain.CodeRule;
 import io.tidecheck.domain.Finding;
+import io.tidecheck.domain.VulnerabilityDescription;
 import io.tidecheck.domain.Image;
 import io.tidecheck.domain.ScanJob;
 import io.tidecheck.feature.scanning.application.ScanJobService;
@@ -136,7 +138,7 @@ abstract class ApiIntegrationSupport {
         finding.severity = Finding.Severity.HIGH;
         finding.component = "openssl";
         finding.version = "3.0.1";
-        finding.detail = "Integration test finding";
+        persistDescription("CVE-2026-9999", "trivy", "Integration test finding");
         finding.persist();
 
         return new FixtureIds(image.id, job.id, finding.id);
@@ -162,7 +164,7 @@ abstract class ApiIntegrationSupport {
         older.filePath = "src/legacy.ts";
         older.startLine = 4;
         older.endLine = 4;
-        older.message = "Avoid dynamic evaluation.";
+        persistRule("javascript.lang.security.audit.no-eval", "Avoid dynamic evaluation.");
         older.persist();
 
         CodeAnalysisFinding latest = new CodeAnalysisFinding();
@@ -172,7 +174,7 @@ abstract class ApiIntegrationSupport {
         latest.filePath = "src/auth.ts";
         latest.startLine = 12;
         latest.endLine = 12;
-        latest.message = "Avoid evaluating user input.";
+        persistRule("javascript.lang.security.audit.eval-detected", "Avoid evaluating user input.");
         latest.persist();
 
         return new CodeFindingFixture(repository.id, job.id, latest.id, older.id);
@@ -213,7 +215,7 @@ abstract class ApiIntegrationSupport {
         finding.filePath = "src/auth.ts";
         finding.startLine = 2;
         finding.endLine = 2;
-        finding.message = "Avoid evaluating user input.";
+        persistRule("javascript.lang.security.audit.eval-detected", "Avoid evaluating user input.");
         finding.persist();
 
         return new CodeAnalysisFileFixture(repository.id, job.id, finding.id);
@@ -242,10 +244,36 @@ abstract class ApiIntegrationSupport {
             finding.filePath = "src/auth.ts";
             finding.startLine = 2;
             finding.endLine = 2;
-            finding.message = "Old run finding.";
+            persistRule("javascript.lang.security.audit.eval-detected", "Avoid evaluating user input.");
             finding.persist();
         }
         return job;
+    }
+
+    @Transactional
+    void persistDescription(String vulnId, String scanner, String description) {
+        VulnerabilityDescription existing = VulnerabilityDescription
+                .<VulnerabilityDescription>find("vulnId = ?1 and scanner = ?2", vulnId, scanner)
+                .firstResult();
+        if (existing != null) {
+            return;
+        }
+        VulnerabilityDescription created = new VulnerabilityDescription();
+        created.vulnId = vulnId;
+        created.scanner = scanner;
+        created.description = description;
+        created.persist();
+    }
+
+    @Transactional
+    void persistRule(String ruleId, String message) {
+        if (CodeRule.findById(ruleId) != null) {
+            return;
+        }
+        CodeRule rule = new CodeRule();
+        rule.ruleId = ruleId;
+        rule.message = message;
+        rule.persist();
     }
 
     @Transactional

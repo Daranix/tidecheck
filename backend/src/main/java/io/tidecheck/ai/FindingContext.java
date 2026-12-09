@@ -5,5 +5,6 @@ import io.tidecheck.domain.Finding;
 record FindingContext(
         Finding finding,
         String imageReference,
-        String imageArchitecture) {
+        String imageArchitecture,
+        String description) {
 }

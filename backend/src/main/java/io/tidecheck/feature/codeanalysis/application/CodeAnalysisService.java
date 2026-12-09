@@ -27,6 +27,7 @@ import io.tidecheck.domain.CodeAnalysisFile;
 import io.tidecheck.domain.CodeAnalysisFileContent;
 import io.tidecheck.domain.CodeAnalysisFinding;
 import io.tidecheck.domain.CodeAnalysisJob;
+import io.tidecheck.domain.CodeRule;
 import io.tidecheck.domain.CodeRepository;
 import io.tidecheck.domain.Finding;
 import jakarta.annotation.PreDestroy;
@@ -259,6 +260,7 @@ public class CodeAnalysisService {
                     entity.persist();
                 }
                 for (AnalyzerFinding result : results) {
+                    ensureRule(result.ruleId(), result.message());
                     CodeAnalysisFinding finding = new CodeAnalysisFinding();
                     finding.jobId = job.id;
                     finding.ruleId = result.ruleId();
@@ -266,7 +268,6 @@ public class CodeAnalysisService {
                     finding.filePath = result.filePath();
                     finding.startLine = result.startLine();
                     finding.endLine = result.endLine();
-                    finding.message = result.message();
                     finding.codeSnippet = result.codeSnippet();
                     finding.createdAt = Instant.now();
                     finding.persist();
@@ -290,6 +291,23 @@ public class CodeAnalysisService {
                 job.errorMessage = error;
                 job.finishedAt = Instant.now();
             });
+        }
+    }
+
+    /** Creates the rule catalog row, or fills a still missing message; never overwrites one. */
+    private static void ensureRule(String ruleId, String message) {
+        if (ruleId == null) {
+            return;
+        }
+        CodeRule existing = CodeRule.findById(ruleId);
+        if (existing == null) {
+            CodeRule rule = new CodeRule();
+            rule.ruleId = ruleId;
+            rule.message = message == null ? "" : message;
+            rule.persist();
+        } else if ((existing.message == null || existing.message.isBlank())
+                && message != null && !message.isBlank()) {
+            existing.message = message;
         }
     }
 
@@ -366,6 +384,7 @@ public class CodeAnalysisService {
     }
 
     private static CodeAnalysisFindingView findingView(CodeAnalysisFinding finding) {
+        CodeRule rule = finding.ruleId == null ? null : CodeRule.findById(finding.ruleId);
         return new CodeAnalysisFindingView(
                 finding.id,
                 finding.ruleId,
@@ -373,7 +392,7 @@ public class CodeAnalysisService {
                 finding.filePath,
                 finding.startLine,
                 finding.endLine,
-                finding.message,
+                rule == null ? null : rule.message,
                 finding.codeSnippet);
     }
 

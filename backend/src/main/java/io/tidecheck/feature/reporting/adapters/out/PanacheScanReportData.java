@@ -3,13 +3,17 @@ package io.tidecheck.feature.reporting.adapters.out;
 import io.tidecheck.domain.Finding;
 import io.tidecheck.domain.Image;
 import io.tidecheck.domain.ScanJob;
+import io.tidecheck.domain.VulnerabilityDescription;
 import io.tidecheck.feature.reporting.domain.ReportFinding;
 import io.tidecheck.feature.reporting.domain.ScanReportSource;
 import io.tidecheck.feature.reporting.ports.out.ScanReportDataPort;
 import io.tidecheck.feature.scanning.domain.Severity;
 import io.quarkus.panache.common.Sort;
 import jakarta.enterprise.context.ApplicationScoped;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -24,9 +28,10 @@ public class PanacheScanReportData implements ScanReportDataPort {
             return Optional.empty();
         }
         Image image = Image.findById(job.imageId);
-        List<ReportFinding> findings = Finding.<Finding>find("scanJobId", Sort.by("id"), scanJobId)
-                .stream()
-                .map(PanacheScanReportData::toReportFinding)
+        List<Finding> entities = Finding.<Finding>find("scanJobId", Sort.by("id"), scanJobId).list();
+        Map<String, Map<String, String>> descriptions = descriptions(entities);
+        List<ReportFinding> findings = entities.stream()
+                .map(finding -> toReportFinding(finding, descriptions))
                 .toList();
         return Optional.of(new ScanReportSource(
                 job.id,
@@ -42,14 +47,36 @@ public class PanacheScanReportData implements ScanReportDataPort {
                 findings));
     }
 
-    private static ReportFinding toReportFinding(Finding finding) {
+    private static Map<String, Map<String, String>> descriptions(List<Finding> findings) {
+        List<String> vulnIds = findings.stream()
+                .map(finding -> finding.vulnId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (vulnIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, Map<String, String>> byVuln = new LinkedHashMap<>();
+        for (VulnerabilityDescription description
+                : VulnerabilityDescription.<VulnerabilityDescription>list("vulnId in ?1", vulnIds)) {
+            byVuln.computeIfAbsent(description.vulnId, key -> new LinkedHashMap<>())
+                    .put(description.scanner, description.description);
+        }
+        return byVuln;
+    }
+
+    private static ReportFinding toReportFinding(
+            Finding finding, Map<String, Map<String, String>> descriptions) {
+        String detail = descriptions
+                .getOrDefault(finding.vulnId, Map.of())
+                .get(finding.scanner);
         return new ReportFinding(
                 finding.vulnId,
                 Severity.from(finding.severity == null ? null : finding.severity.name()),
                 finding.scanner,
                 finding.component,
                 finding.version,
-                finding.detail,
+                detail,
                 finding.ignored,
                 finding.note);
     }

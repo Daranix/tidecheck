@@ -31,9 +31,6 @@ public class CodeAnalysisFinding extends IdentityEntity {
     @Column(name = "end_line", nullable = false)
     public Integer endLine;
 
-    @Column(nullable = false, length = 500)
-    public String message;
-
     @Column(name = "code_snippet", length = 500)
     public String codeSnippet;
 

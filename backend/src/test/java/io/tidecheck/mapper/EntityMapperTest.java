@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import io.tidecheck.crypto.CredentialCipher;
-import io.tidecheck.domain.Finding;
 import io.tidecheck.domain.Image;
 import io.tidecheck.domain.ContainerRegistry;
 import io.tidecheck.domain.Schedule;
@@ -41,36 +40,6 @@ class EntityMapperTest {
         assertEquals(42L, view.sizeBytes());
         assertEquals(Image.Status.ACTIVE, view.status());
         assertEquals(image.createdAt, view.createdAt());
-    }
-
-    @Test
-    void mapsFindingToView() {
-        Finding finding = new Finding();
-        finding.id = UUID.randomUUID();
-        finding.scanJobId = UUID.randomUUID();
-        finding.scanner = "trivy";
-        finding.vulnId = "CVE-2026-0001";
-        finding.severity = Finding.Severity.HIGH;
-        finding.component = "openssl";
-        finding.version = "3.0.1";
-        finding.detail = "example";
-        finding.ignored = true;
-        finding.note = "accepted risk";
-        finding.createdAt = Instant.parse("2026-11-18T10:00:00Z");
-
-        var view = mapper.toFindingView(finding);
-
-        assertEquals(finding.id, view.id());
-        assertEquals(finding.scanJobId, view.scanJobId());
-        assertEquals("trivy", view.scanner());
-        assertEquals("CVE-2026-0001", view.vulnId());
-        assertEquals(Finding.Severity.HIGH, view.severity());
-        assertEquals("openssl", view.component());
-        assertEquals("3.0.1", view.version());
-        assertEquals("example", view.detail());
-        assertEquals(true, view.ignored());
-        assertEquals("accepted risk", view.note());
-        assertEquals(finding.createdAt, view.createdAt());
     }
 
     @Test
@@ -168,7 +137,6 @@ class EntityMapperTest {
     @Test
     void mapsNullSourceToNullView() {
         assertNull(mapper.toImageView(null));
-        assertNull(mapper.toFindingView(null));
         assertNull(mapper.toJobView(null));
         assertNull(mapper.toScheduleView(null));
         assertNull(mapper.toContainerRegistryView(null, null));

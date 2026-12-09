@@ -46,12 +46,12 @@ class FindingExplanationTest {
         assertEquals(404, notFound.getStatus());
         assertEquals(Map.of("error", "finding not found"), notFound.getEntity());
 
-        Finding finding = sampleFinding(null);
+        Finding finding = sampleFinding();
         FindingExplanationService disabledSvc = new FindingExplanationService(
                 settings,
                 new UpstreamAiClient(),
                 MAPPER,
-                id -> Optional.of(new FindingContext(finding, "nginx:1.25", "amd64")));
+                id -> Optional.of(new FindingContext(finding, "nginx:1.25", "amd64", null)));
         when(settings.ai()).thenReturn(new AiProviderSettingsView(
                 AiProviderMode.NONE, "", "", "", false, "medium", false));
 
@@ -62,9 +62,9 @@ class FindingExplanationTest {
 
     @Test
     void promptIncludesDetailUnavailableAndForbidsInvention() {
-        Finding withoutDetail = sampleFinding(null);
+        Finding withoutDetail = sampleFinding();
         String prompt = FindingExplanationService.buildUserPrompt(
-                new FindingContext(withoutDetail, "nginx:1.25", "amd64"));
+                new FindingContext(withoutDetail, "nginx:1.25", "amd64", null));
 
         assertTrue(prompt.contains("image=nginx:1.25 (amd64)"));
         assertTrue(prompt.contains("scanner=trivy"));
@@ -109,12 +109,12 @@ class FindingExplanationTest {
                     false));
             when(settings.apiKey()).thenReturn("sk-explain-secret");
 
-            Finding finding = sampleFinding(null);
+            Finding finding = sampleFinding();
             FindingExplanationService svc = new FindingExplanationService(
                     settings,
                     new UpstreamAiClient(),
                     MAPPER,
-                    id -> Optional.of(new FindingContext(finding, "nginx:1.25", "amd64")));
+                    id -> Optional.of(new FindingContext(finding, "nginx:1.25", "amd64", null)));
             FindingResource resource = new FindingResource(mock(TriageUseCase.class), svc);
 
             Response response = resource.explain(UUID.randomUUID());
@@ -137,7 +137,7 @@ class FindingExplanationTest {
         }
     }
 
-    private static Finding sampleFinding(String detail) {
+    private static Finding sampleFinding() {
         Finding finding = new Finding();
         finding.id = UUID.randomUUID();
         finding.scanJobId = UUID.randomUUID();
@@ -146,7 +146,6 @@ class FindingExplanationTest {
         finding.severity = Finding.Severity.HIGH;
         finding.component = "openssl";
         finding.version = "3.0.8";
-        finding.detail = detail;
         finding.ignored = false;
         finding.note = "reviewed by the security team";
         return finding;

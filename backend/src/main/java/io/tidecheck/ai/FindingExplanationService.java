@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.tidecheck.domain.Finding;
 import io.tidecheck.domain.Image;
 import io.tidecheck.domain.ScanJob;
+import io.tidecheck.domain.VulnerabilityDescription;
 import io.tidecheck.feature.settings.domain.AiProviderMode;
 import io.tidecheck.feature.settings.application.SettingsService;
 import io.tidecheck.feature.settings.domain.AiProviderSettingsView;
@@ -101,9 +102,9 @@ public class FindingExplanationService {
         String note = finding.note == null || finding.note.isBlank()
                 ? "none"
                 : finding.note.trim();
-        String detail = finding.detail == null || finding.detail.isBlank()
+        String detail = context.description() == null || context.description().isBlank()
                 ? "detail unavailable"
-                : finding.detail.trim();
+                : context.description().trim();
 
         return "image=" + imageRef + " (" + arch + "); "
                 + "scanner=" + scanner + "; "
@@ -189,7 +190,12 @@ public class FindingExplanationService {
             Image image = (job == null || job.imageId == null) ? null : Image.findById(job.imageId);
             String ref = image == null ? null : image.reference;
             String arch = image == null ? null : image.architecture;
-            return Optional.of(new FindingContext(finding, ref, arch));
+            VulnerabilityDescription description = VulnerabilityDescription
+                    .<VulnerabilityDescription>find(
+                            "vulnId = ?1 and scanner = ?2", finding.vulnId, finding.scanner)
+                    .firstResult();
+            return Optional.of(new FindingContext(
+                    finding, ref, arch, description == null ? null : description.description));
         }
     }
 }
