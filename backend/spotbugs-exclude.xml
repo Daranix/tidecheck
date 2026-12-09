@@ -12,4 +12,22 @@
   <Match>
     <Class name="~.*_\$Proxy\d+" />
   </Match>
+  <!-- Panache active-record entities expose public fields by design. -->
+  <Match>
+    <Bug pattern="EI_EXPOSE_REP" />
+  </Match>
+  <Match>
+    <Bug pattern="EI_EXPOSE_REP2" />
+  </Match>
+  <Match>
+    <Bug pattern="PA_PUBLIC_PRIMITIVE_ATTRIBUTE" />
+  </Match>
+  <!-- CDI beans must stay proxyable (non-final) and validate configuration in their constructors. -->
+  <Match>
+    <Bug pattern="CT_CONSTRUCTOR_THROW" />
+  </Match>
+  <!-- SecureRandom is created per use on purpose so no instance ends up in the native image heap. -->
+  <Match>
+    <Bug pattern="DMI_RANDOM_USED_ONLY_ONCE" />
+  </Match>
 </FindBugsFilter>

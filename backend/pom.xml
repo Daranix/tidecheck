@@ -290,7 +290,7 @@
             <artifactId>spotbugs-maven-plugin</artifactId>
             <version>${spotbugs-maven-plugin.version}</version>
             <configuration>
-              <!-- Report-only until a finding threshold is agreed. -->
+              <!-- Report-only: SpotBugs 4.10.5 runs on JDK 25 but still reports false positives on Java 25 bytecode (DLS_*), so it cannot gate the build yet. -->
               <effort>Max</effort>
               <threshold>Medium</threshold>
               <failOnError>false</failOnError>

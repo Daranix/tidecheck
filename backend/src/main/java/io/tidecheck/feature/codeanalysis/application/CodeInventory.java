@@ -95,7 +95,8 @@ public final class CodeInventory {
 
     /** Maps a file name to a display language, or {@code null} when it is not a source file. */
     public static String languageOf(Path path) {
-        String name = path.getFileName() == null ? "" : path.getFileName().toString();
+        Path fileName = path.getFileName();
+        String name = fileName == null ? "" : fileName.toString();
         String lowerName = name.toLowerCase(Locale.ROOT);
         if (lowerName.equals("dockerfile") || lowerName.startsWith("dockerfile.")) {
             return "Dockerfile";

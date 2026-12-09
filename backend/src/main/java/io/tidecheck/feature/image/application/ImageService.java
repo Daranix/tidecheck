@@ -181,9 +181,11 @@ public class ImageService {
         }
         String normalizedArchitecture = normalizeArchitecture(architecture);
         FetchResult result = fetcher.importArchive(archive, normalizedArchitecture);
+        Path archiveFileName = archive.getFileName();
+        String archiveName = archiveFileName == null ? archive.toString() : archiveFileName.toString();
         String resolvedReference = requestedReference != null && !requestedReference.isBlank()
                 ? requestedReference.trim()
-                : archive.getFileName().toString();
+                : archiveName;
         return QuarkusTransaction.requiringNew().call(() -> {
             Image image = new Image();
             image.reference = resolvedReference;
