@@ -90,9 +90,12 @@ public class PanacheFindingRepository implements FindingRepositoryPort {
                 .stream()
                 .sorted(Comparator.comparing(FindingDescriptionSource::scanner))
                 .toList();
+        // A catalog row may exist with a null text (a scanner that emitted no description),
+        // and Optional cannot hold null, so the nulls are filtered before findFirst.
         String detail = sources.stream()
                 .filter(source -> Objects.equals(source.scanner(), finding.scanner))
                 .map(FindingDescriptionSource::description)
+                .filter(Objects::nonNull)
                 .findFirst()
                 .orElse(null);
         return new FindingView(

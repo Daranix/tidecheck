@@ -62,6 +62,20 @@ class PanacheFindingRepositoryTest {
     }
 
     @Test
+    void treatsANullScannerDescriptionAsMissing() {
+        Finding finding = finding("trivy", "CVE-2026-0001");
+
+        FindingView view = PanacheFindingRepository.toView(
+                finding,
+                Map.of("CVE-2026-0001", List.of(
+                        new FindingDescriptionSource("trivy", null),
+                        new FindingDescriptionSource("grype", "grype text"))));
+
+        assertNull(view.detail());
+        assertEquals(2, view.sources().size());
+    }
+
+    @Test
     void handlesVulnerabilitiesWithoutCatalogEntries() {
         FindingView view = PanacheFindingRepository.toView(finding("trivy", "CVE-2026-9"), Map.of());
 
