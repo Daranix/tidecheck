@@ -83,6 +83,9 @@ const SCAN_SORTS: readonly JobSort[] = [
   'trigger',
   'failureReason',
 ]
+/** Backend maximum page size for the findings endpoint. */
+const FINDINGS_LIMIT = 500
+
 const FINDING_SORTS: readonly FindingSort[] = [
   'vulnerability',
   'severity',
@@ -153,9 +156,6 @@ const sortedScans = computed(() =>
   sortJobs(scans.history, scanSortBy.value, scanSortDir.value),
 )
 
-const hasInitialFindingQuery = Boolean(
-  route?.query?.sortBy || route?.query?.sortDir || route?.query?.page,
-)
 const findingSortBy = shallowRef<FindingSort>(
   parseQuerySort(route?.query?.sortBy, FINDING_SORTS, 'severity'),
 )
@@ -192,11 +192,12 @@ function buildScanParams(): ListQueryParams {
 }
 
 function buildFindingParams(): ListQueryParams {
+  // One request with the backend maximum: the page then paginates the whole set
+  // client-side, so counters and charts are not limited to the visible page.
   return {
     sortBy: findingSortBy.value,
     sortDir: findingSortDir.value,
-    page: findingsPagination.page.value,
-    size: findingsPagination.pageSize.value,
+    size: FINDINGS_LIMIT,
   }
 }
 
@@ -291,8 +292,16 @@ function toggleFindingSort(column: FindingSort): void {
 }
 
 function onFindingPageChange(nextPage: number): void {
+  // The whole finding set is already loaded: paging only updates the route state.
   findingsPagination.page.value = nextPage
-  syncFindingRouteAndFetch()
+  void router?.replace({
+    query: {
+      ...(route?.query ?? {}),
+      sortBy: findingSortBy.value,
+      sortDir: findingSortDir.value,
+      page: String(findingsPagination.page.value),
+    },
+  })
 }
 
 const SEVERITY_ORDER: readonly Severity[] = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO', 'UNKNOWN']
@@ -423,11 +432,7 @@ watch(
       } else {
         void scans.loadHistory(id)
       }
-      if (hasInitialFindingQuery) {
-        void findingsResource.execute(id, buildFindingParams())
-      } else {
-        void findingsResource.execute(id)
-      }
+      void findingsResource.execute(id, buildFindingParams())
     }
   },
   { immediate: true },
@@ -567,7 +572,7 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
         <CardContent>
           <DonutChart
             :segments="findingSeveritySegments"
-            :center-value="n(findingsResource.data.value.length, 'integer')"
+            :center-value="n(findingsPagination.totalItems.value, 'integer')"
             :center-label="t('dashboard.totalFindings')"
             :aria-label="t('images.chartBySeverity')"
             @select="focusFindingsTab('severity')"
@@ -611,7 +616,7 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
           </TabsTrigger>
           <TabsTrigger value="vulnerabilities">
             <ShieldAlert class="size-3.5" aria-hidden="true" />
-            {{ t('images.tabVulnerabilities') }} ({{ findingsResource.data.value.length }})
+            {{ t('images.tabVulnerabilities') }} ({{ findingsPagination.totalItems.value }})
           </TabsTrigger>
         </TabsList>
 
