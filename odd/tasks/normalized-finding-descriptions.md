@@ -26,6 +26,8 @@ S10. The PDF report adapters resolve descriptions from the catalogs.
 
 S11. Tests cover the migration, catalog resolution through the API (`sources`, search by description, code message), report fixtures and the frontend types.
 
+S12. SQLite enforces foreign keys: every connection enables `foreign_keys=on` through the JDBC URL, and a V4 migration rebuilds `findings` and `code_analysis_findings` (SQLite's documented table-rebuild procedure) to carry the catalog FKs, recreating their indexes.
+
 ## Tasks
 
 | ID | Specs | Description | Route | Status |
@@ -38,6 +40,8 @@ S11. Tests cover the migration, catalog resolution through the API (`sources`, s
 | T6 | S6,S7 | Frontend types and the expandable per-scanner description block in the finding detail sheet. | inline | done (09f856c) |
 | T7 | S11 | Backend unit/integration and frontend unit tests. | inline | done (c6dea1d, 09f856c) |
 | T8 | all | Full verification (backend suite + SQLite integration tests, frontend typecheck/tests/build). | inline | done (see L7) |
+| T9 | S12 | SQLite `foreign_keys=on` in the JDBC URLs and the V4 table rebuild with the catalog FKs and recreated indexes. | inline | done (see L9) |
+| T10 | S12 | Test that the pragma is on, the constraint is present and a violating insert is rejected. | inline | done (see L9) |
 
 ## Log
 
@@ -75,3 +79,13 @@ L7 (verification evidence, 2026-12-09):
 - Not run: the Postgres-profile integration classes (`ApiIntegrationTest`, `OidcFlowIntegrationTest`) need Docker, so the Postgres V3 migration (catalog tables, composite FK) is written but not executed in this session.
 - `frontend`: `npm run typecheck` exit 0; `npx vitest run` -> 36 files / 141 tests passed; `npm run build` -> built in 1.49s.
 - Commits: c6dea1d (backend), 09f856c (frontend).
+
+L8 (verbatim user request):
+"Pues hazlo activa el pragma y reconstruye las tablas"
+
+L8 decision: the pragma is enabled per connection through the JDBC URL (`foreign_keys=on`, in the `%sqlite` runtime URL and the SQLite test URL), and V4 rebuilds the two finding tables because SQLite cannot add a constraint with `ALTER TABLE`. The rebuild runs inside Flyway's transaction with enforcement already on; the data is consistent (the V3 catalogs were backfilled from these rows), so the copy cannot violate the FK. `PRAGMA foreign_keys` is a no-op inside a transaction, which is why the pragma is not toggled in the migration.
+
+L9 (verification, 2026-12-09):
+- `mvn -B test` -> 237 tests, BUILD SUCCESS (V4 applies in the schema migration test).
+- `mvn -B test -Pintegration -Dtest=ApiScanningIntegrationTest` -> 7 tests passed, including the new assertion: `pragma foreign_keys` is 1, the rebuilt `findings` schema contains the composite FK, and an insert with an unknown `(vuln_id, scanner)` is rejected.
+- The 8-class SQLite integration subset had passed with V4 before the new assertion (26 tests).

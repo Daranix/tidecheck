@@ -18,6 +18,7 @@ import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpServer;
@@ -36,6 +37,7 @@ import io.tidecheck.feature.scanning.application.ScanJobService;
 import io.tidecheck.feature.scheduling.adapters.out.ScheduledScanTrigger;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceException;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import org.junit.jupiter.api.BeforeEach;
 import jakarta.transaction.Transactional;
@@ -134,6 +136,28 @@ class ApiScanningIntegrationTest extends ApiIntegrationSupport {
                         equalTo("trivy"))
                 .body("items.find { it.vulnId == 'CVE-2026-9999' }.sources[0].description",
                         equalTo("Integration test finding"));
+    }
+
+    @Test
+    void enforcesTheCatalogForeignKeysOnSqlite() {
+        Number enabled = QuarkusTransaction.requiringNew()
+                .call(() -> (Number) em.createNativeQuery("pragma foreign_keys").getSingleResult());
+        assertEquals(1, enabled.intValue());
+
+        String schema = QuarkusTransaction.requiringNew().call(() -> (String) em
+                .createNativeQuery("select sql from sqlite_master where name = 'findings'")
+                .getSingleResult());
+        assertTrue(schema.contains(
+                "foreign key (vuln_id, scanner) references vulnerability_descriptions"));
+
+        FixtureIds fixture = persistDashboardFixture();
+        assertThrows(PersistenceException.class, () -> QuarkusTransaction.requiringNew().run(() ->
+                em.createNativeQuery("""
+                        insert into findings (id, scan_job_id, scanner, vuln_id, severity, component, ignored)
+                        values ('018f4c1e-aaaa-7c3b-9a4e-000000000001', ?1, 'grype', 'CVE-UNKNOWN', 'HIGH', 'openssl', 0)
+                        """)
+                        .setParameter(1, fixture.jobId().toString())
+                        .executeUpdate()));
     }
 
     @Test
