@@ -244,6 +244,7 @@ the scheduler; on SQLite Quartz runs in memory and is single node.
 | **Dashboard** | Active images, open findings by severity, 24h scans, precomputed chart series |
 | **Images** | Tracked image inventory, OCI archive import, per-image scan history |
 | **Vulnerabilities** | Normalized finding search, triage status, AI explanation |
+| **Reports** | On-demand PDF executive, technical or combined report for any scan job, rendered in-process from editable HTML templates |
 | **Container Registries** | Provider connections, validation, catalog discovery |
 | **Code Repositories** | Git-backed Semgrep analysis, file and finding views |
 | **Scheduled Scans** | UTC cron schedules and their runs |
