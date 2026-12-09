@@ -515,7 +515,6 @@ const es = {
     triageFailed: 'No se pudo guardar el triaje del hallazgo',
     noDetail: 'El escáner no emitió descripción adicional.',
     noDescription: 'Este escáner no aporta descripción.',
-    allScannerDescriptions: 'Descripciones por escáner ({count})',
     triageTitle: 'Detalle del hallazgo',
     triageDescription: 'Revise la salida normalizada del escáner y anote el hallazgo.',
     openDetails: 'Ver detalles del hallazgo',
