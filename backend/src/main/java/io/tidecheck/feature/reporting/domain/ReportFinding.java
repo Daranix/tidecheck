@@ -10,7 +10,7 @@ public record ReportFinding(
         String component,
         String version,
         String detail,
-        String status) {
+        String status) implements ReportItem {
 
     public ReportFinding {
         severity = severity == null ? Severity.UNKNOWN : severity;

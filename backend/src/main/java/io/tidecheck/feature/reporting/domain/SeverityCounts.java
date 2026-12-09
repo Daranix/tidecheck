@@ -6,7 +6,7 @@ import java.util.List;
 /** Finding totals per severity, in the canonical severity order. */
 public record SeverityCounts(int critical, int high, int medium, int low, int info, int unknown) {
 
-    public static SeverityCounts of(List<ReportFinding> findings) {
+    public static SeverityCounts of(List<? extends ReportItem> findings) {
         int critical = 0;
         int high = 0;
         int medium = 0;
@@ -14,7 +14,7 @@ public record SeverityCounts(int critical, int high, int medium, int low, int in
         int info = 0;
         int unknown = 0;
         if (findings != null) {
-            for (ReportFinding finding : findings) {
+            for (ReportItem finding : findings) {
                 switch (finding.severity()) {
                     case CRITICAL -> critical++;
                     case HIGH -> high++;

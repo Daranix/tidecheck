@@ -76,6 +76,17 @@ public final class ReportLabels {
         labels.put("statusTriaged", "Triaged");
         labels.put("statusResolved", "Resolved");
         labels.put("statusIgnored", "Ignored");
+        labels.put("repository", "Code repository");
+        labels.put("gitUrl", "Git URL");
+        labels.put("branch", "Branch");
+        labels.put("commit", "Commit");
+        labels.put("filesAnalyzed", "Analyzed files");
+        labels.put("linesAnalyzed", "Analyzed lines");
+        labels.put("codeInventory", "Analyzed inventory");
+        labels.put("rule", "Rule");
+        labels.put("location", "Location");
+        labels.put("message", "Message");
+        labels.put("snippet", "Code snippet");
         return Map.copyOf(labels);
     }
 
@@ -135,6 +146,17 @@ public final class ReportLabels {
         labels.put("statusTriaged", "Triado");
         labels.put("statusResolved", "Resuelto");
         labels.put("statusIgnored", "Ignorado");
+        labels.put("repository", "Repositorio de código");
+        labels.put("gitUrl", "URL de Git");
+        labels.put("branch", "Rama");
+        labels.put("commit", "Commit");
+        labels.put("filesAnalyzed", "Archivos analizados");
+        labels.put("linesAnalyzed", "Líneas analizadas");
+        labels.put("codeInventory", "Inventario analizado");
+        labels.put("rule", "Regla");
+        labels.put("location", "Ubicación");
+        labels.put("message", "Mensaje");
+        labels.put("snippet", "Fragmento de código");
         return Map.copyOf(labels);
     }
 }

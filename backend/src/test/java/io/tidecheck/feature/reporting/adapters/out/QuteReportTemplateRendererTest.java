@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.quarkus.qute.Engine;
 import io.quarkus.qute.ReflectionValueResolver;
+import io.tidecheck.feature.reporting.domain.CodeReportModel;
 import io.tidecheck.feature.reporting.domain.ReportLabels;
 import io.tidecheck.feature.reporting.domain.ReportModel;
 import io.tidecheck.feature.reporting.domain.ReportType;
@@ -68,5 +69,53 @@ class QuteReportTemplateRendererTest {
         assertTrue(html.contains("Informe ejecutivo"));
         assertTrue(html.contains("Hallazgos por severidad"));
         assertTrue(html.contains("lang=\"es\""));
+    }
+
+    @Test
+    void rendersCodeReportsWithFindingsSnippetsAndSpanishLabels() {
+        CodeReportModel model = CodeReportModel.of(
+                ReportFixtures.codeSource(),
+                ReportFixtures.branding(),
+                ReportLabels.forLocale(Locale.forLanguageTag("es")),
+                ReportType.COMBINED,
+                Locale.forLanguageTag("es"),
+                Instant.parse("2026-01-02T08:30:00Z"));
+
+        String html = renderer.render(model);
+
+        assertTrue(html.contains("Repositorio de código"));
+        assertTrue(html.contains("payments-service"));
+        assertTrue(html.contains("java.lang.security.audit.xxe"));
+        assertTrue(html.contains("src/main/java/App.java:10-12"));
+        assertTrue(html.contains("<pre class=\"snippet\">DocumentBuilderFactory.newInstance();</pre>"));
+        assertTrue(html.contains("Índice"));
+        // The finding without a message or snippet must not leak Qute's null marker.
+        assertFalse(html.contains("NOT_FOUND"));
+    }
+
+    @Test
+    void rendersTheCodeExecutiveAndTechnicalSectionsAccordingToType() {
+        String executive = renderer.render(codeModel(ReportType.EXECUTIVE));
+        assertTrue(executive.contains("id=\"summary\""));
+        assertFalse(executive.contains("id=\"findings\""));
+
+        String technical = renderer.render(codeModel(ReportType.TECHNICAL));
+        assertTrue(technical.contains("id=\"findings\""));
+        assertFalse(technical.contains("id=\"summary\""));
+
+        String combined = renderer.render(codeModel(ReportType.COMBINED));
+        assertTrue(combined.contains("id=\"findings\""));
+        assertTrue(combined.contains("id=\"summary\""));
+        assertTrue(combined.contains("Table of contents"));
+    }
+
+    private CodeReportModel codeModel(ReportType type) {
+        return CodeReportModel.of(
+                ReportFixtures.codeSource(),
+                ReportFixtures.branding(),
+                ReportLabels.forLocale(Locale.ENGLISH),
+                type,
+                Locale.ENGLISH,
+                Instant.parse("2026-01-02T08:30:00Z"));
     }
 }

@@ -54,6 +54,35 @@ class ReportApiIntegrationTest extends ApiIntegrationSupport {
     }
 
     @Test
+    void downloadsTheCodeAnalysisReport() throws IOException {
+        CodeFindingFixture fixture = persistCodeFindingFixture();
+        String cookie = loginCookie();
+
+        byte[] pdf = given()
+                .cookie("tc_access", cookie)
+                .queryParam("type", "combined")
+                .queryParam("locale", "en")
+                .when().get("/api/code-repositories/{id}/code-analysis/{jobId}/report",
+                        fixture.codeRepositoryId(), fixture.jobId())
+                .then()
+                .statusCode(200)
+                .header("Content-Type", containsString("application/pdf"))
+                .header("Content-Disposition",
+                        containsString("tidecheck-code-combined-report-" + fixture.jobId()))
+                .extract().asByteArray();
+
+        String text = extractText(pdf);
+        assertTrue(text.contains("Code Findings Repository"));
+        assertTrue(text.contains("javascript.lang.security.audit.eval-detected"));
+
+        // The analysis belongs to its repository only.
+        given().cookie("tc_access", cookie)
+                .when().get("/api/code-repositories/{id}/code-analysis/{jobId}/report",
+                        UUID.randomUUID(), fixture.jobId())
+                .then().statusCode(404);
+    }
+
+    @Test
     void rejectsAnUnknownScanAndAnUnknownReportType() {
         String cookie = loginCookie();
 

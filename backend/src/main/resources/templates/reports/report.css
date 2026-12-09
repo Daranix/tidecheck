@@ -305,6 +305,28 @@ p {
     font-size: 9pt;
 }
 
+/* Code analysis report */
+.finding-rule {
+    word-wrap: break-word;
+}
+
+.message-row td {
+    color: #374151;
+    background-color: #fafafa;
+    font-size: 8pt;
+}
+
+pre.snippet {
+    font-family: "Courier", "Courier New", monospace;
+    font-size: 7.5pt;
+    background-color: #f3f4f6;
+    border: 0.4pt solid #e5e7eb;
+    padding: 1.5mm;
+    margin: 1mm 0 0 0;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+}
+
 /* Lists */
 ul.plain,
 ol.top-list {
