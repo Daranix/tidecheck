@@ -430,9 +430,9 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
     if (path === '/code-findings' && method === 'GET') {
       const pageNumber = Number(url.searchParams.get('page') ?? 1)
       const pageSize = Number(url.searchParams.get('size') ?? 100)
-      const status = url.searchParams.get('status')
-      const filtered = status
-        ? codeFindings.filter((finding) => finding.status === status)
+      const ignored = url.searchParams.get('ignored')
+      const filtered = ignored
+        ? codeFindings.filter((finding) => String(finding.ignored) === ignored)
         : codeFindings
       const start = (pageNumber - 1) * pageSize
       return route.fulfill(json({
@@ -443,11 +443,14 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
         size: pageSize,
       }))
     }
-    if (path.startsWith('/code-findings/') && path.endsWith('/status') && method === 'PATCH') {
+    if (path.startsWith('/code-findings/') && path.endsWith('/triage') && method === 'PATCH') {
       const id = Number(path.split('/')[2])
-      const body = request.postDataJSON() as { status: string }
+      const body = request.postDataJSON() as { ignored?: boolean; note?: string }
       const finding = codeFindings.find((item) => Number(item.id) === id)
-      if (finding) finding.status = body.status
+      if (finding) {
+        if (body.ignored !== undefined) finding.ignored = body.ignored
+        if (body.note !== undefined) finding.note = body.note
+      }
       return route.fulfill(json({}, 204))
     }
     if (path === '/findings') return route.fulfill(json(findings))
@@ -458,11 +461,14 @@ async function stubApi(page: Page, fixtures: Fixtures = {}): Promise<void> {
         body: 'Advisory explanation: upgrade OpenSSL to 3.0.12.',
       })
     }
-    if (path.endsWith('/status') && method === 'PATCH') {
+    if (path.startsWith('/findings/') && path.endsWith('/triage') && method === 'PATCH') {
       const id = Number(path.split('/')[2])
-      const body = request.postDataJSON() as { status: string }
+      const body = request.postDataJSON() as { ignored?: boolean; note?: string }
       const finding = findings.find((item) => Number(item.id) === id)
-      if (finding) finding.status = body.status
+      if (finding) {
+        if (body.ignored !== undefined) finding.ignored = body.ignored
+        if (body.note !== undefined) finding.note = body.note
+      }
       return route.fulfill(json({}, 204))
     }
     if (path === '/schedules' && method === 'GET') return route.fulfill(json(schedules))
@@ -898,7 +904,7 @@ test('a numbered file URL renders the scan tree beside the source', async ({ pag
   await expect(page.getByTestId('code-file-code')).toContainText('eval(input)')
 })
 
-test('triage opens finding details and changes status', async ({ page }) => {
+test('triage opens finding details and stores an ignored note', async ({ page }) => {
   await stubApi(page, {
     findings: [{
       id: '5',
@@ -909,6 +915,7 @@ test('triage opens finding details and changes status', async ({ page }) => {
       component: 'openssl',
       version: '3.0.1',
       detail: 'OpenSSL buffer overflow advisory detail',
+      sources: [],
       ignored: false,
       note: null,
       createdAt: '2026-11-18T10:00:00Z',
@@ -924,10 +931,13 @@ test('triage opens finding details and changes status', async ({ page }) => {
   await page.getByRole('button', { name: 'View finding details' }).click()
   const detailSheet = page.getByRole('dialog')
   await expect(detailSheet.getByText('OpenSSL buffer overflow advisory detail')).toBeVisible()
-  await selectOption(detailSheet, page, 'CVE-2026-0001 Status', 'IGNORED')
-  await detailSheet.getByRole('button', { name: 'Close' }).click()
-
-  await expect(page.getByRole('combobox', { name: 'CVE-2026-0001 Status' })).toContainText('IGNORED')
+  await detailSheet.getByRole('checkbox', { name: 'Ignored' }).click()
+  await detailSheet.getByLabel('Note').fill('accepted risk')
+  const triageRequest = page.waitForRequest(
+    (request) => request.url().includes('/api/findings/5/triage') && request.method() === 'PATCH',
+  )
+  await detailSheet.getByRole('button', { name: 'Save' }).click()
+  expect((await triageRequest).postDataJSON()).toEqual({ ignored: true, note: 'accepted risk' })
 })
 
 test('code findings are separately filtered and triaged without changing container findings', async ({ page }) => {
@@ -941,6 +951,7 @@ test('code findings are separately filtered and triaged without changing contain
       component: 'openssl',
       version: '3.0.1',
       detail: 'OpenSSL buffer overflow advisory detail',
+      sources: [],
       ignored: false,
       note: null,
       createdAt: '2026-11-18T10:00:00Z',
@@ -979,15 +990,14 @@ test('code findings are separately filtered and triaged without changing contain
   const detailSheet = page.getByRole('dialog')
   await expect(detailSheet.getByText('Acme source')).toBeVisible()
   await expect(detailSheet.getByText('src/server.ts:12')).toBeVisible()
-  await selectOption(
-    detailSheet,
-    page,
-    'javascript.lang.security.audit.eval-detected Status',
-    'TRIAGED',
+  await detailSheet.getByRole('checkbox', { name: 'Ignored' }).click()
+  await detailSheet.getByLabel('Note').fill('false positive')
+  const triageRequest = page.waitForRequest(
+    (request) =>
+      request.url().includes('/api/code-findings/77/triage') && request.method() === 'PATCH',
   )
-  await expect(detailSheet.getByRole('combobox', {
-    name: 'javascript.lang.security.audit.eval-detected Status',
-  })).toContainText('TRIAGED')
+  await detailSheet.getByRole('button', { name: 'Save' }).click()
+  expect((await triageRequest).postDataJSON()).toEqual({ ignored: true, note: 'false positive' })
 })
 
 test('vulnerabilities images tab shows last scan status, failure reason, and history', async ({ page }) => {
@@ -1147,6 +1157,7 @@ test('configuring AI provider unlocks AI Chat without reload and enables finding
       component: 'openssl',
       version: '3.0.1',
       detail: 'OpenSSL buffer overflow advisory detail',
+      sources: [],
       ignored: false,
       note: null,
       createdAt: '2026-11-18T10:00:00Z',

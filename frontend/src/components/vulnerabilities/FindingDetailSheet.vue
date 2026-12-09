@@ -209,7 +209,7 @@ async function saveTriage(): Promise<void> {
                 class="overflow-x-auto rounded-lg border border-border bg-muted/30 p-3 font-mono text-xs text-foreground"
               >{{ finding.codeSnippet }}</pre>
             </template>
-            <div v-else-if="finding.sources.length" class="flex flex-col gap-2">
+            <div v-else-if="finding.sources?.length" class="flex flex-col gap-2">
               <div
                 v-for="source in finding.sources"
                 :key="source.scanner"
