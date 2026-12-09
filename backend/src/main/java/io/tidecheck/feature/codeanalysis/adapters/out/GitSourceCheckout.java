@@ -41,7 +41,7 @@ public class GitSourceCheckout implements SourceCheckoutPort {
     public CheckedOutSource checkout(String url, String branch, String credential) {
         Path directory;
         try {
-            directory = Files.createTempDirectory("tidecheck-code-analysis-");
+            directory = Files.createTempDirectory("tc-ca-");
         } catch (IOException exception) {
             throw new IllegalStateException("Unable to create Git checkout directory", exception);
         }

@@ -69,14 +69,16 @@ class GitSourceCheckoutTest {
     }
 
     @Test
-    void sendsNoGitConfigurationWithoutACredential() {
+    void sendsOnlyTheLongPathsConfigurationWithoutACredential() {
         ScriptedScannerProcess process = successfulProcess();
         GitSourceCheckout checkout = new GitSourceCheckout(process, Duration.ofMinutes(1));
 
         checkout.checkout("https://github.com/acme/service.git", "main", null).close();
 
-        assertTrue(process.invocation(0).environment().isEmpty(),
-                process.invocation(0).environment().toString());
+        Map<String, String> environment = process.invocation(0).environment();
+        assertEquals("1", environment.get("GIT_CONFIG_COUNT"));
+        assertEquals("core.longpaths", environment.get("GIT_CONFIG_KEY_0"));
+        assertEquals("true", environment.get("GIT_CONFIG_VALUE_0"));
     }
 
     @Test
@@ -87,13 +89,15 @@ class GitSourceCheckoutTest {
         checkout.checkout("https://github.com/acme/service.git", "main", "acme:secret-token").close();
 
         Map<String, String> environment = process.invocation(0).environment();
-        assertEquals("1", environment.get("GIT_CONFIG_COUNT"));
+        assertEquals("2", environment.get("GIT_CONFIG_COUNT"));
+        assertEquals("core.longpaths", environment.get("GIT_CONFIG_KEY_0"));
+        assertEquals("true", environment.get("GIT_CONFIG_VALUE_0"));
         assertEquals(
                 "http.https://github.com/acme/service.git.extraHeader",
-                environment.get("GIT_CONFIG_KEY_0"));
+                environment.get("GIT_CONFIG_KEY_1"));
         String expected = Base64.getEncoder()
                 .encodeToString("acme:secret-token".getBytes(StandardCharsets.UTF_8));
-        assertEquals("Authorization: Basic " + expected, environment.get("GIT_CONFIG_VALUE_0"));
+        assertEquals("Authorization: Basic " + expected, environment.get("GIT_CONFIG_VALUE_1"));
     }
 
     @Test
@@ -103,8 +107,9 @@ class GitSourceCheckoutTest {
 
         checkout.checkout("git@github.com:acme/service.git", "main", "acme:secret-token").close();
 
-        assertTrue(process.invocation(0).environment().isEmpty(),
-                process.invocation(0).environment().toString());
+        Map<String, String> environment = process.invocation(0).environment();
+        assertEquals("1", environment.get("GIT_CONFIG_COUNT"));
+        assertEquals("core.longpaths", environment.get("GIT_CONFIG_KEY_0"));
     }
 
     @Test

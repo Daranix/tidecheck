@@ -102,10 +102,10 @@ class GitRemoteInspectorTest {
                 .encodeToString("acme:secret-token".getBytes(StandardCharsets.UTF_8));
         assertEquals(
                 "https://github.com/acme/service.git",
-                environment.get("GIT_CONFIG_KEY_0")
+                environment.get("GIT_CONFIG_KEY_1")
                         .replace("http.", "")
                         .replace(".extraHeader", ""));
-        assertEquals("Authorization: Basic " + expected, environment.get("GIT_CONFIG_VALUE_0"));
+        assertEquals("Authorization: Basic " + expected, environment.get("GIT_CONFIG_VALUE_1"));
     }
 
     @Test

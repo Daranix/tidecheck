@@ -27,15 +27,21 @@ final class GitProcesses {
      * anonymous access need no additions, and the inherited environment is never replaced.
      */
     static Map<String, String> environment(String url, String credential) {
+        Map<String, String> environment = new HashMap<>();
+        // Windows rejects paths over MAX_PATH unless git is told to use the long-path API.
+        environment.put("GIT_CONFIG_COUNT", "1");
+        environment.put("GIT_CONFIG_KEY_0", "core.longpaths");
+        environment.put("GIT_CONFIG_VALUE_0", "true");
+
         String scheme;
         try {
             scheme = URI.create(url).getScheme();
         } catch (IllegalArgumentException exception) {
-            return Map.of();
+            return Map.copyOf(environment);
         }
         if (credential == null || credential.isBlank()
                 || !("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme))) {
-            return Map.of();
+            return Map.copyOf(environment);
         }
         String username = "x-access-token";
         String password = credential;
@@ -46,10 +52,9 @@ final class GitProcesses {
         }
         String basic = Base64.getEncoder().encodeToString(
                 (username + ":" + password).getBytes(StandardCharsets.UTF_8));
-        Map<String, String> environment = new HashMap<>();
-        environment.put("GIT_CONFIG_COUNT", "1");
-        environment.put("GIT_CONFIG_KEY_0", "http." + url + ".extraHeader");
-        environment.put("GIT_CONFIG_VALUE_0", "Authorization: Basic " + basic);
+        environment.put("GIT_CONFIG_COUNT", "2");
+        environment.put("GIT_CONFIG_KEY_1", "http." + url + ".extraHeader");
+        environment.put("GIT_CONFIG_VALUE_1", "Authorization: Basic " + basic);
         return Map.copyOf(environment);
     }
 
