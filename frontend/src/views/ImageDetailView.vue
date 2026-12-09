@@ -18,7 +18,6 @@ import { toast } from 'vue-sonner'
 import { apiFetch } from '@/api/client'
 import {
   normalizePageView,
-  type FindingStatus,
   type FindingView,
   type ImageView,
   type JobView,
@@ -89,7 +88,7 @@ const FINDING_SORTS: readonly FindingSort[] = [
   'severity',
   'component',
   'scanner',
-  'status',
+  'ignored',
   'created',
 ]
 
@@ -100,7 +99,7 @@ const images = useImagesStore()
 const scans = useScansStore()
 const settings = useSettingsStore()
 const { t, n } = useTidecheckI18n()
-const { severityLabels, findingStatusLabels } = useDomainLabels()
+const { severityLabels } = useDomainLabels()
 
 const imageId = computed(() => String(route.params.id))
 const image = computed<ImageView | null>(
@@ -217,18 +216,21 @@ function explainFinding(finding: FindingView): void {
   void findings.explain(finding.id)
 }
 
-async function changeFindingStatus(id: string, next: FindingStatus): Promise<void> {
+async function saveFindingTriage(
+  id: string,
+  payload: { ignored: boolean; note: string },
+): Promise<void> {
   try {
-    await apiFetch<void>(`/findings/${id}/status`, {
+    await apiFetch<void>(`/findings/${id}/triage`, {
       method: 'PATCH',
-      body: JSON.stringify({ status: next }),
+      body: JSON.stringify(payload),
     })
     if (imageId.value) {
       await findingsResource.execute(imageId.value, buildFindingParams())
     }
-    toast.success(t('findings.statusUpdated'))
+    toast.success(t('findings.triageSaved'))
   } catch (cause) {
-    toast.error(cause instanceof Error ? cause.message : t('findings.updateStatusFailed'))
+    toast.error(cause instanceof Error ? cause.message : t('findings.triageFailed'))
   }
 }
 
@@ -376,7 +378,7 @@ const failedScans = computed(
   () => scans.history.filter((job) => job.status === 'FAILED').length,
 )
 const openFindings = computed(() =>
-  findingsResource.data.value.filter((item) => item.status === 'OPEN'),
+  findingsResource.data.value.filter((item) => !item.ignored),
 )
 const criticalHighCount = computed(
   () =>
@@ -837,10 +839,10 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
                         @sort="toggleFindingSort('scanner')"
                       />
                       <SortableTableHead
-                        :label="t('findings.status')"
-                        :active="findingSortBy === 'status'"
+                        :label="t('findings.ignored')"
+                        :active="findingSortBy === 'ignored'"
                         :direction="findingSortDir"
-                        @sort="toggleFindingSort('status')"
+                        @sort="toggleFindingSort('ignored')"
                       />
                       <TableHead v-if="settings.findingExplanationAvailable" class="text-right">
                         {{ t('common.actions') }}
@@ -872,7 +874,10 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
                       </TableCell>
                       <TableCell><Badge variant="secondary">{{ finding.scanner }}</Badge></TableCell>
                       <TableCell>
-                        <Badge variant="outline">{{ findingStatusLabels[finding.status] }}</Badge>
+                        <Badge v-if="finding.ignored" variant="outline">
+                          {{ t('findings.ignored') }}
+                        </Badge>
+                        <span v-else class="text-xs text-muted-foreground">-</span>
                       </TableCell>
                       <TableCell v-if="settings.findingExplanationAvailable" class="text-right" @click.stop>
                         <Button
@@ -933,10 +938,10 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
                   @sort="toggleFindingSort('scanner')"
                 />
                 <SortableTableHead
-                  :label="t('findings.status')"
-                  :active="findingSortBy === 'status'"
+                  :label="t('findings.ignored')"
+                  :active="findingSortBy === 'ignored'"
                   :direction="findingSortDir"
-                  @sort="toggleFindingSort('status')"
+                  @sort="toggleFindingSort('ignored')"
                 />
                 <TableHead v-if="settings.findingExplanationAvailable" class="text-right">
                   {{ t('common.actions') }}
@@ -972,9 +977,10 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
                   <Badge variant="secondary">{{ finding.scanner }}</Badge>
                 </TableCell>
                 <TableCell>
-                  <Badge variant="outline">
-                    {{ findingStatusLabels[finding.status] }}
+                  <Badge v-if="finding.ignored" variant="outline">
+                    {{ t('findings.ignored') }}
                   </Badge>
+                  <span v-else class="text-xs text-muted-foreground">-</span>
                 </TableCell>
                 <TableCell v-if="settings.findingExplanationAvailable" class="text-right" @click.stop>
                   <Button
@@ -1017,7 +1023,7 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
     <FindingDetailSheet
       v-model:open="findingDetailOpen"
       :finding="selectedFinding"
-      @status-change="changeFindingStatus"
+      @triage-change="saveFindingTriage"
     />
   </div>
 </template>

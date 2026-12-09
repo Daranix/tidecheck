@@ -196,7 +196,7 @@ const FINDING_SORTS: readonly FindingSort[] = [
   'severity',
   'component',
   'scanner',
-  'status',
+  'ignored',
   'created',
 ]
 
@@ -252,7 +252,7 @@ function onFindingSourceChange(value: AcceptableValue): void {
 }
 
 const hasActiveFilters = computed(
-  () => Boolean(findings.severity || findings.status || findings.imageId || findings.searchQuery.trim()),
+  () => Boolean(findings.severity || findings.ignored || findings.imageId || findings.searchQuery.trim()),
 )
 
 startQuerySync()
@@ -285,7 +285,7 @@ watch(
     codeFindingsPage,
     codeFindingsPageSize,
     () => findings.severity,
-    () => findings.status,
+    () => findings.ignored,
     () => findings.searchQuery,
   ],
   ([source]) => {
@@ -330,7 +330,7 @@ function onImageFilter(value: AcceptableValue): void {
 
 function resetFilters(): void {
   findings.severity = ''
-  findings.status = ''
+  findings.ignored = ''
   findings.imageId = null
   listQuery.setSearch('')
   listQuery.setPage(1)
@@ -393,7 +393,7 @@ function explainFinding(finding: FindingView): void {
   void findings.explain(finding.id)
 }
 
-function onCodeFindingStatusChange(): void {
+function onCodeFindingTriageChange(): void {
   void loadCodeFindings()
 }
 
@@ -714,7 +714,6 @@ function onScanQueued(): void {
                 <TableHead>{{ t('findings.ruleId') }}</TableHead>
                 <TableHead>{{ t('findings.repository') }}</TableHead>
                 <TableHead>{{ t('findings.fileLocation') }}</TableHead>
-                <TableHead>{{ t('findings.status') }}</TableHead>
                 <TableHead>{{ t('findings.created') }}</TableHead>
                 <TableHead class="text-right">{{ t('common.actions') }}</TableHead>
               </TableRow>
@@ -726,7 +725,12 @@ function onScanQueued(): void {
                 </TableCell>
                 <TableCell>
                   <div class="flex flex-col items-start gap-1">
-                    <Badge variant="secondary">{{ t('findings.codeSource') }}</Badge>
+                    <div class="flex items-center gap-1">
+                      <Badge variant="secondary">{{ t('findings.codeSource') }}</Badge>
+                      <Badge v-if="finding.ignored" variant="outline">
+                        {{ t('findings.ignored') }}
+                      </Badge>
+                    </div>
                     <RouterLink
                       :to="{ name: 'vulnerabilities', query: { ...route.query, codeFindingId: String(finding.id) } }"
                       class="cursor-pointer font-mono text-xs font-medium text-foreground underline-offset-4 hover:text-primary hover:underline"
@@ -739,9 +743,6 @@ function onScanQueued(): void {
                 <TableCell class="text-sm">{{ finding.codeRepositoryName }}</TableCell>
                 <TableCell class="font-mono text-xs text-muted-foreground">
                   {{ finding.filePath }}:{{ finding.startLine }}<template v-if="finding.endLine !== finding.startLine">–{{ finding.endLine }}</template>
-                </TableCell>
-                <TableCell>
-                  <Badge variant="outline">{{ finding.status }}</Badge>
                 </TableCell>
                 <TableCell class="text-xs">
                   <TimestampCell :value="finding.createdAt" mode="relative" />
@@ -827,7 +828,7 @@ function onScanQueued(): void {
     <FindingDetailSheet
       v-model:open="detailOpen"
       :finding="selectedFinding"
-      @code-status-change="onCodeFindingStatusChange"
+      @code-triage-change="onCodeFindingTriageChange"
     />
 
     <TriggerScanSheet

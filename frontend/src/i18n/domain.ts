@@ -1,5 +1,5 @@
 import { computed } from 'vue'
-import type { FindingStatus, JobStatus, Severity } from '@/api/types'
+import type { JobStatus, Severity } from '@/api/types'
 import { useTidecheckI18n } from './index'
 
 /** Localized labels for API enum values, keeping wire values unchanged. */
@@ -15,13 +15,6 @@ export function useDomainLabels() {
     UNKNOWN: t('severity.UNKNOWN'),
   }))
 
-  const findingStatusLabels = computed<Record<FindingStatus, string>>(() => ({
-    OPEN: t('findingStatus.OPEN'),
-    TRIAGED: t('findingStatus.TRIAGED'),
-    RESOLVED: t('findingStatus.RESOLVED'),
-    IGNORED: t('findingStatus.IGNORED'),
-  }))
-
   const jobStatusLabels = computed<Record<JobStatus, string>>(() => ({
     QUEUED: t('jobStatus.QUEUED'),
     RUNNING: t('jobStatus.RUNNING'),
@@ -29,5 +22,5 @@ export function useDomainLabels() {
     FAILED: t('jobStatus.FAILED'),
   }))
 
-  return { severityLabels, findingStatusLabels, jobStatusLabels }
+  return { severityLabels, jobStatusLabels }
 }

@@ -4,7 +4,7 @@ import type { CodeFindingView, PageView } from '@/api/types'
 
 export interface CodeFindingFilters {
   severity: string
-  status: string
+  ignored: string
   searchQuery: string
 }
 
@@ -29,7 +29,7 @@ export function useCodeFindings(filters: CodeFindingFilters) {
       size: String(pageSize.value),
     })
     if (filters.severity) params.set('severity', filters.severity)
-    if (filters.status) params.set('status', filters.status)
+    if (filters.ignored) params.set('ignored', filters.ignored)
     if (filters.searchQuery.trim()) params.set('q', filters.searchQuery.trim())
 
     loading.value = true

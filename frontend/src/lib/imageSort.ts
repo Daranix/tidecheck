@@ -14,7 +14,7 @@ export type FindingSort =
   | 'severity'
   | 'component'
   | 'scanner'
-  | 'status'
+  | 'ignored'
   | 'created'
 export type JobSort =
   | 'id'
@@ -151,8 +151,8 @@ function compareFindingColumn(a: FindingView, b: FindingView, sortBy: FindingSor
       return a.component.localeCompare(b.component) || (a.version ?? '').localeCompare(b.version ?? '')
     case 'scanner':
       return a.scanner.localeCompare(b.scanner)
-    case 'status':
-      return a.status.localeCompare(b.status)
+    case 'ignored':
+      return Number(a.ignored) - Number(b.ignored)
     case 'created':
       return a.createdAt.localeCompare(b.createdAt)
   }

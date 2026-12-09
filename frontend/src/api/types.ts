@@ -141,7 +141,6 @@ export interface AiProviderTestResultView {
 }
 
 export type Severity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'INFO' | 'UNKNOWN'
-export type FindingStatus = 'OPEN' | 'TRIAGED' | 'RESOLVED' | 'IGNORED'
 export type JobStatus = 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED'
 export type RegistryType =
   | 'DOCKER_HUB'
@@ -174,7 +173,8 @@ export interface FindingView {
   component: string
   version: string | null
   detail: string | null
-  status: FindingStatus
+  ignored: boolean
+  note: string | null
   createdAt: string
 }
 
@@ -191,7 +191,8 @@ export interface CodeFindingView {
   endLine: number
   message: string
   codeSnippet: string | null
-  status: FindingStatus
+  ignored: boolean
+  note: string | null
   createdAt: string
 }
 

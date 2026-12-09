@@ -46,7 +46,6 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAsyncData } from '@/composables/useAsyncData'
 import { useTidecheckI18n } from '@/i18n'
-import { useDomainLabels } from '@/i18n/domain'
 import { formatCompactDuration } from '@/lib/date'
 import { useScansStore } from '@/stores/scans'
 
@@ -63,7 +62,6 @@ const emit = defineEmits<{
 const scans = useScansStore()
 const router = useRouter()
 const { t } = useTidecheckI18n()
-const { findingStatusLabels } = useDomainLabels()
 
 const activeTab = shallowRef<'scans' | 'vulnerabilities'>('scans')
 const clearingHistory = shallowRef(false)
@@ -207,7 +205,7 @@ const failedScans = computed(
 )
 
 const openFindings = computed(() =>
-  findingsResource.data.value.filter((item) => item.status === 'OPEN'),
+  findingsResource.data.value.filter((item) => !item.ignored),
 )
 const criticalHighCount = computed(
   () =>
@@ -493,13 +491,15 @@ function openInVulnerabilities(): void {
                     <TableHead>{{ t('findings.severity') }}</TableHead>
                     <TableHead>{{ t('findings.component') }}</TableHead>
                     <TableHead>{{ t('findings.scanner') }}</TableHead>
-                    <TableHead>{{ t('findings.status') }}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   <TableRow v-for="finding in findingsResource.data.value" :key="finding.id">
                     <TableCell class="font-mono text-xs font-medium text-foreground">
                       {{ finding.vulnId }}
+                      <Badge v-if="finding.ignored" variant="outline" class="ml-1">
+                        {{ t('findings.ignored') }}
+                      </Badge>
                     </TableCell>
                     <TableCell>
                       <SeverityBadge :severity="finding.severity" />
@@ -512,11 +512,6 @@ function openInVulnerabilities(): void {
                     </TableCell>
                     <TableCell>
                       <Badge variant="secondary">{{ finding.scanner }}</Badge>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant="outline">
-                        {{ findingStatusLabels[finding.status] }}
-                      </Badge>
                     </TableCell>
                   </TableRow>
                 </TableBody>

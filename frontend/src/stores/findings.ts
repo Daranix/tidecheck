@@ -3,7 +3,6 @@ import { computed, ref, shallowRef } from 'vue'
 import { apiFetch } from '@/api/client'
 import {
   normalizePageView,
-  type FindingStatus,
   type FindingView,
   type PageView,
   type Severity,
@@ -21,7 +20,7 @@ export interface FindingExplanationState {
 
 export const useFindingsStore = defineStore('findings', () => {
   const severity = shallowRef<Severity | ''>('')
-  const status = shallowRef<FindingStatus | ''>('')
+  const ignored = shallowRef<'' | 'true' | 'false'>('')
   const imageId = shallowRef<string | null>(null)
   const searchQuery = shallowRef('')
   const sortBy = shallowRef<FindingSort | ''>('')
@@ -35,7 +34,7 @@ export const useFindingsStore = defineStore('findings', () => {
   const queryPath = computed(() => {
     const params = new URLSearchParams()
     if (severity.value) params.set('severity', severity.value)
-    if (status.value) params.set('status', status.value)
+    if (ignored.value) params.set('ignored', ignored.value)
     if (imageId.value) params.set('imageId', imageId.value)
     if (searchQuery.value.trim()) params.set('q', searchQuery.value.trim())
     if (sortBy.value) params.set('sortBy', sortBy.value)
@@ -73,10 +72,13 @@ export const useFindingsStore = defineStore('findings', () => {
     await list.refresh()
   }
 
-  async function setStatus(id: string, next: FindingStatus): Promise<void> {
-    await apiFetch<void>(`/findings/${id}/status`, {
+  async function updateTriage(
+    id: string,
+    payload: { ignored?: boolean; note?: string | null },
+  ): Promise<void> {
+    await apiFetch<void>(`/findings/${id}/triage`, {
       method: 'PATCH',
-      body: JSON.stringify({ status: next }),
+      body: JSON.stringify(payload),
     })
     await list.refresh()
   }
@@ -209,7 +211,7 @@ export const useFindingsStore = defineStore('findings', () => {
 
   function clearFilters(): void {
     severity.value = ''
-    status.value = ''
+    ignored.value = ''
     imageId.value = null
     searchQuery.value = ''
     sortBy.value = ''
@@ -227,7 +229,7 @@ export const useFindingsStore = defineStore('findings', () => {
     currentSize,
     filteredItems,
     severity,
-    status,
+    ignored,
     imageId,
     searchQuery,
     sortBy,
@@ -243,7 +245,7 @@ export const useFindingsStore = defineStore('findings', () => {
     loadWithQuery,
     refresh: list.refresh,
     clear: list.clear,
-    setStatus,
+    updateTriage,
     explain,
     stopExplanation,
     resetExplanations,

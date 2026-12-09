@@ -909,7 +909,8 @@ test('triage opens finding details and changes status', async ({ page }) => {
       component: 'openssl',
       version: '3.0.1',
       detail: 'OpenSSL buffer overflow advisory detail',
-      status: 'OPEN',
+      ignored: false,
+      note: null,
       createdAt: '2026-11-18T10:00:00Z',
     }],
   })
@@ -940,7 +941,8 @@ test('code findings are separately filtered and triaged without changing contain
       component: 'openssl',
       version: '3.0.1',
       detail: 'OpenSSL buffer overflow advisory detail',
-      status: 'OPEN',
+      ignored: false,
+      note: null,
       createdAt: '2026-11-18T10:00:00Z',
     }],
     codeFindings: [{
@@ -956,7 +958,8 @@ test('code findings are separately filtered and triaged without changing contain
       endLine: 12,
       message: 'Avoid evaluating user input.',
       codeSnippet: 'eval(input)',
-      status: 'OPEN',
+      ignored: false,
+      note: null,
       createdAt: '2026-11-18T10:00:00Z',
     }],
   })
@@ -1144,7 +1147,8 @@ test('configuring AI provider unlocks AI Chat without reload and enables finding
       component: 'openssl',
       version: '3.0.1',
       detail: 'OpenSSL buffer overflow advisory detail',
-      status: 'OPEN',
+      ignored: false,
+      note: null,
       createdAt: '2026-11-18T10:00:00Z',
     }],
   })

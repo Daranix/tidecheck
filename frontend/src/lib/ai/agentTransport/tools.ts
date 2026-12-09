@@ -4,7 +4,6 @@ import { apiFetch } from '@/api/client'
 import {
   normalizePageView,
   type DashboardView,
-  type FindingStatus,
   type FindingView,
   type ImageView,
   type JobView,
@@ -325,16 +324,16 @@ export function createTools(context: ToolContext) {
             }),
 
             searchFindings: tool({
-              description: 'Search vulnerability findings by imageId, scanJobId, severity, status, or keyword.',
+              description: 'Search vulnerability findings by imageId, scanJobId, severity, ignored flag, or keyword.',
               inputSchema: z.object({
                 imageId: z.string().optional(),
                 scanJobId: z.string().optional(),
                 severity: z.enum(['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO', 'UNKNOWN']).optional(),
-                status: z.enum(['OPEN', 'TRIAGED', 'RESOLVED', 'IGNORED']).optional(),
+                ignored: z.boolean().optional(),
                 q: z.string().optional(),
                 limit: z.number().int().min(1).max(200).default(50),
               }),
-              execute: async ({ imageId, scanJobId, severity, status, q, limit }) => {
+              execute: async ({ imageId, scanJobId, severity, ignored, q, limit }) => {
                 invokedTools.push('searchFindings')
                 return await runMcpOrFallback(
                   'search_findings',
@@ -342,7 +341,7 @@ export function createTools(context: ToolContext) {
                     ...(imageId !== undefined ? { imageId } : {}),
                     ...(scanJobId !== undefined ? { scanJobId } : {}),
                     ...(severity ? { severity } : {}),
-                    ...(status ? { status } : {}),
+                    ...(ignored !== undefined ? { ignored } : {}),
                     ...(q ? { q } : {}),
                     limit: limit ?? 50,
                   },
@@ -351,7 +350,7 @@ export function createTools(context: ToolContext) {
                     if (imageId !== undefined) qs.set('imageId', String(imageId))
                     if (scanJobId !== undefined) qs.set('scanJobId', String(scanJobId))
                     if (severity) qs.set('severity', severity)
-                    if (status) qs.set('status', status)
+                    if (ignored !== undefined) qs.set('ignored', String(ignored))
                     if (q) qs.set('q', q)
                     const raw = await apiFetch<PageView<FindingView> | FindingView[]>(`/findings?${qs.toString()}`)
                     const all = normalizePageView(raw).items
@@ -370,23 +369,31 @@ export function createTools(context: ToolContext) {
             }),
 
             triageFinding: tool({
-              description: 'Update the triage status of a vulnerability finding.',
+              description: 'Mark a vulnerability finding as ignored and/or store a note justifying it.',
               inputSchema: z.object({
                 findingId: z.string(),
-                status: z.enum(['OPEN', 'TRIAGED', 'RESOLVED', 'IGNORED']),
+                ignored: z.boolean().optional(),
+                note: z.string().max(500).optional(),
               }),
               needsApproval: () => deps.getConfig().requireConfirmation,
-              execute: async ({ findingId, status }) => {
+              execute: async ({ findingId, ignored, note }) => {
                 invokedTools.push('triageFinding')
                 return await runMcpOrFallback(
                   'triage_finding',
-                  { findingId, status },
+                  {
+                    findingId,
+                    ...(ignored !== undefined ? { ignored } : {}),
+                    ...(note ? { note } : {}),
+                  },
                   async () => {
-                    await apiFetch<void>(`/findings/${findingId}/status`, {
+                    await apiFetch<void>(`/findings/${findingId}/triage`, {
                       method: 'PATCH',
-                      body: JSON.stringify({ status: status as FindingStatus }),
+                      body: JSON.stringify({
+                        ...(ignored !== undefined ? { ignored } : {}),
+                        ...(note !== undefined ? { note } : {}),
+                      }),
                     })
-                    return { findingId, status, updated: true }
+                    return { findingId, ignored, note, updated: true }
                   },
                   { signal: abortSignal },
                 )

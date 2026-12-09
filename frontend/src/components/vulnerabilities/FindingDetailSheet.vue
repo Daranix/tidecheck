@@ -1,20 +1,15 @@
 <script setup lang="ts">
 import type { CodeFindingView, FindingView } from '@/api/types'
-import type { AcceptableValue } from 'reka-ui'
 import { apiFetch } from '@/api/client'
+import { computed, ref, watch } from 'vue'
+import { toast } from 'vue-sonner'
 import SeverityBadge from '@/components/shared/SeverityBadge.vue'
 import TimestampCell from '@/components/shared/TimestampCell.vue'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Separator } from '@/components/ui/separator'
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import {
   Sheet,
   SheetContent,
@@ -22,16 +17,17 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
+import { Spinner } from '@/components/ui/spinner'
+import { Textarea } from '@/components/ui/textarea'
 import FindingExplanationPanel from '@/components/vulnerabilities/FindingExplanationPanel.vue'
 import { useTidecheckI18n } from '@/i18n'
-import { useDomainLabels } from '@/i18n/domain'
 import { useSettingsStore } from '@/stores/settings'
 import { useFindingsStore } from '@/stores/findings'
 
 const open = defineModel<boolean>('open', { default: false })
 
 const emit = defineEmits<{
-  codeStatusChange: []
+  codeTriageChange: []
 }>()
 
 const { finding } = defineProps<{
@@ -41,23 +37,48 @@ const { finding } = defineProps<{
 const settings = useSettingsStore()
 const findings = useFindingsStore()
 const { t } = useTidecheckI18n()
-const { findingStatusLabels } = useDomainLabels()
 
-const STATUS_VALUES = ['OPEN', 'TRIAGED', 'RESOLVED', 'IGNORED'] as const
+const ignoredDraft = ref(false)
+const noteDraft = ref('')
+const saving = ref(false)
 
-async function onStatusChange(value: AcceptableValue): Promise<void> {
-  if (!finding || typeof value !== 'string') return
-  if (!STATUS_VALUES.includes(value as (typeof STATUS_VALUES)[number])) return
-  const status = value as typeof finding.status
-  if (finding.source === 'CODE') {
-    await apiFetch<void>(`/code-findings/${finding.id}/status`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status }),
-    })
-    emit('codeStatusChange')
-    return
+watch(
+  () => finding,
+  (current) => {
+    ignoredDraft.value = current?.ignored ?? false
+    noteDraft.value = current?.note ?? ''
+  },
+  { immediate: true },
+)
+
+const triageDirty = computed(() => {
+  if (!finding) return false
+  return (
+    ignoredDraft.value !== finding.ignored
+    || noteDraft.value.trim() !== (finding.note ?? '')
+  )
+})
+
+async function saveTriage(): Promise<void> {
+  if (!finding || saving.value) return
+  saving.value = true
+  try {
+    const payload = { ignored: ignoredDraft.value, note: noteDraft.value.trim() }
+    if (finding.source === 'CODE') {
+      await apiFetch<void>(`/code-findings/${finding.id}/triage`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      })
+      emit('codeTriageChange')
+    } else {
+      await findings.updateTriage(finding.id, payload)
+    }
+    toast.success(t('findings.triageSaved'))
+  } catch (cause) {
+    toast.error(cause instanceof Error ? cause.message : t('findings.triageFailed'))
+  } finally {
+    saving.value = false
   }
-  await findings.setStatus(finding.id, status)
 }
 </script>
 
@@ -87,28 +108,40 @@ async function onStatusChange(value: AcceptableValue): Promise<void> {
                 {{ t('findings.scanJob') }} #{{ finding.scanJobId }}
               </Badge>
             </template>
+            <Badge v-if="finding.ignored" variant="outline">
+              {{ t('findings.ignored') }}
+            </Badge>
           </div>
 
-          <div class="flex flex-col gap-2">
-            <label class="text-xs font-medium text-muted-foreground" for="finding-status">
-              {{ t('findings.status') }}
-            </label>
-            <Select :model-value="finding.status" @update:model-value="onStatusChange">
-              <SelectTrigger
-                id="finding-status"
-                class="w-full"
-                :aria-label="`${finding.source === 'CODE' ? finding.ruleId : finding.vulnId} ${t('findings.status')}`"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem v-for="status in STATUS_VALUES" :key="status" :value="status">
-                    {{ findingStatusLabels[status] }}
-                  </SelectItem>
-                </SelectGroup>
-              </SelectContent>
-            </Select>
+          <div class="flex flex-col gap-3">
+            <div class="flex items-center justify-between gap-2">
+              <label class="text-xs font-medium text-muted-foreground" for="finding-ignored">
+                {{ t('findings.ignored') }}
+              </label>
+              <Checkbox
+                id="finding-ignored"
+                :model-value="ignoredDraft"
+                @update:model-value="(checked) => (ignoredDraft = checked === true)"
+              />
+            </div>
+            <div class="flex flex-col gap-2">
+              <label class="text-xs font-medium text-muted-foreground" for="finding-note">
+                {{ t('findings.note') }}
+              </label>
+              <Textarea
+                id="finding-note"
+                v-model="noteDraft"
+                :maxlength="500"
+                :rows="3"
+                :placeholder="t('findings.notePlaceholder')"
+              />
+            </div>
+            <div class="flex justify-end">
+              <Button type="button" size="sm" :disabled="!triageDirty || saving" @click="saveTriage">
+                <Spinner v-if="saving" data-icon="inline-start" />
+                {{ t('findings.saveTriage') }}
+              </Button>
+            </div>
           </div>
 
           <dl

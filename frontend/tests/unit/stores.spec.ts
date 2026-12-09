@@ -135,7 +135,8 @@ describe('Pinia stores', () => {
         component: 'openssl',
         version: '3.0.1',
         detail: 'Buffer overflow',
-        status: 'OPEN',
+        ignored: false,
+        note: null,
         createdAt: '2026-11-18T10:00:00Z',
       },
       {
@@ -147,7 +148,8 @@ describe('Pinia stores', () => {
         component: 'curl',
         version: '8.4.0',
         detail: 'HTTP header injection',
-        status: 'OPEN',
+        ignored: false,
+        note: null,
         createdAt: '2026-11-18T10:00:00Z',
       },
     ]
@@ -159,28 +161,28 @@ describe('Pinia stores', () => {
 
     const findings = useFindingsStore()
     findings.severity = 'CRITICAL'
-    findings.status = 'OPEN'
+    findings.ignored = 'true'
     findings.imageId = '9'
     findings.searchQuery = 'openssl'
     await findings.load()
 
     expect(mockedApiFetch).toHaveBeenCalledWith(
-      '/findings?severity=CRITICAL&status=OPEN&imageId=9&q=openssl',
+      '/findings?severity=CRITICAL&ignored=true&imageId=9&q=openssl',
       { signal: expect.any(AbortSignal) },
     )
     expect(findings.loadStatus).toBe('success')
     expect(findings.filteredItems).toHaveLength(1)
     expect(findings.filteredItems[0].vulnId).toBe('CVE-2026-0001')
 
-    await findings.setStatus('5', 'IGNORED')
-    expect(mockedApiFetch).toHaveBeenCalledWith('/findings/5/status', {
+    await findings.updateTriage('5', { ignored: true, note: 'accepted risk' })
+    expect(mockedApiFetch).toHaveBeenCalledWith('/findings/5/triage', {
       method: 'PATCH',
-      body: JSON.stringify({ status: 'IGNORED' }),
+      body: JSON.stringify({ ignored: true, note: 'accepted risk' }),
     })
 
     findings.clearFilters()
     expect(findings.severity).toBe('')
-    expect(findings.status).toBe('')
+    expect(findings.ignored).toBe('')
     expect(findings.imageId).toBeNull()
     expect(findings.searchQuery).toBe('')
   })
