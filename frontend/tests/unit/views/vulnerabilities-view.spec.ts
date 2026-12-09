@@ -37,7 +37,9 @@ describe('VulnerabilitiesView', () => {
             component: 'openssl',
             version: '3.0.1',
             detail: 'Details',
-            status: 'OPEN',
+            sources: [],
+            ignored: false,
+            note: null,
             createdAt: '2026-11-18T10:00:00Z',
           },
         ]

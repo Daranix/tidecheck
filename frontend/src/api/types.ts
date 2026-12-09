@@ -163,6 +163,11 @@ export interface ImageView {
   createdAt: string
 }
 
+export interface FindingDescriptionSource {
+  scanner: string
+  description: string | null
+}
+
 export interface FindingView {
   source?: 'CONTAINER'
   id: string
@@ -173,6 +178,7 @@ export interface FindingView {
   component: string
   version: string | null
   detail: string | null
+  sources: FindingDescriptionSource[]
   ignored: boolean
   note: string | null
   createdAt: string

@@ -512,6 +512,8 @@ const en = {
     triageSaved: 'Finding triage saved',
     triageFailed: 'Unable to save the finding triage',
     noDetail: 'No additional advisory detail was emitted by the scanner.',
+    noDescription: 'This scanner emitted no description.',
+    allScannerDescriptions: 'Descriptions by scanner ({count})',
     triageTitle: 'Finding advisory',
     triageDescription: 'Review normalized scanner output and annotate the finding.',
     openDetails: 'View finding details',

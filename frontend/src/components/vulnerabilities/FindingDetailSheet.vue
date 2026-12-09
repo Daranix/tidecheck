@@ -8,6 +8,11 @@ import TimestampCell from '@/components/shared/TimestampCell.vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Separator } from '@/components/ui/separator'
 import {
@@ -203,6 +208,27 @@ async function saveTriage(): Promise<void> {
             <p class="rounded-lg border border-border bg-muted/30 p-3 text-sm leading-relaxed whitespace-pre-wrap text-foreground">
               {{ finding.source === 'CODE' ? finding.message : finding.detail || t('findings.noDetail') }}
             </p>
+            <Collapsible v-if="finding.source !== 'CODE' && finding.sources.length > 1">
+              <CollapsibleTrigger as-child>
+                <Button type="button" variant="ghost" size="sm" class="w-fit px-0">
+                  {{ t('findings.allScannerDescriptions', { count: finding.sources.length }) }}
+                </Button>
+              </CollapsibleTrigger>
+              <CollapsibleContent>
+                <div class="flex flex-col gap-3 pt-1">
+                  <div
+                    v-for="source in finding.sources"
+                    :key="source.scanner"
+                    class="rounded-lg border border-border p-3"
+                  >
+                    <Badge variant="secondary" class="font-mono">{{ source.scanner }}</Badge>
+                    <p class="mt-2 text-sm leading-relaxed whitespace-pre-wrap text-foreground">
+                      {{ source.description || t('findings.noDescription') }}
+                    </p>
+                  </div>
+                </div>
+              </CollapsibleContent>
+            </Collapsible>
             <pre
               v-if="finding.source === 'CODE' && finding.codeSnippet"
               class="overflow-x-auto rounded-lg border border-border bg-muted/30 p-3 font-mono text-xs text-foreground"
