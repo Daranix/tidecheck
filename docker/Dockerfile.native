@@ -42,7 +42,9 @@ ARG TARGETARCH
 LABEL org.opencontainers.image.title="Tidecheck" \
       org.opencontainers.image.description="Unified container CVE analysis platform (Quarkus native + Vue SPA behind nginx + pinned scanners)"
 RUN mkdir -p /opt/tidecheck \
-    && microdnf install -y skopeo curl nginx \
+    # curl is already provided by curl-minimal in the UBI base image; installing the
+    # full curl package conflicts with it.
+    && microdnf install -y skopeo nginx \
     && microdnf clean all \
     && chown -R 10001:10001 /opt/tidecheck \
     && mkdir -p /data \
