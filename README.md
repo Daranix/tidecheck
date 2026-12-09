@@ -148,11 +148,19 @@ mvn -Pstandalone -Pnative package
 ```
 
 The `native` profile uses a container build, so the result is a **Linux** executable.
-A Windows `.exe` must be built on Windows with GraalVM and the MSVC toolchain:
+A Windows `.exe` must be built on Windows with GraalVM and the MSVC toolchain (run it from
+a shell with `vcvars64.bat` loaded):
 
 ```powershell
-mvn -Pstandalone -Pnative package -Dquarkus.native.container-build=false
+mvn -Pstandalone -Pnative package -Dquarkus.native.container-build=false `
+  "-Dquarkus.native.additional-build-args=-H:Optimize=1"
 ```
+
+`-H:Optimize=1` works around a GraalVM 25 compiler crash
+(`PointerEqualsNode.findSynonym ... "forX" is null`) during interprocedural escape
+analysis. The executable inherits the datasource of the build profile: the default
+(`prod`) build talks to PostgreSQL, so build with `-Dquarkus.profile=sqlite` for a local
+SQLite binary. Scanners, the registry fetcher, git and Semgrep remain external tools.
 
 </details>
 
