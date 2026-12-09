@@ -31,6 +31,18 @@ S11. Branding comes from a new Settings section: company name, logo upload (PNG 
 
 S12. Tests: HTML content assertions per report type plus a PDF smoke test that renders the three types, extracts text with PDFBox and asserts the expected CVEs, section titles, and a non-zero page count. No binary golden PDF and no brittle HTML snapshot is committed. Existing behaviors sharing the changed code keep their own regression tests.
 
+S13. Code analysis jobs have their own on-demand PDF report: `GET /api/code-repositories/{id}/code-analysis/{jobId}/report?type=executive|technical|combined&locale=en|es`, with the same three types, the same branding and the same stateless rules as S4.
+
+S14. Code report content: cover and repository metadata (name, git URL, branch, commit, job status, duration, analyzed files and lines), executive sections (severity summary, top findings, triage status, recommendations), technical sections (findings grouped by severity, each with rule id, file and line range, message, code snippet when present, and triage status) and an appendix with the analyzed file/line counts.
+
+S15. The code report reuses the existing renderer, PDF adapter, branding port and en/es labels. Code findings are ordered by severity, then file path, then start line.
+
+S16. The frontend offers the report dropdown in the latest-analysis card and in every analysis history row that has a job, downloading through the same blob helper.
+
+S17. Authorization is the same as reading code analysis. No report is stored, emailed, scheduled or exposed through MCP.
+
+S18. Tests: unit tests for the code report model/template and its PDF smoke test, and the integration test covers the code analysis report endpoint.
+
 ## Tasks
 
 | ID | Specs | Description | Route | Status |
@@ -44,6 +56,11 @@ S12. Tests: HTML content assertions per report type plus a PDF smoke test that r
 | T7 | S2 | Frontend dropdown + download action in the scan detail page; i18n keys. | inline | done (97fbb8a) |
 | T8 | S12 | Backend HTML content and PDF smoke tests; frontend unit tests for the dropdown/download. | inline | done (8351a7a, 97fbb8a) |
 | T9 | all | Full verification: backend `mvn -B test`, frontend typecheck + unit tests + build; PDF text inspection of the three types. | inline | done (see L8) |
+| T10 | S13,S15,S17 | Backend code report: code report model, data port + Panache adapter, use case, REST endpoint. | inline | done (d67df45) |
+| T11 | S14 | Code report template and code-specific labels (en/es). | inline | done (d67df45) |
+| T12 | S16 | Frontend report dropdown in the latest analysis card and history rows; API helper and i18n. | inline | done (9448bc8) |
+| T13 | S18 | Code report unit tests, PDF smoke test and integration coverage. | inline | done (d67df45, 9448bc8) |
+| T14 | all | Verification of the code report extension. | inline | done (see L11) |
 
 T5/T6 (frontend branding) and T1-T4 (backend pipeline) are independent and may be launched as parallel writers in one turn if that ever becomes worthwhile; with the current size they run inline, one after another.
 
@@ -88,3 +105,14 @@ L8 (verification evidence, 2026-12-09):
 - Runtime smoke with the packaged app (SQLite profile, fresh database): startup OK, admin login 200, `GET /api/settings` returned the branding defaults (`#0f766e`), the report endpoint answered 404 for a missing job and 400 for an unknown type.
 
 L9 (integration coverage, 2026-12-09): added `ReportApiIntegrationTest` (`@QuarkusTest`, SQLite profile) and ran it with `mvn -B test -Pintegration -Dtest=ReportApiIntegrationTest` -> 2 tests passed. It persists an image, a completed scan job and a HIGH finding, downloads the executive, technical and combined PDFs over HTTP and extracts their text with PDFBox. Docker is not needed for the SQLite profile; the default Postgres profile still needs it.
+
+L10 (verbatim user request):
+"En los analisis de codiogo no veo la opcion por ningun lado para generar informe"
+
+L10 decision: code analysis is a separate aggregate (`CodeAnalysisJob` + `CodeAnalysisFinding`), so the scan report never covered it. The extension mirrors the approved design: one report per analysis job, the same three types, endpoint under `/api/code-repositories/{id}/code-analysis/{jobId}/report`, and the dropdown in the latest-analysis card and history rows. Reopens the feature with S13-S18 and T10-T14.
+
+L11 (verification evidence of the extension, 2026-12-09):
+- `backend`: `mvn -B test` -> "Tests run: 234, Failures: 0, Errors: 0, Skipped: 0", BUILD SUCCESS. `mvn -B test -Pintegration -Dtest=ReportApiIntegrationTest` -> 3 tests passed (the code report is downloaded over HTTP and its text asserted).
+- `frontend`: `npm run typecheck` exit 0; `npx vitest run` -> 36 files / 141 tests passed.
+- Shared formatting was extracted to `ReportFormat`; `ReportItem` lets the severity and triage counters serve both finding kinds.
+- The report dropdown is now the shared `ReportDownloadMenu` component, used by the scan detail and the code analysis views.
