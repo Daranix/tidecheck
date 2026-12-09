@@ -8,7 +8,7 @@ import type { AppSettingsView } from '@/api/types'
 import TriggerScanSheet from '@/components/images/TriggerScanSheet.vue'
 import ScheduleFormSheet from '@/components/schedules/ScheduleFormSheet.vue'
 import { useAuthStore } from '@/stores/auth'
-import { useSettingsStore } from '@/stores/settings'
+import { normalizeAppSettings, useSettingsStore } from '@/stores/settings'
 import SettingsView from '@/views/SettingsView.vue'
 import { createTestI18n } from '../support/i18n'
 
@@ -38,6 +38,12 @@ async function makeSettingsRouter(path = '/settings') {
 
 const configuredSettings: AppSettingsView = {
   general: { defaultScanners: ['trivy'] },
+  branding: {
+    companyName: 'Acme Security',
+    logo: '',
+    footerNote: 'Confidential',
+    accentColor: '#123456',
+  },
   ai: {
     mode: 'openai-compatible',
     endpoint: 'https://llm.example.com/v1',
@@ -146,6 +152,41 @@ describe('useSettingsStore & SettingsView', () => {
     })
     expect(settings.data.ai.mode).toBe('none')
     expect(settings.aiChatAvailable).toBe(false)
+  })
+
+  it('updates branding settings and normalizes the response', async () => {
+    mockedApiFetch.mockResolvedValueOnce({
+      ...configuredSettings,
+      branding: {
+        companyName: 'Acme',
+        logo: 'data:image/png;base64,AA==',
+        footerNote: 'Internal',
+        accentColor: '#abcdef',
+      },
+    })
+
+    const settings = useSettingsStore()
+    const updated = await settings.updateBranding({
+      companyName: 'Acme',
+      footerNote: 'Internal',
+      accentColor: '#abcdef',
+    })
+
+    expect(mockedApiFetch).toHaveBeenCalledWith('/settings/branding', {
+      method: 'PUT',
+      body: JSON.stringify({ companyName: 'Acme', footerNote: 'Internal', accentColor: '#abcdef' }),
+    })
+    expect(updated.branding.accentColor).toBe('#abcdef')
+    expect(settings.data.branding.logo).toBe('data:image/png;base64,AA==')
+  })
+
+  it('falls back to the default branding when the payload is invalid', () => {
+    const normalized = normalizeAppSettings({
+      branding: { accentColor: 'red', companyName: 42 },
+    })
+
+    expect(normalized.branding.accentColor).toBe('#0f766e')
+    expect(normalized.branding.companyName).toBe('')
   })
 
   it('renders editable settings for ADMIN and runs test connection inline', async () => {

@@ -6,16 +6,25 @@ import type {
   AiProviderTestResultView,
   AiProviderUpdateInput,
   AppSettingsView,
+  BrandingSettingsUpdateInput,
+  BrandingSettingsView,
   ReasoningEffort,
 } from '@/api/types'
 import { useAsyncData } from '@/composables/useAsyncData'
 import { useAuthStore } from './auth'
 
 const DEFAULT_SCANNERS = ['trivy', 'grype']
+const DEFAULT_ACCENT = '#0f766e'
 
 export function createDefaultAppSettings(): AppSettingsView {
   return {
     general: { defaultScanners: [...DEFAULT_SCANNERS] },
+    branding: {
+      companyName: '',
+      logo: '',
+      footerNote: '',
+      accentColor: DEFAULT_ACCENT,
+    },
     ai: {
       mode: 'none',
       endpoint: '',
@@ -52,6 +61,25 @@ export function normalizeAppSettings(raw: unknown): AppSettingsView {
     ? source.general.defaultScanners.filter((s): s is string => typeof s === 'string')
     : fallback.general.defaultScanners
 
+  const rawBranding = source.branding as Partial<BrandingSettingsView> | undefined
+  const accentColor =
+    typeof rawBranding?.accentColor === 'string'
+    && /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(rawBranding.accentColor)
+      ? rawBranding.accentColor
+      : fallback.branding.accentColor
+  const branding: BrandingSettingsView = {
+    companyName:
+      typeof rawBranding?.companyName === 'string'
+        ? rawBranding.companyName
+        : fallback.branding.companyName,
+    logo: typeof rawBranding?.logo === 'string' ? rawBranding.logo : fallback.branding.logo,
+    footerNote:
+      typeof rawBranding?.footerNote === 'string'
+        ? rawBranding.footerNote
+        : fallback.branding.footerNote,
+    accentColor,
+  }
+
   const rawAi = source.ai as Partial<AppSettingsView['ai']> | undefined
   const mode: AiProviderMode = isAiProviderMode(rawAi?.mode) ? rawAi.mode : fallback.ai.mode
   const ai = {
@@ -79,6 +107,7 @@ export function normalizeAppSettings(raw: unknown): AppSettingsView {
 
   return {
     general: { defaultScanners: scanners.length > 0 ? scanners : [...DEFAULT_SCANNERS] },
+    branding,
     ai,
     capabilities,
     updatedBy: typeof source.updatedBy === 'string' ? source.updatedBy : null,
@@ -142,6 +171,17 @@ export const useSettingsStore = defineStore('settings', () => {
     return normalized
   }
 
+  async function updateBranding(payload: BrandingSettingsUpdateInput): Promise<AppSettingsView> {
+    const updated = await apiFetch<AppSettingsView>('/settings/branding', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    })
+    const normalized = normalizeAppSettings(updated)
+    resource.data.value = normalized
+    loadedFlag.value = true
+    return normalized
+  }
+
   async function updateAi(payload: AiProviderUpdateInput): Promise<AppSettingsView> {
     const updated = await apiFetch<AppSettingsView>('/settings/ai', {
       method: 'PUT',
@@ -183,6 +223,7 @@ export const useSettingsStore = defineStore('settings', () => {
     ensureLoaded,
     refresh,
     updateGeneral,
+    updateBranding,
     updateAi,
     testProvider,
     clear,

@@ -8,6 +8,18 @@ export function createGeneralSettingsSchema(t: Translate) {
   })
 }
 
+export function createBrandingSettingsSchema(t: Translate) {
+  return z.object({
+    companyName: z.string().trim().max(120, t('settings.branding.companyNameTooLong')),
+    footerNote: z.string().trim().max(240, t('settings.branding.footerNoteTooLong')),
+    accentColor: z
+      .string()
+      .trim()
+      .regex(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, t('settings.branding.accentInvalid')),
+    logo: z.string(),
+  })
+}
+
 export function createAiSettingsSchema(t: Translate) {
   return z
     .object({

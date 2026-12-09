@@ -86,6 +86,20 @@ export interface GeneralSettingsView {
   defaultScanners: string[]
 }
 
+export interface BrandingSettingsView {
+  companyName: string
+  logo: string
+  footerNote: string
+  accentColor: string
+}
+
+export interface BrandingSettingsUpdateInput {
+  companyName: string
+  logo?: string | null
+  footerNote: string
+  accentColor: string
+}
+
 export interface AiProviderSettingsView {
   mode: AiProviderMode
   endpoint: string
@@ -103,6 +117,7 @@ export interface AiCapabilitiesView {
 
 export interface AppSettingsView {
   general: GeneralSettingsView
+  branding: BrandingSettingsView
   ai: AiProviderSettingsView
   capabilities: AiCapabilitiesView
   updatedBy: string | null

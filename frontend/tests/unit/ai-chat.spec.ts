@@ -56,6 +56,7 @@ const mockedApiFetch = vi.mocked(apiFetch)
 
 const configuredAiSettings: AppSettingsView = {
   general: { defaultScanners: ['trivy', 'grype'] },
+  branding: { companyName: '', logo: '', footerNote: '', accentColor: '#0f766e' },
   ai: {
     mode: 'openai-compatible',
     endpoint: 'https://llm.example.com/v1',
