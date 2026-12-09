@@ -71,6 +71,7 @@ import FindingDetailSheet from '@/components/vulnerabilities/FindingDetailSheet.
 import { useListData } from '@/composables/useListData'
 import { useListQuery } from '@/composables/useListQuery'
 import { useCodeFindings } from '@/composables/useCodeFindings'
+import { useVulnerabilityQuery } from '@/composables/useVulnerabilityQuery'
 import { useTidecheckI18n } from '@/i18n'
 import { useDomainLabels } from '@/i18n/domain'
 import {
@@ -210,6 +211,18 @@ const listQuery = useListQuery({
 const { sortBy: findingSortBy, sortDir: findingSortDir, page: findingsPage, pageSize: findingsPageSize, search: findingsSearch } = listQuery
 
 const findingsState = storeToRefs(findings)
+const { applyRouteFilters, startQuerySync } = useVulnerabilityQuery({
+  findings,
+  activeTab,
+  route,
+  router,
+  loadFindings: () => {
+    void findings.load()
+  },
+  loadScans: () => {
+    void scans.load()
+  },
+})
 applyRouteFilters()
 useListData(
   listQuery,
@@ -242,47 +255,7 @@ const hasActiveFilters = computed(
   () => Boolean(findings.severity || findings.status || findings.imageId || findings.searchQuery.trim()),
 )
 
-function applyRouteFilters(): void {
-  const sev = route.query.severity
-  const img = route.query.imageId
-  const status = route.query.status
-
-  findings.severity =
-    typeof sev === 'string' && SEVERITIES.includes(sev as Severity) ? (sev as Severity) : ''
-  findings.status =
-    typeof status === 'string' ? status as typeof findings.status : ''
-  findings.imageId = typeof img === 'string' && img.length > 0 ? img : null
-}
-
-function syncRouteQuery(): void {
-  const query: LocationQuery = { ...route.query }
-  if (activeTab.value === 'images') query.tab = 'images'
-  else delete query.tab
-  if (findings.severity) query.severity = findings.severity
-  else delete query.severity
-  if (findings.status) query.status = findings.status
-  else delete query.status
-  if (findings.imageId) query.imageId = String(findings.imageId)
-  else delete query.imageId
-  void router.replace({ query })
-}
-
-function syncTabQuery(): void {
-  const desired = activeTab.value === 'images' ? 'images' : undefined
-  if ((route.query.tab ?? undefined) === desired) return
-
-  const query: LocationQuery = { ...route.query }
-  if (desired) query.tab = desired
-  else delete query.tab
-  void router.replace({ query })
-}
-
-watch(
-  () => [route.query.severity, route.query.status, route.query.imageId] as const,
-  () => {
-    applyRouteFilters()
-  },
-)
+startQuerySync()
 
 const findingsSearchInput = shallowRef(findingsSearch.value)
 
@@ -299,15 +272,6 @@ onMounted(() => {
     void scans.load()
   }
 })
-
-watch(
-  () => [findings.severity, findings.status, findings.imageId] as const,
-  () => {
-    syncRouteQuery()
-    void findings.load()
-  },
-  { immediate: true },
-)
 
 watchDebounced(
   findingsSearchInput,
@@ -328,23 +292,6 @@ watch(
     if (source === 'CODE') void loadCodeFindings()
   },
   { immediate: true },
-)
-
-watch(activeTab, (tab) => {
-  syncTabQuery()
-  if (tab === 'images') {
-    void scans.load()
-  }
-})
-
-watch(
-  () => route.query.tab,
-  (tab) => {
-    const next: VulnerabilityTab = tab === 'images' ? 'images' : 'findings'
-    if (next !== activeTab.value) {
-      activeTab.value = next
-    }
-  },
 )
 
 const { pause: pausePolling, resume: resumePolling } = useIntervalFn(
