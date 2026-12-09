@@ -2,9 +2,9 @@
 # Unified JVM image: nginx serves the Vue SPA and proxies /api and /q to the
 # Quarkus backend (loopback only), plus the pinned multi-arch scanners.
 ARG NODE_IMAGE=node:24-alpine
-ARG MAVEN_IMAGE=maven:3.9-eclipse-temurin-21
+ARG MAVEN_IMAGE=maven:3.9-eclipse-temurin-25
 ARG ALPINE_IMAGE=alpine:3.21
-ARG JRE_IMAGE=eclipse-temurin:21-jre
+ARG JRE_IMAGE=eclipse-temurin:25-jre
 
 FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS frontend-build
 WORKDIR /workspace

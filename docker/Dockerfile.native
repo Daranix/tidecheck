@@ -4,7 +4,7 @@
 # The Mandrel builder runs under the TARGET platform (native or QEMU) without
 # needing a Docker socket inside the build.
 ARG NODE_IMAGE=node:24-alpine
-ARG MAVEN_IMAGE=maven:3.9-eclipse-temurin-21
+ARG MAVEN_IMAGE=maven:3.9-eclipse-temurin-25
 ARG ALPINE_IMAGE=alpine:3.21
 ARG BUILDER_IMAGE=quay.io/quarkus/ubi9-quarkus-mandrel-builder-image@sha256:814579d0cad736f838e737e6a6ea32e26f613155616d04b1434b00ce1da2319d
 ARG RUNTIME_IMAGE=registry.access.redhat.com/ubi9/ubi-minimal@sha256:d8162789d7913ef8941481687b92ab4bbec311870948f66cf52b9cc7e0c57c06

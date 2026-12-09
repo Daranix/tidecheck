@@ -8,7 +8,7 @@
 Run Trivy, Grype, Syft and Dockle against an image, get one finding model and the raw reports as a job artifact.</p>
 
 <p>
-  <img alt="Java 21" src="https://img.shields.io/badge/Java-21-ED8B00?logo=openjdk&logoColor=white" />
+  <img alt="Java 25" src="https://img.shields.io/badge/Java-25-ED8B00?logo=openjdk&logoColor=white" />
   <img alt="Quarkus 3.40" src="https://img.shields.io/badge/Quarkus-3.40-4695EB?logo=quarkus&logoColor=white" />
   <img alt="Vue 3" src="https://img.shields.io/badge/Vue-3-4FC08D?logo=vue.js&logoColor=white" />
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white" />
@@ -163,7 +163,7 @@ mvn -Pstandalone -Pnative package -Dquarkus.native.container-build=false
 | Need | Detail |
 |---|---|
 | Docker path | Docker Engine with Compose v2 (`docker compose`); Docker Desktop covers Windows and macOS |
-| Standalone JVM | Java 21+ (`maven.compiler.release=21`) |
+| Standalone JVM | Java 25+ (`maven.compiler.release=25`) |
 | Native standalone | The executable for your OS/arch; Windows needs GraalVM + MSVC build tools |
 | Database | SQLite by default (single node); PostgreSQL for multi-node/production ([details](#-connecting-to-postgresql)) |
 | Optional tools | `trivy`, `grype`, `syft`, `dockle` (scanning), `skopeo` or Docker CLI (registry fetch), `git` (code repositories), `semgrep` (code analysis) |
