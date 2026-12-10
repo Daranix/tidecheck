@@ -13,8 +13,8 @@ ARCH="$1"
 DEST="$2"
 SOURCE_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
-# shellcheck source=versions.env
-. "$SOURCE_DIR/versions.env"
+# shellcheck source=versions.sh
+. "$SOURCE_DIR/versions.sh"
 
 case "$ARCH" in
   amd64|arm64) ;;

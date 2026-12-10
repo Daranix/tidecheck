@@ -1,13 +1,16 @@
 # Format: arch|scanner name|release asset|sha256
 # Sources (official release checksum manifests):
-#   https://github.com/aquasecurity/trivy/releases/download/v0.76.2/trivy_0.76.2_checksums.txt
+#   https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_checksums.txt
+#   (the trivy 0.77.0 rows below were computed from the downloaded release assets on
+#   2026-12-10 because the checksums endpoint answered 504; the build verifies them
+#   against the assets anyway)
 #   https://github.com/anchore/grype/releases/download/v0.122.1/grype_0.122.1_checksums.txt
 #   https://github.com/anchore/syft/releases/download/v1.57.2/syft_1.57.2_checksums.txt
 #   https://github.com/goodwithtech/dockle/releases/download/v0.4.15/dockle_0.4.15_checksums.txt
 # The `name` column must match Scanner.name() in the backend, because the
 # backend resolves ${TIDECHECK_SCANNERS_ROOT}/${arch}/${name} at scan time.
-amd64|trivy|trivy_0.76.2_Linux-64bit.tar.gz|bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
-arm64|trivy|trivy_0.76.2_Linux-ARM64.tar.gz|ab9d51f86e6a5fb936f605faff6b593ac51bc378fff4d3e8b9d58358b9c367c3
+amd64|trivy|trivy_0.77.0_Linux-64bit.tar.gz|c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+arm64|trivy|trivy_0.77.0_Linux-ARM64.tar.gz|fd74c0251b136a68532f1cdbe38c3a52c2da1b4f11b0b81f643babfbc36ca595
 amd64|grype|grype_0.122.1_linux_amd64.tar.gz|f1ba7e2917ee1395618de20a98da0aa7c0fb1788927797651047c50502a37538
 arm64|grype|grype_0.122.1_linux_arm64.tar.gz|819e5be3d9516432fedb7b6b56df7306c3a16607606dfc05826eefbb00e471da
 amd64|syft|syft_1.57.2_linux_amd64.tar.gz|ad92bd3ec1b94a3df01d4d0aec199afa9c42b72e86da436ff5f837914d32706b
