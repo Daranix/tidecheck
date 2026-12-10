@@ -1,3 +1,5 @@
+import { appUrl } from '@/lib/basePath'
+
 export type ReportType = 'executive' | 'technical' | 'combined'
 
 export const REPORT_TYPES: readonly ReportType[] = ['executive', 'technical', 'combined']
@@ -8,7 +10,7 @@ function reportQuery(type: ReportType, locale: string): string {
 
 /** URL of the on-demand PDF report of one scan job. */
 export function reportUrl(scanId: string, type: ReportType, locale: string): string {
-  return `/api/scans/${encodeURIComponent(scanId)}/report?${reportQuery(type, locale)}`
+  return appUrl(`/api/scans/${encodeURIComponent(scanId)}/report?${reportQuery(type, locale)}`)
 }
 
 /** URL of the on-demand PDF report of one code analysis job. */
@@ -18,7 +20,9 @@ export function codeReportUrl(
   type: ReportType,
   locale: string,
 ): string {
-  return `/api/code-repositories/${encodeURIComponent(codeRepositoryId)}/code-analysis/${encodeURIComponent(codeAnalysisJobId)}/report?${reportQuery(type, locale)}`
+  return appUrl(
+    `/api/code-repositories/${encodeURIComponent(codeRepositoryId)}/code-analysis/${encodeURIComponent(codeAnalysisJobId)}/report?${reportQuery(type, locale)}`,
+  )
 }
 
 export async function downloadScanReport(
@@ -48,7 +52,10 @@ export async function downloadCodeAnalysisReport(
 async function downloadPdf(url: string, filename: string): Promise<void> {
   let response = await fetch(url, { credentials: 'include' })
   if (response.status === 401) {
-    const refreshed = await fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' })
+    const refreshed = await fetch(appUrl('/api/auth/refresh'), {
+      method: 'POST',
+      credentials: 'include',
+    })
       .then((refreshResponse) => refreshResponse.ok)
       .catch(() => false)
     if (refreshed) {

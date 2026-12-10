@@ -1,3 +1,5 @@
+import { appUrl } from '@/lib/basePath'
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -23,7 +25,7 @@ export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): voi
  */
 async function refreshSession(): Promise<boolean> {
   if (!refreshing) {
-    refreshing = fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' })
+    refreshing = fetch(appUrl('/api/auth/refresh'), { method: 'POST', credentials: 'include' })
       .then((response) => response.ok)
       .catch(() => false)
       .finally(() => {
@@ -59,7 +61,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
 
 async function request<T>(path: string, init: RequestInit, retried: boolean): Promise<T> {
   const hasJsonStringBody = typeof init.body === 'string' && !isBinaryOrFormBody(init.body)
-  const response = await fetch(`/api${path}`, {
+  const response = await fetch(appUrl(`/api${path}`), {
     ...init,
     credentials: 'include',
     headers: {

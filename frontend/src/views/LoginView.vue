@@ -6,6 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import { ApiError } from '@/api/client'
 import LocaleSelector from '@/components/shared/LocaleSelector.vue'
+import { appUrl } from '@/lib/basePath'
 import ThemeToggle from '@/components/shared/ThemeToggle.vue'
 import TidecheckLogo from '@/components/shared/TidecheckLogo.vue'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -146,7 +147,7 @@ const submit = handleSubmit(
 
         <template v-if="auth.config?.ssoEnabled">
           <Button as-child variant="outline" class="w-full">
-            <a href="/api/auth/oidc/login">
+            <a :href="appUrl('/api/auth/oidc/login')">
               <LogIn data-icon="inline-start" aria-hidden="true" />
               {{ ssoLabel }}
             </a>

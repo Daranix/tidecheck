@@ -1,6 +1,7 @@
 import { createMCPClient, MCPClientError } from '@ai-sdk/mcp'
 import type { MCPClient } from '@ai-sdk/mcp'
 import type { CallToolResult } from '@ai-sdk/mcp'
+import { appUrl } from '@/lib/basePath'
 import {
   McpToolExecutionError,
   McpUnavailableError,
@@ -14,7 +15,7 @@ let clientPromise: Promise<MCPClient> | null = null
 
 function endpoint(): string {
   if (typeof window !== 'undefined' && window.location?.origin && window.location.origin !== 'null') {
-    return `${window.location.origin}/api/mcp`
+    return `${window.location.origin}${appUrl('/api/mcp')}`
   }
   return 'http://localhost/api/mcp'
 }

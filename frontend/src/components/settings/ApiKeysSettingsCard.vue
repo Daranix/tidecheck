@@ -45,6 +45,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { useTidecheckI18n } from '@/i18n'
+import { appUrl } from '@/lib/basePath'
 import { useApiKeysStore } from '@/stores/apiKeys'
 
 const apiKeys = useApiKeysStore()
@@ -96,7 +97,7 @@ const mcpConfigSnippet = computed(() => {
       mcpServers: {
         tidecheck: {
           type: 'http',
-          url: `${mcpOrigin.value}/api/mcp`,
+          url: `${mcpOrigin.value}${appUrl('/api/mcp')}`,
           headers: {
             Authorization: `Bearer ${token}`,
           },

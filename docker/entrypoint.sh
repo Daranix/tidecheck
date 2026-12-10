@@ -24,7 +24,17 @@ if [ "$#" -gt 0 ]; then
     APP_ARGS=("$@")
 fi
 
-nginx -g 'daemon off;' &
+# Optional subpath mount (for example /tidecheck): the SPA resolves its base from the
+# injected <base href>, and the reverse proxy in front strips the prefix.
+BASE_PATH="${TIDECHECK_BASE_PATH:-/}"
+case "$BASE_PATH" in /*) ;; *) BASE_PATH="/$BASE_PATH" ;; esac
+case "$BASE_PATH" in */) ;; *) BASE_PATH="$BASE_PATH/" ;; esac
+NGINX_CONFIG=/etc/nginx/nginx.conf
+CONFIG="$(cat "$NGINX_CONFIG")"
+printf '%s' "${CONFIG//__TIDECHECK_BASE_PATH__/$BASE_PATH}" > /tmp/nginx.conf
+NGINX_CONFIG=/tmp/nginx.conf
+
+nginx -c "$NGINX_CONFIG" -g 'daemon off;' &
 NGINX_PID=$!
 
 "${APP_ARGS[@]}" &

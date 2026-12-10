@@ -14,6 +14,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { useTidecheckI18n } from '@/i18n'
+import { appUrl } from '@/lib/basePath'
 import { useAuthStore } from '@/stores/auth'
 import { useSettingsStore } from '@/stores/settings'
 
@@ -49,7 +50,7 @@ async function handleSignOut(): Promise<void> {
     mobileMenuOpen.value = false
     if (usedSso && typeof window !== 'undefined') {
       // RP-initiated logout: closes the IdP session too, then the IdP returns to /login.
-      window.location.assign('/api/auth/oidc/logout')
+      window.location.assign(appUrl('/api/auth/oidc/logout'))
       return
     }
     await router.push({ name: 'login' })

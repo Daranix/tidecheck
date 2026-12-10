@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { i18n, type MessageKey } from '@/i18n'
+import { appBasePath } from '@/lib/basePath'
 import { authGuard } from './guard'
 
 declare module 'vue-router' {
@@ -12,7 +13,7 @@ declare module 'vue-router' {
 }
 
 const router = createRouter({
-  history: createWebHistory(),
+  history: createWebHistory(appBasePath()),
   routes: [
     {
       path: '/login',

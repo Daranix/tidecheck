@@ -8,6 +8,7 @@ import {
   type Severity,
 } from '@/api/types'
 import { isAbortError, useAsyncData } from '@/composables/useAsyncData'
+import { appUrl } from '@/lib/basePath'
 import type { FindingSort, ListQueryParams, SortDirection } from '@/lib/imageSort'
 
 export type FindingExplanationStatus = 'idle' | 'streaming' | 'done' | 'error'
@@ -95,7 +96,7 @@ export const useFindingsStore = defineStore('findings', () => {
     explanations.value[id] = { text: '', status: 'streaming', error: null }
 
     try {
-      const response = await fetch(`/api/findings/${id}/explain`, {
+      const response = await fetch(appUrl(`/api/findings/${id}/explain`), {
         method: 'POST',
         credentials: 'include',
         signal: controller.signal,
