@@ -231,12 +231,13 @@ const en = {
   settings: {
     title: 'Settings',
     description: 'Configure default scanners, AI provider integration, appearance, and workspace info.',
-    adminOnlyHint: 'Only administrators can modify General and AI Provider settings.',
+    adminOnlyHint: 'Only administrators can modify General, Reports and AI Provider settings.',
     saved: 'Settings saved',
     saveFailed: 'Unable to save settings.',
     retry: 'Retry',
     tabs: {
       general: 'General',
+      reports: 'Reports',
       ai: 'AI',
       apiKeys: 'API keys',
       appearance: 'Appearance',

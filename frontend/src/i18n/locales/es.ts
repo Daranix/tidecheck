@@ -233,12 +233,13 @@ const es = {
   settings: {
     title: 'Configuración',
     description: 'Configure escáneres predeterminados, integración con proveedor AI, apariencia e información del espacio.',
-    adminOnlyHint: 'Solo los administradores pueden modificar las secciones General y Proveedor AI.',
+    adminOnlyHint: 'Solo los administradores pueden modificar las secciones General, Informes y Proveedor AI.',
     saved: 'Configuración guardada',
     saveFailed: 'No se pudo guardar la configuración.',
     retry: 'Reintentar',
     tabs: {
       general: 'General',
+      reports: 'Informes',
       ai: 'AI',
       apiKeys: 'Claves API',
       appearance: 'Apariencia',

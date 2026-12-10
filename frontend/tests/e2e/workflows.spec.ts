@@ -1248,7 +1248,7 @@ test('admin user creation and member read-only gating across Users and Settings'
   await expect(nav.getByRole('link', { name: 'Account' })).toBeVisible()
 
   await nav.getByRole('link', { name: 'Settings' }).click()
-  await expect(page.getByText('Only administrators can modify General and AI Provider settings.')).toBeVisible()
+  await expect(page.getByText('Only administrators can modify General, Reports and AI Provider settings.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Save general settings' })).toBeDisabled()
   await page.getByRole('tab', { name: 'AI' }).click()
   await expect(page.getByRole('button', { name: 'Save AI settings' })).toBeDisabled()
@@ -1266,7 +1266,7 @@ test('organizes Settings into tabs and preserves an unsaved AI draft', async ({ 
     await expect(visibleInactivePanels).toHaveCount(0)
   }
 
-  await expect(tabs.getByRole('tab')).toHaveCount(3)
+  await expect(tabs.getByRole('tab')).toHaveCount(4)
   await expectOnlyActiveSettingsPanelVisible()
   await tabs.getByRole('tab', { name: 'AI' }).click()
   await expect(page).toHaveURL(/\/settings\/ai$/)

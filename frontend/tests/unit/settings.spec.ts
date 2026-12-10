@@ -26,7 +26,7 @@ async function makeSettingsRouter(path = '/settings') {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{
-      path: '/settings/:tab(general|ai|api-keys|appearance|about)?',
+      path: '/settings/:tab(general|ai|api-keys|reports|appearance|about)?',
       name: 'settings',
       component: { template: '<div />' },
     }],
@@ -225,9 +225,9 @@ describe('useSettingsStore & SettingsView', () => {
     expect(wrapper.text()).toContain('Admin API Keys & MCP Access')
     expect(wrapper.text()).toContain('Appearance')
     expect(wrapper.text()).toContain('About')
-    expect(wrapper.findAll('[role="tab"]')).toHaveLength(3)
+    expect(wrapper.findAll('[role="tab"]')).toHaveLength(4)
     expect(wrapper.text()).toContain('Key configured')
-    expect(wrapper.text()).not.toContain('Only administrators can modify General and AI Provider settings.')
+    expect(wrapper.text()).not.toContain('Only administrators can modify General, Reports and AI Provider settings.')
 
     const apiKeysTab = wrapper.findAll('[role="tab"]').find((tab) => tab.text() === 'API keys')
     expect(apiKeysTab).toBeTruthy()
@@ -286,7 +286,7 @@ describe('useSettingsStore & SettingsView', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain(
-      'Only administrators can modify General and AI Provider settings.',
+      'Only administrators can modify General, Reports and AI Provider settings.',
     )
     expect(wrapper.find('#api-key-name').exists()).toBe(true)
 

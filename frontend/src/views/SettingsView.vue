@@ -27,22 +27,25 @@ const { t } = useTidecheckI18n()
 const route = useRoute()
 const router = useRouter()
 
-type SettingsTab = 'general' | 'ai' | 'apiKeys'
+type SettingsTab = 'general' | 'ai' | 'apiKeys' | 'reports'
 
 const SETTINGS_TABS: readonly SettingsTab[] = [
   'general',
+  'reports',
   'ai',
   'apiKeys',
 ]
 
 const SETTINGS_TAB_PATHS: Record<SettingsTab, string> = {
   general: 'general',
+  reports: 'reports',
   ai: 'ai',
   apiKeys: 'api-keys',
 }
 
 const SETTINGS_TABS_BY_PATH: Record<string, SettingsTab> = {
   general: 'general',
+  reports: 'reports',
   ai: 'ai',
   'api-keys': 'apiKeys',
   appearance: 'general',
@@ -132,6 +135,7 @@ onMounted(() => {
       <div class="-mx-1 overflow-x-auto px-1 pb-1">
         <TabsList class="w-max min-w-full" :aria-label="t('settings.title')">
           <TabsTrigger value="general">{{ t('settings.tabs.general') }}</TabsTrigger>
+          <TabsTrigger value="reports">{{ t('settings.tabs.reports') }}</TabsTrigger>
           <TabsTrigger value="ai">{{ t('settings.tabs.ai') }}</TabsTrigger>
           <TabsTrigger value="apiKeys">{{ t('settings.tabs.apiKeys') }}</TabsTrigger>
         </TabsList>
@@ -140,10 +144,13 @@ onMounted(() => {
       <TabsContent value="general" class="mt-0">
         <div class="grid gap-6">
           <GeneralSettingsCard />
-          <BrandingSettingsCard />
           <AppearanceSettingsCard />
           <AboutSettingsCard />
         </div>
+      </TabsContent>
+
+      <TabsContent value="reports" class="mt-0">
+        <BrandingSettingsCard />
       </TabsContent>
 
       <TabsContent value="ai" class="mt-0">

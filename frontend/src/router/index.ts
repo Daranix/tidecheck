@@ -98,7 +98,7 @@ const router = createRouter({
           meta: { titleKey: 'nav.aiChat', requiresAi: true },
         },
         {
-          path: 'settings/:tab(general|ai|api-keys|appearance|about)?',
+          path: 'settings/:tab(general|ai|api-keys|reports|appearance|about)?',
           name: 'settings',
           component: () => import('@/views/SettingsView.vue'),
           meta: { titleKey: 'nav.settings' },
