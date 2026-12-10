@@ -34,7 +34,9 @@ CONFIG="$(cat "$NGINX_CONFIG")"
 printf '%s' "${CONFIG//__TIDECHECK_BASE_PATH__/$BASE_PATH}" > /tmp/nginx.conf
 NGINX_CONFIG=/tmp/nginx.conf
 
-nginx -c "$NGINX_CONFIG" -g 'daemon off;' &
+# -e stderr: the compiled default error log (/var/log/nginx/error.log) is not
+# writable by the unprivileged user.
+nginx -c "$NGINX_CONFIG" -e stderr -g 'daemon off;' &
 NGINX_PID=$!
 
 "${APP_ARGS[@]}" &
