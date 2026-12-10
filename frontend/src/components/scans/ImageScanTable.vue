@@ -211,7 +211,7 @@ function isFailed(item: ImageScanOverviewView): boolean {
                 <span class="label-micro">{{ sourceLabel(item) }}</span>
               </TableCell>
               <TableCell>
-                <JobStatusBadge v-if="item.lastJob" :status="item.lastJob.status" />
+                <JobStatusBadge v-if="item.lastJob" :status="item.lastJob.status" :partial="item.lastJob.partial" />
                 <span v-else class="label-micro">{{ t('scans.neverScanned') }}</span>
               </TableCell>
               <TableCell class="text-right font-mono text-xs tabular-nums text-muted-foreground">
@@ -280,7 +280,7 @@ function isFailed(item: ImageScanOverviewView): boolean {
               </template>
             </span>
           </div>
-          <JobStatusBadge v-if="item.lastJob" :status="item.lastJob.status" />
+          <JobStatusBadge v-if="item.lastJob" :status="item.lastJob.status" :partial="item.lastJob.partial" />
           <span v-else class="label-micro shrink-0">{{ t('scans.neverScanned') }}</span>
         </div>
 

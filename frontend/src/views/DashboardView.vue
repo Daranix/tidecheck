@@ -378,7 +378,7 @@ function toggleJobSort(column: JobSort): void {
                     </div>
                   </TableCell>
                   <TableCell>
-                    <JobStatusBadge :status="job.status" />
+                    <JobStatusBadge :status="job.status" :partial="job.partial" />
                   </TableCell>
                   <TableCell>
                     <TimestampCell :value="job.startedAt ?? job.createdAt" mode="relative" />

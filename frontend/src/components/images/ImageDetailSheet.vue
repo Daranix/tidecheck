@@ -371,7 +371,7 @@ function openInVulnerabilities(): void {
                       {{ job.id }}
                     </TableCell>
                     <TableCell>
-                      <JobStatusBadge :status="job.status" />
+                      <JobStatusBadge :status="job.status" :partial="job.partial" />
                     </TableCell>
                     <TableCell>
                       <div class="flex flex-wrap gap-1">

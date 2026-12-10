@@ -360,6 +360,8 @@ export interface JobView {
   imageReference?: string | null
   scheduleId: string | null
   status: JobStatus
+  /** Completed, but at least one scanner failed. */
+  partial?: boolean
   scanners: string[]
   triggeredBy: string
   errorMessage: string | null

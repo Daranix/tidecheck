@@ -1,16 +1,20 @@
 <script setup lang="ts">
-import { CheckCircle2, Clock, Loader2, XCircle } from '@lucide/vue'
+import { AlertTriangle, CheckCircle2, Clock, Loader2, XCircle } from '@lucide/vue'
 import { computed, type Component } from 'vue'
 import type { JobStatus } from '@/api/types'
 import { Badge } from '@/components/ui/badge'
+import { useTidecheckI18n } from '@/i18n'
 import { useDomainLabels } from '@/i18n/domain'
 import { cn } from '@/lib/utils'
 
-const { status } = defineProps<{
+const { status, partial = false } = defineProps<{
   status: JobStatus
+  /** The job completed but at least one scanner failed: shows an intermediate state. */
+  partial?: boolean
 }>()
 
 const { jobStatusLabels } = useDomainLabels()
+const { t } = useTidecheckI18n()
 
 const STATUS_CONFIG: Record<JobStatus, { icon: Component; classes: string; spin?: boolean }> = {
   QUEUED: {
@@ -32,7 +36,16 @@ const STATUS_CONFIG: Record<JobStatus, { icon: Component; classes: string; spin?
   },
 }
 
-const config = computed(() => STATUS_CONFIG[status] ?? STATUS_CONFIG.QUEUED)
+const PARTIAL_CONFIG: { icon: Component; classes: string; spin?: boolean } = {
+  icon: AlertTriangle,
+  classes: 'border-severity-medium/30 bg-severity-medium-bg text-severity-medium',
+}
+
+const isPartial = computed(() => status === 'COMPLETED' && partial)
+const config = computed(() =>
+  isPartial.value ? PARTIAL_CONFIG : STATUS_CONFIG[status] ?? STATUS_CONFIG.QUEUED,
+)
+const label = computed(() => (isPartial.value ? t('jobStatus.PARTIAL') : jobStatusLabels.value[status]))
 </script>
 
 <template>
@@ -42,6 +55,6 @@ const config = computed(() => STATUS_CONFIG[status] ?? STATUS_CONFIG.QUEUED)
       :class="cn(config.spin && 'motion-safe:animate-spin')"
       aria-hidden="true"
     />
-    <span>{{ jobStatusLabels[status] }}</span>
+    <span>{{ label }}</span>
   </Badge>
 </template>

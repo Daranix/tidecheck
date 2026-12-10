@@ -134,7 +134,7 @@ function toggleJobSort(column: JobSort): void {
                 </TableCell>
                 <TableCell>
                   <div class="flex flex-col gap-1">
-                    <JobStatusBadge :status="run.status" />
+                    <JobStatusBadge :status="run.status" :partial="run.partial" />
                     <span v-if="run.errorMessage" class="max-w-xs truncate text-xs text-destructive" :title="run.errorMessage">
                       {{ run.errorMessage }}
                     </span>

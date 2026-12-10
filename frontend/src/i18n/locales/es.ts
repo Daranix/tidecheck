@@ -797,6 +797,7 @@ const es = {
     RUNNING: 'En ejecución',
     COMPLETED: 'Completado',
     FAILED: 'Fallido',
+    PARTIAL: 'Parcial',
   },
   aiChat: {
     title: 'AI Chat',

@@ -551,6 +551,7 @@ async function confirmDelete(): Promise<void> {
                 <JobStatusBadge
                   v-if="overviewByImageId.get(image.id)?.lastJob"
                   :status="overviewByImageId.get(image.id)!.lastJob!.status"
+                  :partial="overviewByImageId.get(image.id)!.lastJob!.partial"
                 />
                 <span v-else class="text-xs text-muted-foreground">
                   {{ t('scans.neverScanned') }}

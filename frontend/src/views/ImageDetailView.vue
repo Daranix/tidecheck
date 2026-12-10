@@ -705,7 +705,7 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
                   {{ job.id }}
                 </TableCell>
                 <TableCell>
-                  <JobStatusBadge :status="job.status" />
+                  <JobStatusBadge :status="job.status" :partial="job.partial" />
                 </TableCell>
                 <TableCell>
                   <div class="flex flex-wrap gap-1">
@@ -755,7 +755,7 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
               <CardTitle class="font-mono text-sm">
                 {{ t('images.logsTitle', { id: selectedScan.id }) }}
               </CardTitle>
-              <JobStatusBadge :status="selectedScan.status" />
+              <JobStatusBadge :status="selectedScan.status" :partial="selectedScan.partial" />
               <Badge v-if="!logFinished" variant="secondary" class="text-[10px]">
                 {{ t('images.logsLive') }}
               </Badge>
