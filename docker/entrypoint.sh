@@ -8,10 +8,17 @@ set -e
 DATABASE="${TIDECHECK_DATABASE:-sqlite}"
 if [ "$DATABASE" = "postgres" ] || [ "$DATABASE" = "postgresql" ]; then
     export QUARKUS_PROFILE="${QUARKUS_PROFILE:-prod}"
-    APP_ARGS=(java -XX:MaxRAMPercentage=75.0 -jar /opt/tidecheck/app-postgres/quarkus-run.jar)
+    NATIVE_BINARY=/opt/tidecheck/tidecheck-postgres
+    JVM_APP=/opt/tidecheck/app-postgres/quarkus-run.jar
 else
     export QUARKUS_PROFILE="${QUARKUS_PROFILE:-sqlite}"
-    APP_ARGS=(java -XX:MaxRAMPercentage=75.0 -jar /opt/tidecheck/app-sqlite/quarkus-run.jar)
+    NATIVE_BINARY=/opt/tidecheck/tidecheck-sqlite
+    JVM_APP=/opt/tidecheck/app-sqlite/quarkus-run.jar
+fi
+if [ -x "$NATIVE_BINARY" ]; then
+    APP_ARGS=("$NATIVE_BINARY")
+else
+    APP_ARGS=(java -XX:MaxRAMPercentage=75.0 -jar "$JVM_APP")
 fi
 if [ "$#" -gt 0 ]; then
     APP_ARGS=("$@")
