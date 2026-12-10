@@ -167,7 +167,7 @@ Flyway migrations are forward-only; there are no down migrations. To roll back a
 4. Start the stack: `docker compose up -d`.
 5. Verify `curl -fsS http://127.0.0.1:8080/q/health/ready` and sign in through `http://127.0.0.1:8080`.
 
-Never remove a migration file from a released schema history; add a new corrective migration instead.
+The schema was consolidated into a single baseline per dialect (`V1__schema.sql`) on 2026-12-10. Since then, never remove or edit a migration file that a database has already applied; add a new corrective migration instead. A database created before the consolidation must be recreated (or restored from a backup) because its stored history no longer matches the baseline checksum.
 
 ## Verification without Docker
 
@@ -178,3 +178,23 @@ docker compose -f docker-compose.example.yml config --quiet
 ```
 
 `docker compose config` parses the file without contacting the daemon; building images and running Dev Services require a working Docker daemon (CI provides one).
+## Subpath deployment
+
+The container can be mounted under any path (for example `https://homelab.internal/tidecheck/`) without rebuilding the image:
+
+- Set `TIDECHECK_BASE_PATH=/tidecheck` on the container. The entrypoint normalizes it (leading and trailing slash) and nginx injects it as `<base href>` into `index.html`; the SPA derives every route, asset and API URL from it.
+- Point the reverse proxy at the container root, stripping the prefix:
+
+  ```nginx
+  location = /tidecheck { return 301 /tidecheck/; }
+  location /tidecheck/ {
+      proxy_pass http://tidecheck:8080/;
+      proxy_set_header Host $host;
+      proxy_buffering off;
+      proxy_read_timeout 3600s;
+  }
+  ```
+
+- The trailing slash matters: `/tidecheck` must redirect to `/tidecheck/`, otherwise the browser resolves the base one level up.
+- `TIDECHECK_AUTH_ALLOWED_ORIGINS` keeps being the origin (scheme + host, no path), for example `https://homelab.internal`.
+- OIDC is the one flow the container cannot prefix by itself: the backend emits `/api/auth/oidc/*` paths. Either route those paths to the app as well, or use a subdomain for SSO deployments.
