@@ -11,7 +11,7 @@ public enum Severity {
             case "CRITICAL", "FATAL" -> CRITICAL;
             case "HIGH" -> HIGH;
             case "MEDIUM", "WARN", "WARNING", "MODERATE" -> MEDIUM;
-            case "LOW", "MINOR" -> LOW;
+            case "LOW", "MINOR", "NEGLIGIBLE" -> LOW;
             case "INFO", "INFORMATIONAL" -> INFO;
             default -> UNKNOWN;
         };
