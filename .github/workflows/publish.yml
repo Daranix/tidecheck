@@ -82,11 +82,12 @@ jobs:
         run: |
           set -eu
           image="${IMAGE}"
+          # buildx pushes each platform as an OCI index (image + provenance attestations),
+          # which `docker manifest create` rejects; imagetools merges indexes correctly.
           for tag in "$VERSION" latest; do
-            docker manifest create --amend "${image}:${tag}" \
+            docker buildx imagetools create -t "${image}:${tag}" \
               "${image}@${DIGEST_AMD64}" "${image}@${DIGEST_ARM64}"
-            docker manifest push "${image}:${tag}"
-            docker manifest inspect "${image}:${tag}" > /dev/null
+            docker buildx imagetools inspect "${image}:${tag}" > /dev/null
           done
 
       - name: Unified image SBOM
