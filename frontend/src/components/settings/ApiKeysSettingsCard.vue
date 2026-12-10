@@ -204,8 +204,7 @@ async function confirmRevoke(): Promise<void> {
     </CardHeader>
 
     <CardContent class="flex flex-col gap-5">
-      <template>
-        <Alert v-if="formError || apiKeys.error" variant="destructive">
+      <Alert v-if="formError || apiKeys.error" variant="destructive">
           <AlertCircle aria-hidden="true" />
           <AlertTitle>{{ t('common.errorPrefix') }}</AlertTitle>
           <AlertDescription>{{ formError || apiKeys.error }}</AlertDescription>
@@ -399,7 +398,6 @@ async function confirmRevoke(): Promise<void> {
           </dl>
           <pre class="overflow-x-auto rounded bg-background p-3 font-mono text-xs text-foreground">{{ mcpConfigSnippet }}</pre>
         </div>
-      </template>
     </CardContent>
   </Card>
 
