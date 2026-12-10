@@ -36,7 +36,8 @@ ARG SEMGREP_VERSION=1.144.0
 RUN apt-get update \
     && apt-get install -y --no-install-recommends python3 python3-venv gcc python3-dev \
     && python3 -m venv /opt/semgrep \
-    && /opt/semgrep/bin/pip install --no-cache-dir "semgrep==${SEMGREP_VERSION}" \
+    # mcp (a semgrep dependency) imports a symbol that pydantic 2.14 removed.
+    && /opt/semgrep/bin/pip install --no-cache-dir "semgrep==${SEMGREP_VERSION}" "pydantic==2.11.9" \
     && rm -rf /var/lib/apt/lists/*
 
 FROM ${JRE_IMAGE} AS runtime
