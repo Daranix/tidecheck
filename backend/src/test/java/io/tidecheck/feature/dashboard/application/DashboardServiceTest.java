@@ -82,10 +82,36 @@ class DashboardServiceTest {
         assertEquals(5L, breakdown.total());
         assertEquals(75, breakdown.successRate());
         assertEquals(3, breakdown.slices().size());
-        assertEquals(ScanJob.Status.COMPLETED, breakdown.slices().get(0).status());
+        assertEquals("COMPLETED", breakdown.slices().get(0).status());
         assertEquals(3L, breakdown.slices().get(0).count());
-        assertEquals(ScanJob.Status.FAILED, breakdown.slices().get(1).status());
-        assertEquals(ScanJob.Status.RUNNING, breakdown.slices().get(2).status());
+        assertEquals("FAILED", breakdown.slices().get(1).status());
+        assertEquals("RUNNING", breakdown.slices().get(2).status());
+    }
+
+    @Test
+    void scanStatusBreakdownSeparatesPartialJobs() {
+        JobView partial = new JobView(
+                UUID.randomUUID(), UUID.randomUUID(), "registry.example.com/app:1.0", null,
+                ScanJob.Status.COMPLETED, true, List.of("trivy"), "user", "grype: boom",
+                Instant.parse("2026-11-18T10:00:00Z"),
+                Instant.parse("2026-11-18T10:00:00Z"),
+                Instant.parse("2026-11-18T10:00:00Z"));
+        List<JobView> jobs = List.of(
+                job(UUID.randomUUID(), ScanJob.Status.COMPLETED, "trivy"),
+                partial,
+                job(UUID.randomUUID(), ScanJob.Status.FAILED, "trivy"));
+
+        ScanStatusBreakdown breakdown = DashboardService.buildScanStatusBreakdown(jobs);
+
+        assertEquals(3L, breakdown.total());
+        assertEquals(3, breakdown.slices().size());
+        assertEquals("COMPLETED", breakdown.slices().get(0).status());
+        assertEquals(1L, breakdown.slices().get(0).count());
+        assertEquals("PARTIAL", breakdown.slices().get(1).status());
+        assertEquals(1L, breakdown.slices().get(1).count());
+        assertEquals("FAILED", breakdown.slices().get(2).status());
+        // A partial job counts as finished but not as a success.
+        assertEquals(33, breakdown.successRate());
     }
 
     @Test
@@ -95,7 +121,7 @@ class DashboardServiceTest {
 
         assertEquals(0, breakdown.successRate());
         assertEquals(1L, breakdown.total());
-        assertEquals(ScanJob.Status.QUEUED, breakdown.slices().get(0).status());
+        assertEquals("QUEUED", breakdown.slices().get(0).status());
     }
 
     @Test

@@ -70,6 +70,8 @@ const JOB_STATUS_COLOR: Record<JobStatus, string> = {
   QUEUED: 'var(--status-warning)',
 }
 
+const PARTIAL_STATUS_COLOR = 'var(--severity-medium)'
+
 const dashboard = useDashboardStore()
 const { t, n, locale } = useTidecheckI18n()
 const { severityLabels, jobStatusLabels } = useDomainLabels()
@@ -146,9 +148,9 @@ const scanStatusSegments = computed<DonutSegment[]>(() => {
   const slices = dashboard.summary?.charts?.scanStatus?.slices ?? []
   return slices.map((slice) => ({
     id: slice.status,
-    label: jobStatusLabels.value[slice.status],
+    label: slice.status === 'PARTIAL' ? t('jobStatus.PARTIAL') : jobStatusLabels.value[slice.status],
     value: slice.count,
-    color: JOB_STATUS_COLOR[slice.status],
+    color: slice.status === 'PARTIAL' ? PARTIAL_STATUS_COLOR : JOB_STATUS_COLOR[slice.status],
     to: '/vulnerabilities?tab=images',
   }))
 })

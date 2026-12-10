@@ -29,12 +29,13 @@ public class DashboardService {
     /** Chart-friendly ordering; the frontend renders slices in this sequence. */
     private static final List<Finding.Severity> SEVERITY_ORDER = List.of(Finding.Severity.values());
 
-    /** Chart-friendly ordering; matches the status donut legend. */
-    private static final List<ScanJob.Status> STATUS_ORDER = List.of(
-            ScanJob.Status.COMPLETED,
-            ScanJob.Status.FAILED,
-            ScanJob.Status.RUNNING,
-            ScanJob.Status.QUEUED);
+    /** Chart-friendly ordering; matches the status donut legend. PARTIAL is derived. */
+    private static final List<String> STATUS_KEYS = List.of(
+            ScanJob.Status.COMPLETED.name(),
+            "PARTIAL",
+            ScanJob.Status.FAILED.name(),
+            ScanJob.Status.RUNNING.name(),
+            ScanJob.Status.QUEUED.name());
 
     private final DashboardQueryPort queries;
 
@@ -79,31 +80,36 @@ public class DashboardService {
     }
 
     static ScanStatusBreakdown buildScanStatusBreakdown(List<JobView> jobs) {
-        Map<ScanJob.Status, Long> counts = new EnumMap<>(ScanJob.Status.class);
-        for (ScanJob.Status status : ScanJob.Status.values()) {
-            counts.put(status, 0L);
+        Map<String, Long> counts = new LinkedHashMap<>();
+        for (String key : STATUS_KEYS) {
+            counts.put(key, 0L);
         }
         if (jobs != null) {
             for (JobView job : jobs) {
-                if (job != null && job.status() != null) {
-                    counts.merge(job.status(), 1L, Long::sum);
+                if (job == null || job.status() == null) {
+                    continue;
                 }
+                String key = job.status() == ScanJob.Status.COMPLETED && job.partial()
+                        ? "PARTIAL"
+                        : job.status().name();
+                counts.merge(key, 1L, Long::sum);
             }
         }
         List<StatusSlice> slices = new ArrayList<>();
         long total = 0L;
-        for (ScanJob.Status status : STATUS_ORDER) {
-            long count = counts.getOrDefault(status, 0L);
+        for (String key : STATUS_KEYS) {
+            long count = counts.getOrDefault(key, 0L);
             if (count <= 0) {
                 continue;
             }
             total += count;
-            slices.add(new StatusSlice(status, count));
+            slices.add(new StatusSlice(key, count));
         }
-        long completed = counts.getOrDefault(ScanJob.Status.COMPLETED, 0L);
-        long failed = counts.getOrDefault(ScanJob.Status.FAILED, 0L);
-        long finished = completed + failed;
-        int successRate = finished > 0 ? (int) Math.round((completed * 100.0) / finished) : 0;
+        long succeeded = counts.getOrDefault(ScanJob.Status.COMPLETED.name(), 0L);
+        long finished = succeeded
+                + counts.getOrDefault("PARTIAL", 0L)
+                + counts.getOrDefault(ScanJob.Status.FAILED.name(), 0L);
+        int successRate = finished > 0 ? (int) Math.round((succeeded * 100.0) / finished) : 0;
         return new ScanStatusBreakdown(total, successRate, List.copyOf(slices));
     }
 

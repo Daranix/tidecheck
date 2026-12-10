@@ -402,7 +402,8 @@ export interface DashboardSeverityBreakdown {
 }
 
 export interface DashboardStatusSlice {
-  status: JobStatus
+  /** PARTIAL is a derived state: a completed job with at least one failed scanner. */
+  status: JobStatus | 'PARTIAL'
   count: number
 }
 
