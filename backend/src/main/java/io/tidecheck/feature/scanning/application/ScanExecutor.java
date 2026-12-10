@@ -99,7 +99,7 @@ public class ScanExecutor {
         Optional<Image> image = imageService.findEntity(job.imageId);
         if (image.isEmpty()) {
             logService.append(job.id, "ERROR: image not found (id=" + job.imageId + ")");
-            jobService.finish(job.id, new byte[0], false, List.of(ScanDiagnostics.sanitize("image not found")));
+            jobService.finish(job.id, new byte[0], false, List.of(ScanDiagnostics.sanitize("image not found")), false);
             return;
         }
 
@@ -116,6 +116,7 @@ public class ScanExecutor {
         List<String> warnings = new ArrayList<>();
         List<NormalizedFinding> collected = new ArrayList<>();
         int successful = 0;
+        int failed = 0;
 
         for (String name : job.scanners) {
             Optional<Scanner> scanner = registry.get(name);
@@ -124,6 +125,7 @@ public class ScanExecutor {
                 logService.append(job.id, "WARN: " + reason);
                 warnings.add(reason);
                 artifacts.putObject(name).put("error", reason);
+                failed++;
                 continue;
             }
             logService.append(job.id, "Running scanner: " + name);
@@ -147,6 +149,7 @@ public class ScanExecutor {
                 logService.append(job.id, "ERROR: " + reason);
                 warnings.add(reason);
                 artifacts.putObject(name).put("error", reason);
+                failed++;
             }
         }
 
@@ -154,17 +157,21 @@ public class ScanExecutor {
             findingService.persist(job.id, collected);
             byte[] raw = mapper.writeValueAsBytes(artifacts);
             boolean ok = successful > 0;
+            boolean partial = ok && failed > 0;
             if (ok) {
                 updateImageDigest(job.imageId, artifacts);
             }
-            logService.append(job.id, ok
-                    ? "Scan completed (" + collected.size() + " total findings)"
-                    : "Scan failed (no scanner succeeded)");
-            jobService.finish(job.id, raw, ok, warnings);
+            logService.append(job.id, !ok
+                    ? "Scan failed (no scanner succeeded)"
+                    : partial
+                            ? "Scan completed partially (" + collected.size()
+                                    + " total findings, some scanners failed)"
+                            : "Scan completed (" + collected.size() + " total findings)");
+            jobService.finish(job.id, raw, ok, warnings, partial);
         } catch (Exception exception) {
             String reason = ScanDiagnostics.describe("unable to persist results", exception);
             logService.append(job.id, "ERROR: " + reason);
-            jobService.finish(job.id, new byte[0], false, List.of(reason));
+            jobService.finish(job.id, new byte[0], false, List.of(reason), false);
         }
     }
 

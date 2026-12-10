@@ -75,7 +75,7 @@ class ScanExecutorTest {
         ArgumentCaptor<byte[]> raw = ArgumentCaptor.forClass(byte[].class);
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<String>> warnings = ArgumentCaptor.forClass(List.class);
-        verify(jobService).finish(eq(JOB_ID), raw.capture(), eq(true), warnings.capture());
+        verify(jobService).finish(eq(JOB_ID), raw.capture(), eq(true), warnings.capture(), eq(true));
         JsonNode artifacts = mapper.readTree(raw.getValue());
         assertTrue(artifacts.has("trivy"));
         assertTrue(artifacts.get("grype").get("error").asText().contains("boom"));
@@ -93,7 +93,7 @@ class ScanExecutorTest {
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<String>> warnings = ArgumentCaptor.forClass(List.class);
         verify(jobService).finish(eq(JOB_ID), org.mockito.ArgumentMatchers.any(byte[].class), eq(false),
-                warnings.capture());
+                warnings.capture(), eq(false));
         assertTrue(warnings.getValue().stream().anyMatch(warning -> warning.contains("grype")));
     }
 
@@ -109,7 +109,7 @@ class ScanExecutorTest {
         ArgumentCaptor<byte[]> raw = ArgumentCaptor.forClass(byte[].class);
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<String>> warnings = ArgumentCaptor.forClass(List.class);
-        verify(jobService).finish(eq(JOB_ID), raw.capture(), eq(false), warnings.capture());
+        verify(jobService).finish(eq(JOB_ID), raw.capture(), eq(false), warnings.capture(), eq(false));
 
         String diagnostic = warnings.getValue().getFirst();
         assertTrue(diagnostic.startsWith("grype: "));
@@ -130,7 +130,7 @@ class ScanExecutorTest {
         executor.processQueuedJobs();
 
         verify(jobService).finish(eq(JOB_ID), org.mockito.ArgumentMatchers.any(byte[].class), eq(false),
-                org.mockito.ArgumentMatchers.anyList());
+                org.mockito.ArgumentMatchers.anyList(), eq(false));
         verify(findingService).persist(eq(JOB_ID), org.mockito.ArgumentMatchers.anyList());
     }
 
@@ -143,7 +143,20 @@ class ScanExecutorTest {
 
         verify(findingService, never()).persist(eq(JOB_ID), anyList());
         verify(jobService).finish(eq(JOB_ID), org.mockito.ArgumentMatchers.any(byte[].class), eq(false),
-                eq(List.of("image not found")));
+                eq(List.of("image not found")), eq(false));
+    }
+
+    @Test
+    void allScannersSucceedingLeavesTheJobCompletedWithoutPartial() {
+        when(imageService.findEntity(IMAGE_ID)).thenReturn(Optional.of(image()));
+        when(jobService.claimQueued(5)).thenReturn(List.of(job(List.of("trivy", "grype"))), List.of());
+        when(registry.get("trivy")).thenReturn(Optional.of(successfulScanner()));
+        when(registry.get("grype")).thenReturn(Optional.of(successfulScanner()));
+
+        executor.processQueuedJobs();
+
+        verify(jobService).finish(eq(JOB_ID), org.mockito.ArgumentMatchers.any(byte[].class),
+                eq(true), org.mockito.ArgumentMatchers.anyList(), eq(false));
     }
 
     @Test

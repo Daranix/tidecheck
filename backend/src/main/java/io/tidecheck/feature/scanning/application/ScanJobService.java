@@ -100,13 +100,15 @@ public class ScanJobService {
     }
 
     @Transactional
-    public void finish(UUID jobId, byte[] rawReport, boolean succeeded, List<String> warnings) {
+    public void finish(
+            UUID jobId, byte[] rawReport, boolean succeeded, List<String> warnings, boolean partial) {
         ScanJob job = ScanJob.findById(jobId);
         if (job == null) {
             return;
         }
         job.rawReport = rawReport;
         job.status = succeeded ? ScanJob.Status.COMPLETED : ScanJob.Status.FAILED;
+        job.partial = succeeded && partial;
         job.errorMessage = ScanDiagnostics.join(warnings);
         job.finishedAt = Instant.now();
     }

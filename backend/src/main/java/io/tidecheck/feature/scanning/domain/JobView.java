@@ -12,6 +12,7 @@ public record JobView(
         String imageReference,
         UUID scheduleId,
         ScanJob.Status status,
+        boolean partial,
         List<String> scanners,
         String triggeredBy,
         String errorMessage,

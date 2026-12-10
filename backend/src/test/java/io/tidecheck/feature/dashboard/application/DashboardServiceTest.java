@@ -21,7 +21,7 @@ class DashboardServiceTest {
     private static JobView job(UUID id, ScanJob.Status status, String... scanners) {
         Instant now = Instant.parse("2026-11-18T10:00:00Z");
         return new JobView(id, UUID.randomUUID(), "registry.example.com/app:1.0", null, status,
-                List.of(scanners), "user", null, now, now, now);
+                false, List.of(scanners), "user", null, now, now, now);
     }
 
     @Test

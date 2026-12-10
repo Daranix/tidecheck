@@ -32,6 +32,10 @@ public class ScanJob extends IdentityEntity {
 
     public byte[] rawReport;
 
+    /** True when the job completed but at least one scanner failed. */
+    @Column(nullable = false)
+    public boolean partial = false;
+
     public String errorMessage;
 
     /** Quartz instance id of the node that claimed the job, used by multi-node recovery. */

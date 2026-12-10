@@ -35,6 +35,7 @@ public interface EntityMapper {
                 imageReference,
                 base.scheduleId(),
                 base.status(),
+                base.partial(),
                 base.scanners(),
                 base.triggeredBy(),
                 base.errorMessage(),
