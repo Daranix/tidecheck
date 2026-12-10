@@ -44,7 +44,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { useTidecheckI18n } from '@/i18n'
+import { useTidecheckI18n, type MessageKey } from '@/i18n'
 import { appUrl } from '@/lib/basePath'
 import { useApiKeysStore } from '@/stores/apiKeys'
 
@@ -62,6 +62,12 @@ const SCOPE_CATALOG = [
   'mcp:triage',
   'mcp:schedule',
 ] as const
+const MCP_SCOPES: ReadonlyArray<{ id: string; descriptionKey: MessageKey }> = [
+  { id: 'mcp:read', descriptionKey: 'settings.apiKeys.mcpScopeRead' },
+  { id: 'mcp:scan', descriptionKey: 'settings.apiKeys.mcpScopeScan' },
+  { id: 'mcp:triage', descriptionKey: 'settings.apiKeys.mcpScopeTriage' },
+  { id: 'mcp:schedule', descriptionKey: 'settings.apiKeys.mcpScopeSchedule' },
+]
 const selectedScopes = ref<string[]>(['rest:read'])
 const creating = shallowRef(false)
 const formError = shallowRef<string | null>(null)
@@ -379,6 +385,18 @@ async function confirmRevoke(): Promise<void> {
               {{ copiedConfig ? t('common.copied') : t('settings.apiKeys.copyConfig') }}
             </Button>
           </div>
+          <ol class="list-decimal space-y-1.5 pl-5 text-xs text-muted-foreground">
+            <li>{{ t('settings.apiKeys.mcpTutorialStep1') }}</li>
+            <li>{{ t('settings.apiKeys.mcpTutorialStep2') }}</li>
+            <li>{{ t('settings.apiKeys.mcpTutorialStep3') }}</li>
+            <li>{{ t('settings.apiKeys.mcpTutorialStep4') }}</li>
+          </ol>
+          <dl class="grid gap-1 text-xs sm:grid-cols-2">
+            <div v-for="scope in MCP_SCOPES" :key="scope.id" class="flex items-center gap-2">
+              <code class="rounded bg-background px-1 py-0.5 font-mono text-foreground">{{ scope.id }}</code>
+              <span class="text-muted-foreground">{{ t(scope.descriptionKey) }}</span>
+            </div>
+          </dl>
           <pre class="overflow-x-auto rounded bg-background p-3 font-mono text-xs text-foreground">{{ mcpConfigSnippet }}</pre>
         </div>
       </template>
