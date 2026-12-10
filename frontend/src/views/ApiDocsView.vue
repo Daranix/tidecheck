@@ -4,6 +4,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useTidecheckI18n } from '@/i18n'
+import { appUrl } from '@/lib/basePath'
 
 const { t } = useTidecheckI18n()
 </script>
@@ -16,19 +17,19 @@ const { t } = useTidecheckI18n()
           {{ t('apiDocs.mcpEndpointLabel') }}
         </Badge>
         <Button as-child variant="outline" size="sm">
-          <a href="/q/openapi?format=json" target="_blank" rel="noopener noreferrer">
+          <a :href="appUrl('/q/openapi?format=json')" target="_blank" rel="noopener noreferrer">
             <FileCode2 data-icon="inline-start" aria-hidden="true" />
             {{ t('apiDocs.openapiJson') }}
           </a>
         </Button>
         <Button as-child variant="outline" size="sm">
-          <a href="/q/openapi?format=yaml" target="_blank" rel="noopener noreferrer">
+          <a :href="appUrl('/q/openapi?format=yaml')" target="_blank" rel="noopener noreferrer">
             <FileCode2 data-icon="inline-start" aria-hidden="true" />
             {{ t('apiDocs.openapiYaml') }}
           </a>
         </Button>
         <Button as-child size="sm">
-          <a href="/q/swagger-ui/" target="_blank" rel="noopener noreferrer">
+          <a :href="appUrl('/q/swagger-ui/')" target="_blank" rel="noopener noreferrer">
             <ExternalLink data-icon="inline-start" aria-hidden="true" />
             {{ t('apiDocs.openNewTab') }}
           </a>
@@ -37,7 +38,7 @@ const { t } = useTidecheckI18n()
     </PageHeader>
 
     <iframe
-      src="/q/swagger-ui/"
+      :src="appUrl('/q/swagger-ui/')"
       :title="t('apiDocs.iframeTitle')"
       class="min-h-[540px] w-full flex-1 rounded-lg border border-border bg-background"
     />
