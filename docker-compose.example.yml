@@ -20,6 +20,9 @@ services:
       TIDECHECK_ADMIN_PASSWORD: ${TIDECHECK_ADMIN_PASSWORD:-admin}
       TIDECHECK_SESSION_SECRET: ${TIDECHECK_SESSION_SECRET:?at least 32 random bytes}
       TIDECHECK_SECURE_COOKIE: ${TIDECHECK_SECURE_COOKIE:-false}
+      # Optional subpath mount behind a reverse proxy (e.g. https://host/tidecheck/).
+      # The proxy must strip the prefix; see docs/configuration.md.
+      # TIDECHECK_BASE_PATH: ${TIDECHECK_BASE_PATH:-/}
       TIDECHECK_CODE_ANALYSIS_TIMEOUT: ${TIDECHECK_CODE_ANALYSIS_TIMEOUT:-PT10M}
       TIDECHECK_CODE_ANALYSIS_MAX_FILE_BYTES: ${TIDECHECK_CODE_ANALYSIS_MAX_FILE_BYTES:-524288000}
       # Optional OpenID Connect SSO (disabled by default; callback URI: <base>/api/auth/oidc/callback)
