@@ -20,6 +20,8 @@
 | `TIDECHECK_ADMIN_USERNAME` | `admin` | Bootstrap admin username. |
 | `TIDECHECK_SESSION_TTL` | `PT12H` | Session lifetime (ISO-8601 duration). |
 | `TIDECHECK_SECURE_COOKIE` | `false` | Set to `true` when served over HTTPS. |
+| `TIDECHECK_HTTP_REQUIRE_LOCALHOST` | `false` | Re-enables Quarkus Host header validation. It is off by default because the container binds the API to loopback behind nginx, which would otherwise reject every external host name with 400; the reverse proxy owns the Host header. Set to `true` only if you terminate requests on localhost. |
+| `TIDECHECK_BASE_PATH` | `/` | Subpath the SPA is mounted under (for example `/tidecheck/`); the reverse proxy strips the prefix. |
 | `TIDECHECK_CREDENTIALS_KEY` | derived from `TIDECHECK_SESSION_SECRET` | Override the AES key used for stored registry credentials. |
 | `TIDECHECK_DATASOURCE_KIND` | `postgresql` | Datasource selector: `postgresql` for the supported production store, `sqlite` for a single-node file database (activated by the `sqlite` profile, used by dev mode). |
 | `TIDECHECK_SCANNERS_ROOT` | `/opt/tidecheck/scanners` | Root of the pinned per-architecture scanner binaries. |
