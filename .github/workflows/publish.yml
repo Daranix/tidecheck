@@ -3,6 +3,11 @@ name: Publish
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish (for example v1.0.0)'
+        required: true
 
 permissions:
   contents: read
@@ -10,7 +15,7 @@ permissions:
 jobs:
   publish:
     name: Build unified native multi-arch image and publish to ghcr
-    if: startsWith(github.event.release.tag_name, 'v')
+    if: startsWith(github.event.release.tag_name || inputs.tag, 'v')
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -20,6 +25,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
       - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
@@ -32,7 +38,7 @@ jobs:
       - name: Resolve release version
         id: version
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
           set -eu
           case "$TAG" in
@@ -41,6 +47,15 @@ jobs:
           esac
           echo "value=$TAG" >> "$GITHUB_OUTPUT"
 
+      - name: Resolve image name
+        id: image
+        env:
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -eu
+          # Docker requires a lowercase registry path.
+          echo "name=ghcr.io/$(echo "$REPOSITORY" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+
       - name: Unified linux/amd64
         id: amd64
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
@@ -48,7 +63,7 @@ jobs:
           context: .
           file: docker/Dockerfile.native
           platforms: linux/amd64
-          outputs: type=image,name=ghcr.io/${{ github.repository }}/tidecheck,push-by-digest=true,name-canonical=true,push=true
+          outputs: type=image,name=${{ steps.image.outputs.name }},push-by-digest=true,name-canonical=true,push=true
       - name: Unified linux/arm64
         id: arm64
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
@@ -56,17 +71,17 @@ jobs:
           context: .
           file: docker/Dockerfile.native
           platforms: linux/arm64
-          outputs: type=image,name=ghcr.io/${{ github.repository }}/tidecheck,push-by-digest=true,name-canonical=true,push=true
+          outputs: type=image,name=${{ steps.image.outputs.name }},push-by-digest=true,name-canonical=true,push=true
 
       - name: Create and push manifest list
         env:
           VERSION: ${{ steps.version.outputs.value }}
-          OWNER: ${{ github.repository }}
+          IMAGE: ${{ steps.image.outputs.name }}
           DIGEST_AMD64: ${{ steps.amd64.outputs.digest }}
           DIGEST_ARM64: ${{ steps.arm64.outputs.digest }}
         run: |
           set -eu
-          image="ghcr.io/${OWNER}/tidecheck"
+          image="${IMAGE}"
           for tag in "$VERSION" latest; do
             docker manifest create --amend "${image}:${tag}" \
               "${image}@${DIGEST_AMD64}" "${image}@${DIGEST_ARM64}"
@@ -77,7 +92,7 @@ jobs:
       - name: Unified image SBOM
         uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
         with:
-          image: ghcr.io/${{ github.repository }}/tidecheck:${{ steps.version.outputs.value }}
+          image: ${{ steps.image.outputs.name }}:${{ steps.version.outputs.value }}
           format: cyclonedx-json
           output-file: tidecheck.cyclonedx.json
           upload-artifact: false
@@ -85,12 +100,12 @@ jobs:
 
       - name: Sign by digest and attest SBOM
         env:
-          OWNER: ${{ github.repository }}
+          IMAGE: ${{ steps.image.outputs.name }}
           DIGEST_AMD64: ${{ steps.amd64.outputs.digest }}
           DIGEST_ARM64: ${{ steps.arm64.outputs.digest }}
         run: |
           set -eu
-          image="ghcr.io/${OWNER}/tidecheck"
+          image="${IMAGE}"
           cosign sign --yes "${image}@${DIGEST_AMD64}" "${image}@${DIGEST_ARM64}"
           cosign attest --yes --type cyclonedx --predicate tidecheck.cyclonedx.json \
             "${image}@${DIGEST_AMD64}" "${image}@${DIGEST_ARM64}"
