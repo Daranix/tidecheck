@@ -1,6 +1,7 @@
 package io.tidecheck.feature.dashboard.ports.out;
 
 import io.tidecheck.domain.Finding;
+import io.tidecheck.feature.dashboard.domain.CurrentFindings;
 import io.tidecheck.feature.scanning.domain.JobView;
 import io.tidecheck.feature.scanning.domain.ScannerOutcomes;
 import java.util.List;
@@ -13,7 +14,11 @@ public interface DashboardQueryPort {
 
     long activeImages();
 
+    /** Raw finding row total; the same vulnerability can appear once per scan. */
     long openFindings();
+
+    /** Latest completed scan per image plus every non-ignored finding row, for deduplication. */
+    CurrentFindings currentFindings();
 
     long criticalOpenFindings();
 

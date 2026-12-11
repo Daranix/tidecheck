@@ -5,6 +5,9 @@ import io.tidecheck.feature.scanning.domain.Severity;
 import io.tidecheck.domain.Finding;
 import io.tidecheck.domain.Image;
 import io.tidecheck.domain.ScanJob;
+import io.tidecheck.domain.UuidValues;
+import io.tidecheck.feature.dashboard.domain.CurrentFinding;
+import io.tidecheck.feature.dashboard.domain.CurrentFindings;
 import io.tidecheck.feature.dashboard.domain.DashboardAggregates;
 import io.tidecheck.feature.dashboard.ports.out.DashboardQueryPort;
 import io.tidecheck.mapper.EntityMapper;
@@ -18,6 +21,7 @@ import jakarta.inject.Inject;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -49,6 +53,45 @@ public class PanacheDashboardRepository implements DashboardQueryPort {
     @Override
     public long openFindings() {
         return Finding.count("ignored", false);
+    }
+
+    @Override
+    public CurrentFindings currentFindings() {
+        // UUID v7 ids are time-ordered, so max(id) is the latest completed scan per image.
+        List<Object[]> latestRows = ScanJob.getEntityManager()
+                .createQuery("""
+                        select j.imageId, max(j.id) from ScanJob j
+                        where j.status = :status group by j.imageId
+                        """, Object[].class)
+                .setParameter("status", ScanJob.Status.COMPLETED)
+                .getResultList();
+        Map<UUID, UUID> latestByImage = new HashMap<>();
+        for (Object[] row : latestRows) {
+            UUID imageId = row == null || row.length < 2 ? null : UuidValues.from(row[0]);
+            UUID scanJobId = row == null || row.length < 2 ? null : UuidValues.from(row[1]);
+            if (imageId != null && scanJobId != null) {
+                latestByImage.put(imageId, scanJobId);
+            }
+        }
+
+        List<Object[]> findingRows = Finding.getEntityManager()
+                .createQuery("""
+                        select j.imageId, f.scanJobId, f.vulnId, f.component
+                        from Finding f, ScanJob j
+                        where f.scanJobId = j.id and f.ignored = false
+                        """, Object[].class)
+                .getResultList();
+        List<CurrentFinding> findings = new ArrayList<>(findingRows.size());
+        for (Object[] row : findingRows) {
+            UUID imageId = row == null || row.length < 4 ? null : UuidValues.from(row[0]);
+            UUID scanJobId = row == null || row.length < 4 ? null : UuidValues.from(row[1]);
+            if (imageId == null || scanJobId == null) {
+                continue;
+            }
+            findings.add(new CurrentFinding(
+                    imageId, scanJobId, (String) row[2], (String) row[3]));
+        }
+        return new CurrentFindings(Map.copyOf(latestByImage), List.copyOf(findings));
     }
 
     @Override
