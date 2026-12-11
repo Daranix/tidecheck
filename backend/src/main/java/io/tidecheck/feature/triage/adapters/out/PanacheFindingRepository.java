@@ -7,17 +7,20 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import io.tidecheck.domain.Finding;
 import io.tidecheck.domain.VulnerabilityDescription;
 import io.tidecheck.feature.triage.domain.FindingDescriptionSource;
 import io.tidecheck.feature.triage.domain.FindingAggregate;
+import io.tidecheck.feature.triage.domain.FindingDetail;
 import io.tidecheck.feature.triage.domain.FindingPage;
 import io.tidecheck.feature.triage.domain.FindingView;
 import io.tidecheck.feature.triage.ports.out.FindingRepositoryPort;
 import io.tidecheck.feature.scanning.application.FindingService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 
 /** Driven adapter: maps the existing Panache-backed finding service to the triage port. */
@@ -79,6 +82,17 @@ public class PanacheFindingRepository implements FindingRepositoryPort {
                 .map(finding -> toView(finding, Map.of()))
                 .toList();
         return FindingAggregate.of(views, TOP_COMPONENTS);
+    }
+
+    @Override
+    @Transactional
+    public Optional<FindingDetail> findDetail(UUID findingId) {
+        Finding finding = findingId == null ? null : Finding.findById(findingId);
+        if (finding == null) {
+            return Optional.empty();
+        }
+        Map<String, List<FindingDescriptionSource>> descriptions = descriptions(List.of(finding));
+        return Optional.of(FindingDetail.of(toView(finding, descriptions)));
     }
 
     @Override
