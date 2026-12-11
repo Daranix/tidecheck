@@ -4,8 +4,11 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -39,6 +42,7 @@ class ScanExecutorTest {
     private ScanJobService jobService;
     private FindingService findingService;
     private ImageService imageService;
+    private ScanLogService logService;
     private ScanExecutor executor;
 
     @BeforeEach
@@ -47,12 +51,13 @@ class ScanExecutorTest {
         jobService = mock(ScanJobService.class);
         findingService = mock(FindingService.class);
         imageService = mock(ImageService.class);
+        logService = mock(ScanLogService.class);
         executor = new ScanExecutor(
                 registry,
                 jobService,
                 findingService,
                 imageService,
-                mock(ScanLogService.class),
+                logService,
                 mapper,
                 mock(io.tidecheck.crypto.CredentialCipher.class));
     }
@@ -160,6 +165,39 @@ class ScanExecutorTest {
     }
 
     @Test
+    void persistenceFailureMarksJobFailedWithTheScannerResultCount() {
+        when(imageService.findEntity(IMAGE_ID)).thenReturn(Optional.of(image()));
+        when(jobService.claimQueued(5)).thenReturn(List.of(job(List.of("trivy"))), List.of());
+        when(registry.get("trivy")).thenReturn(Optional.of(scannerWithFindings("trivy", 2)));
+        doThrow(new IllegalStateException("database is locked"))
+                .when(findingService).persist(eq(JOB_ID), anyList());
+
+        executor.processQueuedJobs();
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<String>> warnings = ArgumentCaptor.forClass(List.class);
+        verify(jobService).finish(eq(JOB_ID), any(byte[].class), eq(false), warnings.capture(), eq(false));
+        String message = warnings.getValue().getFirst();
+        assertTrue(message.contains("2 finding"), message);
+        assertTrue(message.contains("database is locked"), message);
+    }
+
+    @Test
+    void persistenceFailureStillFinishesTheJobWhenErrorLoggingFails() {
+        when(imageService.findEntity(IMAGE_ID)).thenReturn(Optional.of(image()));
+        when(jobService.claimQueued(5)).thenReturn(List.of(job(List.of("trivy"))), List.of());
+        when(registry.get("trivy")).thenReturn(Optional.of(scannerWithFindings("trivy", 1)));
+        doThrow(new IllegalStateException("database is locked"))
+                .when(findingService).persist(eq(JOB_ID), anyList());
+        doThrow(new IllegalStateException("log disk full"))
+                .when(logService).append(eq(JOB_ID), startsWith("ERROR:"));
+
+        executor.processQueuedJobs();
+
+        verify(jobService).finish(eq(JOB_ID), any(byte[].class), eq(false), anyList(), eq(false));
+    }
+
+    @Test
     void noQueuedJobsDoesNothing() {
         when(jobService.claimQueued(5)).thenReturn(List.of());
 
@@ -209,6 +247,16 @@ class ScanExecutorTest {
                 throw new IllegalStateException(message);
             }
         };
+    }
+
+    private static Scanner scannerWithFindings(String name, int count) {
+        List<NormalizedFinding> findings = java.util.stream.IntStream.range(0, count)
+                .mapToObj(index -> new NormalizedFinding(
+                        name, "CVE-" + index, Severity.HIGH, "openssl", "1.0", "issue"))
+                .toList();
+        ScanReport report = new ScanReport(
+                name, "{}".getBytes(StandardCharsets.UTF_8), findings, List.of());
+        return scanner(name, report);
     }
 
     private static Scanner scanner(String name, ScanReport report) {

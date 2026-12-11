@@ -14,6 +14,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Event;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -22,6 +23,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 
 @ApplicationScoped
@@ -33,9 +35,15 @@ public class ScanJobService {
 
     private static final Logger LOG = Logger.getLogger(ScanJobService.class);
     public static final Set<String> SUPPORTED_SCANNERS = Set.of("trivy", "grype", "syft", "dockle");
+    private static final Duration DEFAULT_STALE_TIMEOUT = Duration.ofHours(2);
 
     private final WorkerIdentity workerIdentity;
     private final Event<ScanQueued> scanQueued;
+
+    /** RUNNING jobs older than this are considered stuck; non-positive disables the sweep. */
+    @Inject
+    @ConfigProperty(name = "tidecheck.scan.stale-timeout", defaultValue = "PT2H")
+    Duration staleTimeout = DEFAULT_STALE_TIMEOUT;
 
     @Transactional
     public ScanJob enqueue(UUID imageId, List<String> scanners, String triggeredBy, UUID scheduleId) {
@@ -114,9 +122,10 @@ public class ScanJobService {
     }
 
     /**
-     * Marks jobs left {@code RUNNING} by a dead owner as failed. A job is recoverable when
-     * it has no recorded owner (rows written before the worker_id column), when this node
-     * owned it (this node restarted) or when its owner stopped checking in to the cluster.
+     * Marks jobs left {@code RUNNING} by a dead owner as failed, plus any RUNNING job that
+     * exceeded the stale timeout. A job is recoverable when it has no recorded owner (rows
+     * written before the worker_id column), when this node owned it (this node restarted)
+     * or when its owner stopped checking in to the cluster.
      *
      * <p>Identity and cluster state are resolved before the transaction opens: on SQLite
      * the datasource allows a single connection, so a nested read transaction would block.
@@ -130,8 +139,8 @@ public class ScanJobService {
 
     /**
      * Periodic sweep for the jobs of nodes that stopped checking in while this node kept
-     * running. Unlike {@link #recoverStale()} this never touches this node's own jobs: a
-     * scan dispatched by the local pump may still be executing.
+     * running, plus any RUNNING job that exceeded the stale timeout. It never touches this
+     * node's fresh jobs: a scan dispatched by the local pump may still be executing.
      */
     public int recoverAbandoned() {
         String currentNodeId = workerIdentity.current();
@@ -142,23 +151,32 @@ public class ScanJobService {
 
     private int markStaleAsFailed(String currentNodeId, Set<String> liveNodeIds, boolean includeOwnJobs) {
         List<ScanJob> running = ScanJob.find("status", ScanJob.Status.RUNNING).list();
+        Instant now = Instant.now();
+        Duration timeout = effectiveStaleTimeout();
         List<ScanJob> stale = running.stream()
-                .filter(job -> includeOwnJobs
-                        ? isRecoverable(job.workerId, currentNodeId, liveNodeIds)
-                        : isAbandoned(job.workerId, currentNodeId, liveNodeIds))
+                .filter(job -> isTimedOut(job, now, timeout)
+                        || (includeOwnJobs
+                                ? isRecoverable(job.workerId, currentNodeId, liveNodeIds)
+                                : isAbandoned(job.workerId, currentNodeId, liveNodeIds)))
                 .toList();
         if (stale.isEmpty()) {
             return 0;
         }
-        Instant now = Instant.now();
         for (ScanJob job : stale) {
+            boolean timedOut = isTimedOut(job, now, timeout);
             job.status = ScanJob.Status.FAILED;
-            job.errorMessage = ScanDiagnostics.sanitize(
-                    "interrupted: application restarted before the scan finished");
+            job.errorMessage = timedOut
+                    ? timedOutNote(timeout)
+                    : ScanDiagnostics.sanitize(
+                            "interrupted: application restarted before the scan finished");
             job.finishedAt = now;
         }
-        LOG.warnf("Marked %d interrupted scan job(s) as FAILED", stale.size());
+        LOG.warnf("Marked %d stale scan job(s) as FAILED", stale.size());
         return stale.size();
+    }
+
+    private Duration effectiveStaleTimeout() {
+        return staleTimeout == null ? DEFAULT_STALE_TIMEOUT : staleTimeout;
     }
 
     static boolean isRecoverable(String workerId, String currentNodeId, Set<String> liveNodeIds) {
@@ -177,6 +195,19 @@ public class ScanJobService {
                 && !workerId.isBlank()
                 && !workerId.equals(currentNodeId)
                 && (liveNodeIds == null || !liveNodeIds.contains(workerId));
+    }
+
+    static boolean isTimedOut(ScanJob job, Instant now, Duration timeout) {
+        if (job == null || now == null || timeout == null || timeout.isZero() || timeout.isNegative()) {
+            return false;
+        }
+        Instant reference = job.startedAt != null ? job.startedAt : job.createdAt;
+        return reference != null && reference.plus(timeout).isBefore(now);
+    }
+
+    static String timedOutNote(Duration timeout) {
+        return ScanDiagnostics.sanitize("stale: scan job stayed RUNNING for more than "
+                + (timeout == null ? "the stale timeout" : timeout));
     }
 
     /** Newest job per image, resolved with a single query ({@code max(id)} is monotonic). */
