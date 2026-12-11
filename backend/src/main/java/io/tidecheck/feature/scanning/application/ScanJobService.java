@@ -1,5 +1,6 @@
 package io.tidecheck.feature.scanning.application;
 
+import io.tidecheck.api.PageView;
 import io.tidecheck.domain.UuidValues;
 import java.util.UUID;
 import io.tidecheck.feature.scheduling.application.WorkerIdentity;
@@ -279,6 +280,24 @@ public class ScanJobService {
     }
 
     public List<ScanJob> history(UUID imageId, int limit, String sortBy, String sortDir) {
+        return historySlice(imageId, historySort(sortBy, sortDir), 0, clampHistoryLimit(limit));
+    }
+
+    /**
+     * One page of the scan history with the real total from a COUNT, so a page never
+     * reports the size of the fetched slice as the whole history.
+     */
+    @Transactional
+    public PageView<ScanJob> historyPage(UUID imageId, Integer page, Integer size, String sortBy, String sortDir) {
+        int pageSize = clampHistoryLimit(size == null ? DEFAULT_HISTORY_LIMIT : size);
+        long totalItems = countHistory(imageId);
+        int totalPages = Math.max(1, (int) Math.ceil((double) totalItems / pageSize));
+        int resolvedPage = Math.min(PageView.normalizePage(page), totalPages);
+        List<ScanJob> items = historySlice(imageId, historySort(sortBy, sortDir), resolvedPage - 1, pageSize);
+        return new PageView<>(items, totalItems, totalPages, resolvedPage, pageSize);
+    }
+
+    private static Sort historySort(String sortBy, String sortDir) {
         String field = switch (sortBy == null ? "" : sortBy.trim()) {
             case "id" -> "id";
             case "status" -> "status";
@@ -290,12 +309,14 @@ public class ScanJobService {
         Sort.Direction direction = "asc".equalsIgnoreCase(sortDir)
                 ? Sort.Direction.Ascending
                 : Sort.Direction.Descending;
-        Sort sort = Sort.by(field, direction);
-        int pageSize = clampHistoryLimit(limit);
+        return Sort.by(field, direction);
+    }
+
+    private static List<ScanJob> historySlice(UUID imageId, Sort sort, int pageIndex, int pageSize) {
         if (imageId == null) {
-            return ScanJob.findAll(sort).page(0, pageSize).list();
+            return ScanJob.findAll(sort).page(pageIndex, pageSize).list();
         }
-        return ScanJob.find("imageId", sort, imageId).page(0, pageSize).list();
+        return ScanJob.find("imageId", sort, imageId).page(pageIndex, pageSize).list();
     }
 
     /** Removes all finished (COMPLETED/FAILED) scan jobs and their findings for an image. */
