@@ -124,12 +124,14 @@ public class ScanTools extends AbstractMcpTools {
                 return Map.of("job", jobs.getFirst());
             }
             int resolvedLimit = limit == null ? 10 : Math.max(1, Math.min(100, limit));
-            List<JobView> jobs = QuarkusTransaction.requiringNew().call(() -> {
+            return QuarkusTransaction.requiringNew().call(() -> {
                 List<ScanJob> raw = jobService.history(parsedImageId, resolvedLimit, "id", "desc");
                 Map<UUID, String> refs = jobService.imageReferencesFor(raw);
-                return raw.stream().map(job -> mapper.toJobView(job, refs.get(job.imageId))).toList();
+                List<JobView> jobs = raw.stream()
+                        .map(job -> mapper.toJobView(job, refs.get(job.imageId)))
+                        .toList();
+                return statusPayload(jobs, jobService.countHistory(parsedImageId));
             });
-            return Map.of("jobs", jobs);
         });
     }
 
@@ -201,6 +203,14 @@ public class ScanTools extends AbstractMcpTools {
             throw new IllegalArgumentException("Scan job not found: " + id);
         }
         return job;
+    }
+
+    static Map<String, Object> statusPayload(List<JobView> jobs, long total) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("jobs", jobs);
+        result.put("total", total);
+        result.put("hasMore", total > jobs.size());
+        return result;
     }
 
     static Map<String, Object> comparisonPayload(
