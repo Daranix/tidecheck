@@ -99,6 +99,12 @@ public class ScanJobService {
         return ScanJob.count("status", status);
     }
 
+    /** Total jobs matching an optional image filter, so a capped list is never read as complete. */
+    @Transactional
+    public long countHistory(UUID imageId) {
+        return imageId == null ? ScanJob.count() : ScanJob.count("imageId", imageId);
+    }
+
     @Transactional
     public List<ScanJob> claimQueued(int limit) {
         List<ScanJob> jobs = ScanJob.find(

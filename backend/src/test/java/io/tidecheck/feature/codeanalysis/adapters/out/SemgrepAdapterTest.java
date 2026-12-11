@@ -6,6 +6,7 @@ import io.tidecheck.feature.scanning.domain.Severity;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.tidecheck.feature.scanning.ports.out.ScannerProcess;
 import io.tidecheck.feature.scanning.ports.out.ProcessResult;
@@ -87,7 +88,8 @@ class SemgrepAdapterTest {
                 12,
                 14,
                 "Unsafe operation",
-                "  runUnsafe();"), findings.get(0));
+                "  runUnsafe();",
+                false), findings.get(0));
     }
 
     @Test
@@ -109,12 +111,39 @@ class SemgrepAdapterTest {
                 }
                 """.formatted(longText, longText);
 
-        AnalyzerFinding AnalyzerFinding =
+        AnalyzerFinding finding =
                 SemgrepAdapter.parse(report, Path.of("checkout")).get(0);
 
-        assertEquals(500, AnalyzerFinding.message().length());
-        assertEquals(500, AnalyzerFinding.codeSnippet().length());
-        assertEquals("MEDIUM", AnalyzerFinding.severity());
+        assertEquals(500, finding.message().length());
+        assertEquals(500, finding.codeSnippet().length());
+        assertTrue(finding.codeSnippet().endsWith("…"));
+        assertTrue(finding.truncated());
+        assertEquals("MEDIUM", finding.severity());
+    }
+
+    @Test
+    void flagsAPathCutAtTheDiagnosticLimit() {
+        String longPath = "src/" + "a".repeat(600) + ".java";
+        String report = """
+                {
+                  "results": [{
+                    "check_id": "rule",
+                    "path": "%s",
+                    "start": {"line": 1},
+                    "end": {"line": 1},
+                    "extra": {
+                      "severity": "WARNING",
+                      "message": "Long path"
+                    }
+                  }]
+                }
+                """.formatted(longPath);
+
+        AnalyzerFinding finding = SemgrepAdapter.parse(report, Path.of("checkout")).get(0);
+
+        assertEquals(500, finding.filePath().length());
+        assertTrue(finding.filePath().endsWith("…"));
+        assertTrue(finding.truncated());
     }
 
     @Test

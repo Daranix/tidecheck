@@ -622,6 +622,7 @@ const en = {
     discoverRegister: 'Register selected ({count})',
     discoverRegistered: 'Registered {count} image(s)',
     discoverEmpty: 'No images discovered',
+    discoverTruncated: 'Results are capped; some images or tags may be missing.',
     imagesColumn: 'Images',
     sync: 'Sync',
     syncDone: 'Synced: {added} new of {discovered} discovered',

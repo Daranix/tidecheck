@@ -8,5 +8,7 @@ public record AnalyzerFinding(
         int startLine,
         int endLine,
         String message,
-        String codeSnippet) {
+        String codeSnippet,
+        /** True when the reported path or snippet was cut at the diagnostic text limit. */
+        boolean truncated) {
 }
