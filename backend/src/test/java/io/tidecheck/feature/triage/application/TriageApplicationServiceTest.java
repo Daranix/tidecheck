@@ -14,6 +14,7 @@ import io.tidecheck.feature.triage.domain.FindingView;
 import io.tidecheck.feature.triage.ports.out.FindingRepositoryPort;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -49,7 +50,7 @@ class TriageApplicationServiceTest {
     @Test
     void summarizeDelegatesToTheOutboundPort() {
         UUID imageId = UUID.randomUUID();
-        FindingAggregate aggregate = FindingAggregate.of(List.of(), 5);
+        FindingAggregate aggregate = FindingAggregate.fromCounts(0, Map.of(), List.of(), 25);
         when(findings.summarize(Finding.Severity.HIGH, true, imageId, null, "openssl"))
                 .thenReturn(aggregate);
 
