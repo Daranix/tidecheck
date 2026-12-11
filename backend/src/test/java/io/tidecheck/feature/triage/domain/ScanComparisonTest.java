@@ -17,7 +17,7 @@ class ScanComparisonTest {
             String vulnId, String component, String version, Finding.Severity severity) {
         return new FindingView(
                 UUID.randomUUID(), UUID.randomUUID(), "trivy", vulnId, severity,
-                component, version, "detail", List.of(), false, null, NOW);
+                component, version, null, "detail", List.of(), false, null, NOW);
     }
 
     private static FindingView view(String vulnId, String component, String version) {
