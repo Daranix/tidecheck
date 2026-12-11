@@ -16,6 +16,7 @@ import io.tidecheck.mapper.EntityMapper;
 import io.tidecheck.feature.mcp.application.AbstractMcpTools;
 import io.tidecheck.feature.mcp.application.FindingSummary;
 import io.tidecheck.feature.mcp.domain.ProgressEvent;
+import io.tidecheck.feature.scanning.application.ScanHealth;
 import io.tidecheck.feature.scanning.application.ScanJobService;
 import io.tidecheck.feature.scanning.application.ScanSettingsService;
 import io.tidecheck.feature.scanning.domain.JobView;
@@ -24,6 +25,10 @@ import io.tidecheck.feature.scanning.application.ScanLogService;
 import io.tidecheck.feature.auth.domain.ApiScope;
 import io.tidecheck.feature.triage.application.TriageUseCase;
 import io.tidecheck.feature.triage.domain.FindingView;
+import io.tidecheck.feature.triage.domain.ScanComparison;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Instant;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.util.ArrayList;
@@ -42,6 +47,7 @@ public class ScanTools extends AbstractMcpTools {
     static final int MAX_WAIT_TIMEOUT_SECONDS = 300;
     private static final long POLL_INTERVAL_MS = 1000L;
     private static final int MAX_SUMMARY_FINDINGS = 25;
+    private static final int HEALTH_RECENT_JOBS = 20;
 
     @Inject
     ScanJobService jobService;
@@ -57,6 +63,9 @@ public class ScanTools extends AbstractMcpTools {
 
     @Inject
     EntityMapper mapper;
+
+    @Inject
+    ObjectMapper json;
 
     @Tool(name = "trigger_image_scan", description = "Queue vulnerability scans for tracked container image IDs. Waits for completion by default and returns the findings summary.")
     Uni<ToolResponse> triggerImageScan(
@@ -117,6 +126,105 @@ public class ScanTools extends AbstractMcpTools {
             });
             return Map.of("jobs", jobs);
         });
+    }
+
+    @Tool(name = "compare_scans", description = "Compare two scan jobs (jobA baseline, jobB candidate) and classify findings as new, fixed or persistent. Findings match on vulnerability ID, component and installed version when present. Read-only.")
+    ToolResponse compareScans(
+            @ToolArg(description = "Baseline scan job ID (jobA)") String jobA,
+            @ToolArg(description = "Scan job ID compared against the baseline (jobB)") String jobB,
+            McpConnection connection) {
+        return execute(connection, ApiScope.MCP_READ, () -> QuarkusTransaction.requiringNew().call(() -> {
+            ScanJob baseline = requireJob(jobA, "jobA");
+            ScanJob candidate = requireJob(jobB, "jobB");
+            Map<UUID, String> refs = jobService.imageReferencesFor(List.of(baseline, candidate));
+            List<FindingView> before = triage.search(null, null, null, baseline.id, null, "id", "desc");
+            List<FindingView> after = triage.search(null, null, null, candidate.id, null, "id", "desc");
+            return comparisonPayload(
+                    mapper.toJobView(baseline, refs.get(baseline.imageId)),
+                    mapper.toJobView(candidate, refs.get(candidate.imageId)),
+                    ScanComparison.of(before, after));
+        }));
+    }
+
+    @Tool(name = "get_scan_health", description = "Report the scan pipeline health: RUNNING jobs stuck past the stale timeout, FAILED jobs whose findings persistence failed, and scanners that failed in recent jobs. Read-only.")
+    ToolResponse getScanHealth(McpConnection connection) {
+        return execute(connection, ApiScope.MCP_READ, () -> QuarkusTransaction.requiringNew().call(() -> {
+            List<ScanJob> running = ScanJob.list("status", ScanJob.Status.RUNNING);
+            List<ScanJob> recent = jobService.recent(HEALTH_RECENT_JOBS);
+            List<ScanJob> involved = new ArrayList<>(running);
+            involved.addAll(recent);
+            Map<UUID, String> refs = jobService.imageReferencesFor(involved);
+            Map<UUID, JsonNode> artifacts = new LinkedHashMap<>();
+            for (ScanJob job : recent) {
+                artifacts.put(job.id, parseArtifacts(job.rawReport));
+            }
+            return healthPayload(ScanHealth.of(
+                    running, recent, refs, artifacts, Instant.now(), jobService.staleTimeout()));
+        }));
+    }
+
+    private JsonNode parseArtifacts(byte[] rawReport) {
+        if (rawReport == null || rawReport.length == 0) {
+            return null;
+        }
+        try {
+            return json.readTree(rawReport);
+        } catch (Exception exception) {
+            // A malformed raw report must not hide the rest of the health snapshot.
+            return null;
+        }
+    }
+
+    /** Resolves a required job id argument, rejecting blank, malformed and unknown ids clearly. */
+    static ScanJob requireJob(String value, String name) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(name + " is required");
+        }
+        UUID id;
+        try {
+            id = UUID.fromString(value.trim());
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalArgumentException(name + " is not a valid UUID: " + value);
+        }
+        ScanJob job = ScanJob.findById(id);
+        if (job == null) {
+            throw new IllegalArgumentException("Scan job not found: " + id);
+        }
+        return job;
+    }
+
+    static Map<String, Object> comparisonPayload(
+            JobView baseline, JobView candidate, ScanComparison comparison) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("jobA", jobSummary(baseline));
+        result.put("jobB", jobSummary(candidate));
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("new", comparison.newFindings().size());
+        summary.put("fixed", comparison.fixedFindings().size());
+        summary.put("persistent", comparison.persistentFindings().size());
+        result.put("summary", summary);
+        result.put("new", comparison.newFindings());
+        result.put("fixed", comparison.fixedFindings());
+        result.put("persistent", comparison.persistentFindings());
+        return result;
+    }
+
+    static Map<String, Object> healthPayload(ScanHealth health) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("stuckRunningJobs", health.stuckJobs());
+        result.put("persistenceFailures", health.persistenceFailures());
+        result.put("failingScanners", health.failingScanners());
+        return result;
+    }
+
+    private static Map<String, Object> jobSummary(JobView job) {
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("jobId", job.id());
+        summary.put("imageId", job.imageId());
+        summary.put("imageReference", job.imageReference());
+        summary.put("status", job.status());
+        summary.put("finishedAt", job.finishedAt());
+        return summary;
     }
 
     @Tool(name = "inspect_scan_logs", description = "Fetch scanner terminal logs and execution status for a scan job or the latest scan of an image.")

@@ -181,6 +181,11 @@ public class ScanJobService {
         return stale.size();
     }
 
+    /** Effective stale RUNNING timeout; non-positive disables timeout recovery. */
+    public Duration staleTimeout() {
+        return effectiveStaleTimeout();
+    }
+
     private Duration effectiveStaleTimeout() {
         return staleTimeout == null ? DEFAULT_STALE_TIMEOUT : staleTimeout;
     }
