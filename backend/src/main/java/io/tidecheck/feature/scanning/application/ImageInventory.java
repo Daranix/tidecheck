@@ -36,7 +36,7 @@ public record ImageInventory(
     public static ImageInventory of(
             UUID imageId, String imageReference, List<ScanJob> jobs, ObjectMapper json) {
         for (ScanJob job : jobs == null ? List.<ScanJob>of() : jobs) {
-            JsonNode raw = parse(job.rawReport, json);
+            JsonNode raw = RawScanReport.parse(job.rawReport, json);
             JsonNode syft = raw == null ? null : raw.get("syft");
             if (syft == null || syft.isNull()) {
                 continue;
@@ -77,18 +77,6 @@ public record ImageInventory(
     private static String text(JsonNode node, String field) {
         JsonNode value = node.get(field);
         return value == null || value.isNull() ? null : value.asText();
-    }
-
-    private static JsonNode parse(byte[] rawReport, ObjectMapper json) {
-        if (rawReport == null || rawReport.length == 0) {
-            return null;
-        }
-        try {
-            return json.readTree(rawReport);
-        } catch (Exception exception) {
-            // A malformed report is skipped; an older readable one may still hold the inventory.
-            return null;
-        }
     }
 
     private static ImageInventory unavailable(

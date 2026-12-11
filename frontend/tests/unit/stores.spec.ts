@@ -16,6 +16,7 @@ const mockedApiFetch = vi.mocked(apiFetch)
 const emptyDashboard: DashboardView = {
   activeImages: 0,
   openFindings: 0,
+  currentFindings: 0,
   criticalOpenFindings: 0,
   scansLast24Hours: 0,
   findingsBySeverity: {},

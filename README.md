@@ -33,7 +33,7 @@ everything through a REST API, a Streamable HTTP **MCP** server, and a Vue SPA.
 | 🛡️ **Multi-scanner** | Trivy, Grype, Syft and Dockle in one normalized finding model |
 | 🐳 **Registry-aware** | Docker Hub, GHCR, GitLab, Gitea/Forgejo, generic OCI, Nexus3, ACR and GAR |
 | 🔐 **Scoped access** | JWT access/refresh cookies, PAT-style API keys with scopes, `@RequiresRole` / `@RequiresScope` gates |
-| 🤖 **MCP server** | 14 declarative tools for external agents and the in-app AI Chat |
+| 🤖 **MCP server** | 23 declarative tools for external agents and the in-app AI Chat |
 | 🧠 **AI assistance** | Optional OpenAI-compatible provider for chat and per-finding explanations |
 | 🗓️ **Scheduling** | UTC cron scans with a clustered Quartz store |
 | 📦 **Two deliveries** | One nginx + Quarkus container, or a standalone binary with the SPA embedded |

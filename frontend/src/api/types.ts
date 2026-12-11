@@ -427,7 +427,10 @@ export interface DashboardCharts {
 
 export interface DashboardView {
   activeImages: number
+  /** Raw finding row total; a CVE can repeat across scans. */
   openFindings: number
+  /** Distinct current findings: latest completed scan per image, deduplicated. */
+  currentFindings: number
   criticalOpenFindings: number
   scansLast24Hours: number
   findingsBySeverity: Partial<Record<Severity, number>>

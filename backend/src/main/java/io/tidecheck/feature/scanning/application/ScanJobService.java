@@ -23,12 +23,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
-import lombok.RequiredArgsConstructor;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 
 @ApplicationScoped
-@RequiredArgsConstructor(onConstructor_ = @Inject)
 public class ScanJobService {
 
     public static final int DEFAULT_HISTORY_LIMIT = 100;
@@ -40,11 +38,19 @@ public class ScanJobService {
 
     private final WorkerIdentity workerIdentity;
     private final Event<ScanQueued> scanQueued;
-
     /** RUNNING jobs older than this are considered stuck; non-positive disables the sweep. */
+    private final Duration staleTimeout;
+
     @Inject
-    @ConfigProperty(name = "tidecheck.scan.stale-timeout", defaultValue = "PT2H")
-    Duration staleTimeout = DEFAULT_STALE_TIMEOUT;
+    public ScanJobService(
+            WorkerIdentity workerIdentity,
+            Event<ScanQueued> scanQueued,
+            @ConfigProperty(name = "tidecheck.scan.stale-timeout", defaultValue = "PT2H")
+            Duration staleTimeout) {
+        this.workerIdentity = workerIdentity;
+        this.scanQueued = scanQueued;
+        this.staleTimeout = staleTimeout == null ? DEFAULT_STALE_TIMEOUT : staleTimeout;
+    }
 
     @Transactional
     public ScanJob enqueue(UUID imageId, List<String> scanners, String triggeredBy, UUID scheduleId) {

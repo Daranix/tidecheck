@@ -47,7 +47,10 @@ abstract class AbstractJsonScanner implements Scanner {
             }
             throw new IllegalStateException(name() + " returned malformed JSON", exception);
         }
-        if (result.exitCode() != 0 && (root == null || (!root.isObject() && !root.isArray()))) {
+        // Every shipped scanner exits 0 even when it reports findings (trivy and dockle
+        // pass --exit-code 0, grype runs without --fail-on), so a non-zero exit is a real
+        // failure even when partial JSON was written before the process died.
+        if (result.exitCode() != 0) {
             throw new IllegalStateException(formatFailureMessage(name(), result.exitCode(), stderr));
         }
         List<NormalizedFinding> findings = extract(root, target);
