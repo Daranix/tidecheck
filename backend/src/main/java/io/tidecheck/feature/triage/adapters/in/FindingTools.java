@@ -9,6 +9,7 @@ import io.quarkiverse.mcp.server.ToolResponse;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.tidecheck.domain.Finding;
 import io.tidecheck.feature.triage.application.TriageUseCase;
+import io.tidecheck.feature.triage.domain.FindingDetail;
 import io.tidecheck.feature.triage.domain.FindingPage;
 import io.tidecheck.feature.triage.domain.FindingQuery;
 import io.tidecheck.feature.triage.domain.FindingView;
@@ -78,6 +79,51 @@ public class FindingTools extends AbstractMcpTools {
         result.put("bySeverity", FindingSummary.countBySeverity(filtered));
         result.put("findings", page.items());
         return result;
+    }
+
+    @Tool(name = "get_finding_detail", description = "Get one vulnerability finding by ID with its scanner detail and every scanner's advisory text for the same vulnerability. Enrichment fields (CVSS, EPSS, KEV, fixed version) appear only when a source provides them.")
+    ToolResponse getFindingDetail(
+            @ToolArg(description = "Finding ID") String findingId,
+            McpConnection connection) {
+        UUID parsedFindingId = McpArgs.parseUuid(findingId);
+        return execute(connection, ApiScope.MCP_READ, () -> {
+            if (parsedFindingId == null) {
+                throw new IllegalArgumentException("findingId is required");
+            }
+            FindingDetail detail = triage.findDetail(parsedFindingId)
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "Finding not found: " + parsedFindingId));
+            return detail(detail);
+        });
+    }
+
+    /** Maps one detail to its MCP payload, omitting enrichment that has no source. */
+    static Map<String, Object> detail(FindingDetail detail) {
+        FindingView view = detail.finding();
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("findingId", view.id());
+        result.put("scanJobId", view.scanJobId());
+        result.put("scanner", view.scanner());
+        result.put("vulnId", view.vulnId());
+        result.put("severity", view.severity());
+        result.put("component", view.component());
+        result.put("sources", view.sources());
+        result.put("ignored", view.ignored());
+        result.put("createdAt", view.createdAt());
+        putIfPresent(result, "version", view.version());
+        putIfPresent(result, "detail", view.detail());
+        putIfPresent(result, "note", view.note());
+        putIfPresent(result, "cvss", detail.cvss());
+        putIfPresent(result, "epss", detail.epss());
+        putIfPresent(result, "kev", detail.kev());
+        putIfPresent(result, "fixedVersion", detail.fixedVersion());
+        return result;
+    }
+
+    private static void putIfPresent(Map<String, Object> result, String key, Object value) {
+        if (value != null) {
+            result.put(key, value);
+        }
     }
 
     @Tool(name = "triage_finding", description = "Mark a vulnerability finding as ignored and/or store a note justifying it.")

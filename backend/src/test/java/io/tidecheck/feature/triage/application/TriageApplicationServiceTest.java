@@ -9,10 +9,12 @@ import static org.mockito.Mockito.when;
 
 import io.tidecheck.domain.Finding;
 import io.tidecheck.feature.triage.domain.FindingAggregate;
+import io.tidecheck.feature.triage.domain.FindingDetail;
 import io.tidecheck.feature.triage.domain.FindingView;
 import io.tidecheck.feature.triage.ports.out.FindingRepositoryPort;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -55,6 +57,18 @@ class TriageApplicationServiceTest {
                 Finding.Severity.HIGH, true, imageId, null, "openssl");
 
         assertEquals(aggregate, result);
+    }
+
+    @Test
+    void findDetailDelegatesToTheOutboundPort() {
+        UUID findingId = UUID.randomUUID();
+        FindingDetail detail = FindingDetail.of(new FindingView(
+                findingId, UUID.randomUUID(), "trivy", "CVE-2026-0001", Finding.Severity.HIGH,
+                "openssl", "3.0.1", "example", List.of(), false, null,
+                Instant.parse("2026-11-18T10:00:00Z")));
+        when(findings.findDetail(findingId)).thenReturn(Optional.of(detail));
+
+        assertEquals(Optional.of(detail), service.findDetail(findingId));
     }
 
     @Test

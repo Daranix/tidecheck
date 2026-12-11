@@ -3,12 +3,14 @@ package io.tidecheck.feature.triage.application;
 import java.util.UUID;
 import io.tidecheck.domain.Finding;
 import io.tidecheck.feature.triage.domain.FindingAggregate;
+import io.tidecheck.feature.triage.domain.FindingDetail;
 import io.tidecheck.feature.triage.domain.FindingPage;
 import io.tidecheck.feature.triage.domain.FindingView;
 import io.tidecheck.feature.triage.ports.out.FindingRepositoryPort;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 
 /** Application service: orchestration only, all persistence goes through the port. */
@@ -53,6 +55,11 @@ public class TriageApplicationService implements TriageUseCase {
             UUID scanJobId,
             String query) {
         return findings.summarize(severity, ignored, imageId, scanJobId, query);
+    }
+
+    @Override
+    public Optional<FindingDetail> findDetail(UUID findingId) {
+        return findings.findDetail(findingId);
     }
 
     @Override
