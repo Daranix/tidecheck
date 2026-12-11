@@ -5,8 +5,13 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.tidecheck.domain.Finding;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.Locale;
 
@@ -87,6 +92,48 @@ public final class McpArgs {
         } catch (IllegalArgumentException exception) {
             throw new IllegalArgumentException("Unknown severity: " + value, exception);
         }
+    }
+
+    /**
+     * Parses an ISO-8601 instant or offset date-time; blank or missing values become {@code null}.
+     */
+    public static Instant instant(String key, String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String text = value.trim();
+        try {
+            return Instant.parse(text);
+        } catch (DateTimeParseException ignored) {
+            // Accept an offset date-time such as 2026-01-01T00:00:00+01:00 as well.
+        }
+        try {
+            return OffsetDateTime.parse(text).toInstant();
+        } catch (DateTimeParseException exception) {
+            throw new IllegalArgumentException(
+                    key + " must be an ISO-8601 instant, e.g. 2026-01-01T00:00:00Z", exception);
+        }
+    }
+
+    /**
+     * Unions a single severity value with a comma-separated severity list, ignoring blanks and
+     * duplicates. An empty result means no severity filter.
+     */
+    public static Set<Finding.Severity> severities(String single, String list) {
+        Set<Finding.Severity> result = new LinkedHashSet<>();
+        Finding.Severity first = severity(single);
+        if (first != null) {
+            result.add(first);
+        }
+        if (list != null) {
+            for (String token : list.split(",")) {
+                Finding.Severity parsed = severity(token);
+                if (parsed != null) {
+                    result.add(parsed);
+                }
+            }
+        }
+        return result;
     }
 
     public static String truncate(String value, int max) {
