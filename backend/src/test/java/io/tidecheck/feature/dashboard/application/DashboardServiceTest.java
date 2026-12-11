@@ -55,9 +55,32 @@ class DashboardServiceTest {
         assertEquals(14L, breakdown.total());
         assertEquals(2, breakdown.slices().size());
         assertEquals(Finding.Severity.CRITICAL, breakdown.slices().get(0).severity());
-        assertEquals(27, breakdown.slices().get(0).percent());
+        assertEquals(21, breakdown.slices().get(0).percent());
         assertEquals(Finding.Severity.HIGH, breakdown.slices().get(1).severity());
-        assertEquals(100, breakdown.slices().get(1).percent());
+        assertEquals(79, breakdown.slices().get(1).percent());
+    }
+
+    @Test
+    void severityBreakdownPercentIsRelativeToTotalNotToMaxSlice() {
+        Map<Finding.Severity, Long> counts = Map.of(
+                Finding.Severity.CRITICAL, 2L,
+                Finding.Severity.HIGH, 21L,
+                Finding.Severity.MEDIUM, 62L,
+                Finding.Severity.LOW, 12L,
+                Finding.Severity.UNKNOWN, 3L);
+
+        SeverityBreakdown breakdown = DashboardService.buildSeverityBreakdown(counts);
+
+        assertEquals(100L, breakdown.total());
+        assertEquals(5, breakdown.slices().size());
+        assertEquals(2, breakdown.slices().get(0).percent());
+        assertEquals(21, breakdown.slices().get(1).percent());
+        // The max slice is MEDIUM; a max-relative calculation would report 100 here.
+        assertEquals(62, breakdown.slices().get(2).percent());
+        assertEquals(12, breakdown.slices().get(3).percent());
+        assertEquals(3, breakdown.slices().get(4).percent());
+        int sum = breakdown.slices().stream().mapToInt(slice -> slice.percent()).sum();
+        assertEquals(100, sum);
     }
 
     @Test
