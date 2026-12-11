@@ -10,6 +10,7 @@ import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.tidecheck.domain.Finding;
 import io.tidecheck.feature.triage.application.TriageUseCase;
 import io.tidecheck.feature.triage.domain.FindingDetail;
+import io.tidecheck.feature.triage.domain.FindingExport;
 import io.tidecheck.feature.triage.domain.FindingPage;
 import io.tidecheck.feature.triage.domain.FindingQuery;
 import io.tidecheck.feature.triage.domain.FindingView;
@@ -154,5 +155,96 @@ public class FindingTools extends AbstractMcpTools {
             result.put("updated", true);
             return result;
         });
+    }
+
+    @Tool(name = "export_findings", description = "Export the current filtered findings as one document: json (array of findings), csv, sarif (2.1.0) or cyclonedx (1.5 JSON BOM). Accepts the same filters as search_findings except pagination; read-only.")
+    ToolResponse exportFindings(
+            @ToolArg(required = false, description = "Filter findings by tracked image ID") String imageId,
+            @ToolArg(required = false, description = "Filter findings by specific scan job ID") String scanJobId,
+            @ToolArg(required = false, description = "Single severity filter (CRITICAL, HIGH, MEDIUM, LOW, INFO, UNKNOWN)") String severity,
+            @ToolArg(required = false, description = "Comma-separated severity filter, combined with severity (e.g. HIGH,CRITICAL)") String severities,
+            @ToolArg(required = false, description = "Ignored filter: true for accepted risks, false for active findings") Boolean ignored,
+            @ToolArg(required = false, description = "Substring filter on CVE/vulnerability ID, component, or detail") String q,
+            @ToolArg(required = false, description = "Exact vulnerability ID filter (case-insensitive, e.g. CVE-2024-1234)") String vulnId,
+            @ToolArg(required = false, description = "Only findings created at or after this ISO-8601 instant") String createdAfter,
+            @ToolArg(required = false, description = "Only findings created at or before this ISO-8601 instant") String createdBefore,
+            @ToolArg(description = "Export format: json, csv, sarif or cyclonedx") String format,
+            McpConnection connection) {
+        FindingExport.Format parsedFormat = FindingExport.parse(format);
+        Set<Finding.Severity> severityFilter = McpArgs.severities(severity, severities);
+        Finding.Severity databaseSeverity = severityFilter.size() == 1
+                ? severityFilter.iterator().next()
+                : null;
+        FindingQuery query = new FindingQuery(
+                severityFilter,
+                vulnId,
+                McpArgs.instant("createdAfter", createdAfter),
+                McpArgs.instant("createdBefore", createdBefore));
+        UUID parsedImageId = McpArgs.parseUuid(imageId);
+        UUID parsedScanJobId = McpArgs.parseUuid(scanJobId);
+        return execute(connection, ApiScope.MCP_READ, () -> {
+            List<FindingView> all = QuarkusTransaction.requiringNew().call(
+                    () -> triage.search(
+                            databaseSeverity, ignored, parsedImageId, parsedScanJobId, q, "id", "desc"));
+            return exportPayload(parsedFormat, query.apply(all));
+        });
+    }
+
+    /** Renders the filtered findings and flattens the document into the MCP payload. */
+    static Map<String, Object> exportPayload(
+            FindingExport.Format format, List<FindingView> findings) {
+        FindingExport.Document document = FindingExport.render(format, findings);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("format", format.id());
+        result.put("mediaType", document.mediaType());
+        result.put("total", document.total());
+        result.put("document", document.content());
+        return result;
+    }
+
+    @Tool(name = "list_ignored", description = "List the findings currently marked as ignored (accepted risk) with their note, optionally filtered by keyword and paged. Read-only.")
+    ToolResponse listIgnored(
+            @ToolArg(required = false, description = "Substring filter on CVE/vulnerability ID, component, or detail") String q,
+            @ToolArg(required = false, description = "Number of ignored findings to skip (default 0)") Integer offset,
+            @ToolArg(required = false, description = "Maximum ignored findings to return (default 50, max 200)") Integer limit,
+            McpConnection connection) {
+        int resolvedOffset = offset == null ? 0 : Math.max(0, offset);
+        int resolvedLimit = limit == null ? 50 : Math.max(1, Math.min(200, limit));
+        return execute(connection, ApiScope.MCP_READ, () -> {
+            List<FindingView> all = QuarkusTransaction.requiringNew().call(
+                    () -> triage.search(null, true, null, null, q, "id", "desc"));
+            return summarize(all, FindingQuery.none(), resolvedOffset, resolvedLimit);
+        });
+    }
+
+    @Tool(name = "get_triage_history", description = "Get one finding's triage state. Tidecheck persists only the current ignored flag and note, so transitions and prior notes are returned empty with historyAvailable=false and the reason; read-only.")
+    ToolResponse getTriageHistory(
+            @ToolArg(description = "Finding ID") String findingId,
+            McpConnection connection) {
+        UUID parsedFindingId = McpArgs.parseUuid(findingId);
+        return execute(connection, ApiScope.MCP_READ, () -> {
+            if (parsedFindingId == null) {
+                throw new IllegalArgumentException("findingId is required");
+            }
+            FindingView view = triage.findDetail(parsedFindingId)
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "Finding not found: " + parsedFindingId))
+                    .finding();
+            return triageHistory(view);
+        });
+    }
+
+    /** Current triage state plus the explicit gap: no triage event history is persisted. */
+    static Map<String, Object> triageHistory(FindingView view) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("findingId", view.id());
+        result.put("ignored", view.ignored());
+        putIfPresent(result, "note", view.note());
+        result.put("historyAvailable", false);
+        result.put("transitions", List.of());
+        result.put("notes", List.of());
+        result.put("reason",
+                "No triage history is persisted: findings store only the current ignored flag and note.");
+        return result;
     }
 }
