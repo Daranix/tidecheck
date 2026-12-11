@@ -2,6 +2,7 @@ package io.tidecheck.feature.triage.application;
 
 import java.util.UUID;
 import io.tidecheck.domain.Finding;
+import io.tidecheck.feature.triage.domain.FindingAggregate;
 import io.tidecheck.feature.triage.domain.FindingPage;
 import io.tidecheck.feature.triage.domain.FindingView;
 import io.tidecheck.feature.triage.ports.out.FindingRepositoryPort;
@@ -42,6 +43,16 @@ public class TriageApplicationService implements TriageUseCase {
             int size) {
         return findings.searchPage(
                 severity, ignored, imageId, scanJobId, query, sortBy, sortDir, page, size);
+    }
+
+    @Override
+    public FindingAggregate summarize(
+            Finding.Severity severity,
+            Boolean ignored,
+            UUID imageId,
+            UUID scanJobId,
+            String query) {
+        return findings.summarize(severity, ignored, imageId, scanJobId, query);
     }
 
     @Override

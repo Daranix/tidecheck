@@ -13,6 +13,7 @@ import type { AcceptableValue } from 'reka-ui'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter, type LocationQuery } from 'vue-router'
+import { apiFetch } from '@/api/client'
 import type {
   CodeFindingView,
   FindingView,
@@ -137,51 +138,6 @@ const selectedFinding = computed<FindingView | CodeFindingView | null>(() => {
   return findings.items.find((item) => item.id === selectedFindingId.value) ?? null
 })
 
-const severityChartSegments = computed<DonutSegment[]>(() => {
-  const counts = new Map<Severity, number>()
-  for (const item of findings.filteredItems) {
-    counts.set(item.severity, (counts.get(item.severity) ?? 0) + 1)
-  }
-  return SEVERITIES
-    .map((sev) => ({
-      id: sev,
-      label: severityLabels.value[sev],
-      value: counts.get(sev) ?? 0,
-      color: SEVERITY_COLOR[sev],
-    }))
-    .filter((segment) => segment.value > 0)
-})
-
-const topComponentChartBars = computed<HorizontalBarItem[]>(() => {
-  const grouped = new Map<string, Map<Severity, number>>()
-  for (const item of findings.filteredItems) {
-    let bySeverity = grouped.get(item.component)
-    if (!bySeverity) {
-      bySeverity = new Map<Severity, number>()
-      grouped.set(item.component, bySeverity)
-    }
-    bySeverity.set(item.severity, (bySeverity.get(item.severity) ?? 0) + 1)
-  }
-  const bars: HorizontalBarItem[] = Array.from(grouped.entries()).map(([component, bySeverity]) => {
-    let total = 0
-    const segments = SEVERITIES
-      .map((sev) => {
-        const count = bySeverity.get(sev) ?? 0
-        total += count
-        return {
-          id: sev,
-          label: severityLabels.value[sev],
-          value: count,
-          color: SEVERITY_COLOR[sev],
-        }
-      })
-      .filter((segment) => segment.value > 0)
-    return { id: component, label: component, value: total, segments }
-  })
-  bars.sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
-  return bars.slice(0, 5)
-})
-
 function toggleSeverityFromChart(id: string): void {
   const sev = id as Severity
   findings.severity = findings.severity === sev ? '' : sev
@@ -209,6 +165,79 @@ const listQuery = useListQuery({
     column === 'severity' || column === 'created' ? 'desc' : 'asc',
 })
 const { sortBy: findingSortBy, sortDir: findingSortDir, page: findingsPage, pageSize: findingsPageSize, search: findingsSearch } = listQuery
+
+interface FindingSummaryPayload {
+  totalItems: number
+  bySeverity: Record<string, number>
+  topComponents: Array<{
+    component: string
+    total: number
+    bySeverity: Record<string, number>
+  }>
+}
+
+const summary = shallowRef<FindingSummaryPayload | null>(null)
+let summaryRequest = 0
+
+/** Filters only: pagination and sorting never change the aggregate. */
+const summaryPath = computed(() => {
+  const params = new URLSearchParams()
+  if (findings.severity) params.set('severity', findings.severity)
+  if (findings.ignored) params.set('ignored', findings.ignored)
+  if (findings.imageId) params.set('imageId', String(findings.imageId))
+  if (findingsSearch.value.trim()) params.set('q', findingsSearch.value.trim())
+  return `/findings/summary?${params.toString()}`
+})
+
+function normalizeSummary(raw: unknown): FindingSummaryPayload | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const value = raw as Partial<FindingSummaryPayload>
+  return {
+    totalItems: typeof value.totalItems === 'number' ? value.totalItems : 0,
+    bySeverity: value.bySeverity && typeof value.bySeverity === 'object' ? value.bySeverity : {},
+    topComponents: Array.isArray(value.topComponents) ? value.topComponents : [],
+  }
+}
+
+async function loadSummary(): Promise<void> {
+  const request = ++summaryRequest
+  try {
+    const data = await apiFetch<unknown>(summaryPath.value)
+    if (request === summaryRequest) summary.value = normalizeSummary(data)
+  } catch {
+    if (request === summaryRequest) summary.value = null
+  }
+}
+
+watch(summaryPath, () => { void loadSummary() }, { immediate: true })
+
+const severityChartSegments = computed<DonutSegment[]>(() => {
+  const counts = summary.value?.bySeverity ?? {}
+  return SEVERITIES
+    .map((sev) => ({
+      id: sev,
+      label: severityLabels.value[sev],
+      value: counts[sev] ?? 0,
+      color: SEVERITY_COLOR[sev],
+    }))
+    .filter((segment) => segment.value > 0)
+})
+
+const topComponentChartBars = computed<HorizontalBarItem[]>(() =>
+  (summary.value?.topComponents ?? []).map((item) => ({
+    id: item.component,
+    label: item.component,
+    value: item.total,
+    segments: SEVERITIES
+      .map((sev) => ({
+        id: sev,
+        label: severityLabels.value[sev],
+        value: item.bySeverity?.[sev] ?? 0,
+        color: SEVERITY_COLOR[sev],
+      }))
+      .filter((segment) => segment.value > 0),
+  })),
+)
 
 const findingsState = storeToRefs(findings)
 const { applyRouteFilters, startQuerySync } = useVulnerabilityQuery({
@@ -546,17 +575,20 @@ function onScanQueued(): void {
         </search>
 
         <section
-          v-if="findingSource === 'CONTAINER' && findings.filteredItems.length"
+          v-if="findingSource === 'CONTAINER' && summary && findings.filteredItems.length"
           class="grid gap-4 lg:grid-cols-2"
         >
           <Card>
             <CardHeader>
               <CardTitle class="text-sm font-medium">{{ t('findings.chartBySeverity') }}</CardTitle>
+              <p class="text-xs text-muted-foreground">
+                {{ t('findings.all') }} · {{ n(summary.totalItems, 'integer') }} · {{ findingsPage }} / {{ findings.totalPages }}
+              </p>
             </CardHeader>
             <CardContent>
               <DonutChart
                 :segments="severityChartSegments"
-                :center-value="n(findings.filteredItems.length, 'integer')"
+                :center-value="n(summary.totalItems, 'integer')"
                 :center-label="t('dashboard.totalFindings')"
                 :aria-label="t('findings.chartBySeverity')"
                 @select="toggleSeverityFromChart"

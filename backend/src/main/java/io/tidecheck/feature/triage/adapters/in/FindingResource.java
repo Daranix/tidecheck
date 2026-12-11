@@ -12,6 +12,7 @@ import io.tidecheck.api.PageView;
 import io.tidecheck.api.TriageRequest;
 import io.tidecheck.domain.Finding;
 import io.tidecheck.feature.triage.application.TriageUseCase;
+import io.tidecheck.feature.triage.domain.FindingAggregate;
 import io.tidecheck.feature.triage.domain.FindingPage;
 import io.tidecheck.feature.triage.domain.FindingView;
 import jakarta.inject.Inject;
@@ -68,6 +69,18 @@ public class FindingResource {
                 pageNumber,
                 pageSize);
         return PageView.of(page.items(), page.totalItems(), pageNumber, pageSize);
+    }
+
+    @GET
+    @Path("/summary")
+    @Operation(summary = "Summarize vulnerability findings", description = "Severity counts and top affected components over the whole filtered set, never a single page.")
+    public FindingAggregate summary(
+            @QueryParam("severity") String severity,
+            @QueryParam("ignored") Boolean ignored,
+            @QueryParam("imageId") UUID imageId,
+            @QueryParam("scanJobId") UUID scanJobId,
+            @QueryParam("q") String q) {
+        return triage.summarize(parseSeverity(severity), ignored, imageId, scanJobId, q);
     }
 
     @PATCH
