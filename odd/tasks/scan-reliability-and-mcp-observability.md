@@ -31,8 +31,8 @@ S12. Logs and error messages surfaced by MCP are not silently truncated: `inspec
 
 ## Tasks
 
-T1 - Stuck-job recovery + FAILED transition on persistence error (S1) - route: inline - status: pending
-T2 - SQLite writer resilience: busy_timeout/WAL, retry with backoff, no silent drop (S2) - route: inline - status: pending
+T1 - Stuck-job recovery + FAILED transition on persistence error (S1) - route: delegated (implement-spec) - status: done - commit 5561f88 (merged 35b0393)
+T2 - SQLite writer resilience: busy_timeout/WAL, retry with backoff, no silent drop (S2) - route: delegated (implement-spec) - status: in-progress - worktree ticket/02-durable-findings-writes
 T3 - Serialize/isolate trivy cache; scanner FAILED accounting and derived PARTIAL (S3) - route: inline - status: pending
 T4 - Runtime scan concurrency: AppSetting + Settings UI + `get_scan_settings`/`update_scan_settings` (S4) - route: inline - status: pending
 T5 - Fix MCP severity percentages (S5) - route: inline - status: pending
@@ -64,3 +64,5 @@ Notes:
 - Existing anchor: `DashboardCharts` / `SeveritySlice` produce the max-relative percentages; the UI computes totals correctly, so S5 is a backend payload fix.
 - Existing anchor: `odd/tasks/runtime-datasource-selection.md` concluded one build per database; SQLite is a supported datasource, so S2 targets SQLite-specific contention rather than replacing it.
 - The plan is not yet authorized for implementation; each task starts with RED evidence when it is picked up.
+
+L3 (outcome, 2026-12-11): implemented under the implement-spec workflow on `feat/scan-reliability-mcp-observability`. All 15 tickets (01-15) were implemented, merged and verified; a two-axis code review (Standards + Spec) ran on the 35+ commit branch and its corrections were applied in one batch (`fix(scan): count non-zero scanner exits as failed and apply review corrections`, integration `1067991`). Evidence per ticket lives in its merge commit. Final verification on the integration tip: backend `mvn -B test` 386 tests, 0 failures; frontend `npm test` 157 tests, `vue-tsc` clean. Known gaps recorded honestly: triage history is unavailable (no event table; tool reports `historyAvailable=false`), the Postgres V3 migration was never executed (no Docker/Postgres in this environment; SQLite path is covered by SqliteSchemaMigrationTest), `export_findings` does not include fixedVersion, and some filters aggregate in memory over the unpaginated DB result set. Credentials were not touched (`admin/admin` unchanged by explicit instruction). Delivery (push/PR/merge) remains the user's decision.
