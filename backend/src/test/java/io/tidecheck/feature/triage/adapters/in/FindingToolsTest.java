@@ -1,14 +1,24 @@
 package io.tidecheck.feature.triage.adapters.in;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import io.quarkiverse.mcp.server.ToolResponse;
 import io.tidecheck.domain.Finding;
+import io.tidecheck.feature.mcp.application.McpIdentityRegistry;
+import io.tidecheck.feature.mcp.application.McpToolSupport;
+import io.tidecheck.feature.triage.application.TriageUseCase;
+import io.tidecheck.feature.triage.domain.FindingDescriptionSource;
+import io.tidecheck.feature.triage.domain.FindingDetail;
 import io.tidecheck.feature.triage.domain.FindingQuery;
 import io.tidecheck.feature.triage.domain.FindingView;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -16,11 +26,23 @@ import org.junit.jupiter.api.Test;
 class FindingToolsTest {
 
     private static final Instant NOW = Instant.parse("2026-11-18T10:00:00Z");
+    private static final UUID FINDING_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
+    private static final UUID SCAN_JOB_ID = UUID.fromString("22222222-2222-2222-2222-222222222222");
 
     private static FindingView view(Finding.Severity severity, String vulnId, Instant createdAt) {
         return new FindingView(
                 UUID.randomUUID(), UUID.randomUUID(), "trivy", vulnId, severity,
                 "openssl", "3.0.1", "detail", List.of(), false, null, createdAt);
+    }
+
+    private static FindingView detailedView() {
+        return new FindingView(
+                FINDING_ID, SCAN_JOB_ID, "trivy", "CVE-2026-0001", Finding.Severity.HIGH,
+                "openssl", "3.0.1", "trivy text",
+                List.of(
+                        new FindingDescriptionSource("grype", "grype text"),
+                        new FindingDescriptionSource("trivy", "trivy text")),
+                false, null, NOW);
     }
 
     private static List<FindingView> fixture() {
@@ -34,6 +56,19 @@ class FindingToolsTest {
     @SuppressWarnings("unchecked")
     private static List<FindingView> findings(Map<String, Object> result) {
         return (List<FindingView>) result.get("findings");
+    }
+
+    /** Exposes the injected collaborators so the tool method can be exercised without a CDI container. */
+    private static final class TestableFindingTools extends FindingTools {
+        TestableFindingTools(TriageUseCase triage) {
+            this.triage = triage;
+            this.support = new McpToolSupport(mock(McpIdentityRegistry.class));
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> structured(ToolResponse response) {
+        return (Map<String, Object>) response.structuredContent();
     }
 
     @Test
@@ -81,5 +116,65 @@ class FindingToolsTest {
                 List.of(Finding.Severity.CRITICAL, Finding.Severity.HIGH,
                         Finding.Severity.HIGH, Finding.Severity.MEDIUM),
                 findings(result).stream().map(FindingView::severity).toList());
+    }
+
+    @Test
+    void detailExposesTheFindingAndItsSourcesWithoutUnavailableEnrichment() {
+        Map<String, Object> result = FindingTools.detail(FindingDetail.of(detailedView()));
+
+        assertEquals(FINDING_ID, result.get("findingId"));
+        assertEquals(SCAN_JOB_ID, result.get("scanJobId"));
+        assertEquals("CVE-2026-0001", result.get("vulnId"));
+        assertEquals("trivy text", result.get("detail"));
+        assertEquals(2, ((List<?>) result.get("sources")).size());
+        assertFalse(result.containsKey("cvss"));
+        assertFalse(result.containsKey("epss"));
+        assertFalse(result.containsKey("kev"));
+        assertFalse(result.containsKey("fixedVersion"));
+    }
+
+    @Test
+    void detailIncludesEnrichmentWhenItIsAvailable() {
+        FindingDetail detail = new FindingDetail(detailedView(), 9.8, 0.42, true, "3.0.2");
+
+        Map<String, Object> result = FindingTools.detail(detail);
+
+        assertEquals(9.8, result.get("cvss"));
+        assertEquals(0.42, result.get("epss"));
+        assertEquals(true, result.get("kev"));
+        assertEquals("3.0.2", result.get("fixedVersion"));
+    }
+
+    @Test
+    void getFindingDetailReturnsTheDetailForAKnownId() {
+        TriageUseCase triage = mock(TriageUseCase.class);
+        when(triage.findDetail(FINDING_ID)).thenReturn(Optional.of(FindingDetail.of(detailedView())));
+
+        ToolResponse response = new TestableFindingTools(triage)
+                .getFindingDetail(FINDING_ID.toString(), null);
+
+        assertFalse(response.isError());
+        assertEquals(FINDING_ID, structured(response).get("findingId"));
+    }
+
+    @Test
+    void getFindingDetailReportsAnUnknownId() {
+        TriageUseCase triage = mock(TriageUseCase.class);
+        when(triage.findDetail(FINDING_ID)).thenReturn(Optional.empty());
+
+        ToolResponse response = new TestableFindingTools(triage)
+                .getFindingDetail(FINDING_ID.toString(), null);
+
+        assertTrue(response.isError());
+        assertTrue(structured(response).get("error").toString().contains("Finding not found"));
+    }
+
+    @Test
+    void getFindingDetailRequiresAnId() {
+        ToolResponse response = new TestableFindingTools(mock(TriageUseCase.class))
+                .getFindingDetail(" ", null);
+
+        assertTrue(response.isError());
+        assertEquals("findingId is required", structured(response).get("error"));
     }
 }
