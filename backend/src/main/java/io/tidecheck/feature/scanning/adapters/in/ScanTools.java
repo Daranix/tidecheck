@@ -23,6 +23,7 @@ import io.tidecheck.feature.scanning.application.ScanHealth;
 import io.tidecheck.feature.scanning.application.ScanJobService;
 import io.tidecheck.feature.scanning.application.ScanSettingsService;
 import io.tidecheck.feature.scanning.domain.JobView;
+import io.tidecheck.feature.scanning.domain.ScanLogLevel;
 import io.tidecheck.feature.settings.domain.ScanSettingsView;
 import io.tidecheck.feature.scanning.application.ScanLogService;
 import io.tidecheck.feature.auth.domain.ApiScope;
@@ -262,11 +263,13 @@ public class ScanTools extends AbstractMcpTools {
         return summary;
     }
 
-    @Tool(name = "inspect_scan_logs", description = "Fetch scanner terminal logs and execution status for a scan job or the latest scan of an image.")
+    @Tool(name = "inspect_scan_logs", description = "Fetch scanner terminal logs and execution status for a scan job or the latest scan of an image. Supports offset reads, a tail of the most recent lines and a minimum level filter (INFO, WARN, ERROR).")
     ToolResponse inspectScanLogs(
             @ToolArg(required = false, description = "Optional scan job ID") String jobId,
             @ToolArg(required = false, description = "Optional image ID (resolves the latest job when jobId is omitted)") String imageId,
             @ToolArg(required = false, description = "Optional byte offset", defaultValue = "0") Integer offset,
+            @ToolArg(required = false, description = "Optional number of most recent lines to return; overrides offset") Integer tail,
+            @ToolArg(required = false, description = "Optional minimum level filter: INFO, WARN or ERROR") String level,
             McpConnection connection) {
         UUID parsedJobId = parseUuid(jobId);
         UUID parsedImageId = parseUuid(imageId);
@@ -291,7 +294,8 @@ public class ScanTools extends AbstractMcpTools {
             if (resolved == null) {
                 return Map.of("message", "No matching scan jobs found.");
             }
-            LogChunk chunk = logService.readFrom(resolved.id(), resolvedOffset);
+            LogChunk chunk = logService.read(resolved.id(), resolvedOffset, tail, level);
+            ScanLogLevel minimum = ScanLogLevel.parse(level);
             boolean finished = resolved.status() == ScanJob.Status.COMPLETED
                     || resolved.status() == ScanJob.Status.FAILED;
             Map<String, Object> result = new LinkedHashMap<>();
@@ -302,6 +306,8 @@ public class ScanTools extends AbstractMcpTools {
             result.put("status", resolved.status());
             result.put("offset", chunk.offset());
             result.put("content", chunk.content());
+            result.put("level", minimum == null ? null : minimum.name());
+            result.put("tail", tail);
             result.put("finished", finished);
             return result;
         });
