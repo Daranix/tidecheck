@@ -1,7 +1,10 @@
 package io.tidecheck.feature.dashboard.domain;
 
-import io.tidecheck.feature.scanning.domain.Severity;
+import io.tidecheck.domain.ScanJob;
+import io.tidecheck.feature.scanning.domain.JobView;
 import io.tidecheck.domain.Finding;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
@@ -47,6 +50,39 @@ public final class DashboardAggregates {
                     finding.imageId(), finding.vulnId(), finding.component()));
         }
         return distinct.size();
+    }
+
+    /**
+     * Finished jobs (completed or failed, with a {@code finishedAt}) at or after the cutoff.
+     * The boundary instant itself is inside the window.
+     */
+    public static List<JobView> finishedWithinWindow(List<JobView> jobs, Instant since) {
+        if (jobs == null || since == null) {
+            return List.of();
+        }
+        List<JobView> window = new ArrayList<>(jobs.size());
+        for (JobView job : jobs) {
+            if (job == null || job.finishedAt() == null || job.finishedAt().isBefore(since)) {
+                continue;
+            }
+            if (job.status() == ScanJob.Status.COMPLETED || job.status() == ScanJob.Status.FAILED) {
+                window.add(job);
+            }
+        }
+        return List.copyOf(window);
+    }
+
+    /** Success rate over finished jobs: a partial or failed job counts as finished, not as success. */
+    public static int successRate(List<JobView> finishedJobs) {
+        if (finishedJobs == null || finishedJobs.isEmpty()) {
+            return 0;
+        }
+        long succeeded = finishedJobs.stream()
+                .filter(job -> job != null
+                        && job.status() == ScanJob.Status.COMPLETED
+                        && !job.partial())
+                .count();
+        return (int) Math.round((succeeded * 100.0) / finishedJobs.size());
     }
 
     private record CurrentFindingKey(UUID imageId, String vulnId, String component) {

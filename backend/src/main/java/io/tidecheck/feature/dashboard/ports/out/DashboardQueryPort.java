@@ -2,8 +2,9 @@ package io.tidecheck.feature.dashboard.ports.out;
 
 import io.tidecheck.domain.Finding;
 import io.tidecheck.feature.dashboard.domain.CurrentFindings;
+import io.tidecheck.feature.dashboard.domain.FinishedWindow;
 import io.tidecheck.feature.scanning.domain.JobView;
-import io.tidecheck.feature.scanning.domain.ScannerOutcomes;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -26,6 +27,6 @@ public interface DashboardQueryPort {
 
     List<JobView> recentJobs(int limit);
 
-    /** Per-scanner outcomes of the recent jobs, derived from each job's raw report. */
-    List<ScannerOutcomes.Entry> recentScannerOutcomes(int limit);
+    /** Finished jobs with {@code finishedAt} at or after the cutoff, plus their scanner outcomes. */
+    FinishedWindow finishedSince(Instant since);
 }

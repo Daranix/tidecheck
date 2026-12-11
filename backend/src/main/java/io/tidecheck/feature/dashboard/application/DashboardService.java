@@ -7,6 +7,7 @@ import io.tidecheck.domain.ScanJob;
 import io.tidecheck.feature.dashboard.domain.DashboardAggregates;
 import io.tidecheck.feature.dashboard.domain.DashboardCharts;
 import io.tidecheck.feature.dashboard.domain.DashboardView;
+import io.tidecheck.feature.dashboard.domain.FinishedWindow;
 import io.tidecheck.feature.dashboard.domain.ScanStatusBreakdown;
 import io.tidecheck.feature.dashboard.domain.ScannerActivity;
 import io.tidecheck.feature.dashboard.domain.SeverityBreakdown;
@@ -17,6 +18,8 @@ import io.tidecheck.feature.scanning.domain.JobView;
 import io.tidecheck.feature.scanning.domain.ScannerOutcomes;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
@@ -44,10 +47,19 @@ public class DashboardService {
     public DashboardView summary() {
         Map<Finding.Severity, Long> bySeverity = queries.openFindingsBySeverity();
         List<JobView> recentViews = queries.recentJobs(5);
+        Instant since = Instant.now().minus(24, ChronoUnit.HOURS);
+        FinishedWindow window = queries.finishedSince(since);
+        List<JobView> finishedInWindow = DashboardAggregates.finishedWithinWindow(window.jobs(), since);
+
+        // The status slices stay a sample of the most recent jobs; the headline success
+        // rate and the scanner activity use the complete finished window instead.
+        ScanStatusBreakdown scanStatus = withSuccessRate(
+                buildScanStatusBreakdown(recentViews),
+                DashboardAggregates.successRate(finishedInWindow));
         DashboardCharts charts = new DashboardCharts(
                 buildSeverityBreakdown(bySeverity),
-                buildScanStatusBreakdown(recentViews),
-                buildScannerActivity(queries.recentScannerOutcomes(5)));
+                scanStatus,
+                buildScannerActivity(window.scannerOutcomes()));
 
         return new DashboardView(
                 queries.activeImages(),
@@ -112,6 +124,11 @@ public class DashboardService {
                 + counts.getOrDefault(ScanJob.Status.FAILED.name(), 0L);
         int successRate = finished > 0 ? (int) Math.round((succeeded * 100.0) / finished) : 0;
         return new ScanStatusBreakdown(total, successRate, List.copyOf(slices));
+    }
+
+    /** Keeps the sampled status slices but reports the success rate of the full window. */
+    static ScanStatusBreakdown withSuccessRate(ScanStatusBreakdown breakdown, int successRate) {
+        return new ScanStatusBreakdown(breakdown.total(), successRate, breakdown.slices());
     }
 
     static List<ScannerActivity> buildScannerActivity(List<ScannerOutcomes.Entry> outcomes) {

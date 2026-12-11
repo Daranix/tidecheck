@@ -9,6 +9,7 @@ import io.tidecheck.domain.UuidValues;
 import io.tidecheck.feature.dashboard.domain.CurrentFinding;
 import io.tidecheck.feature.dashboard.domain.CurrentFindings;
 import io.tidecheck.feature.dashboard.domain.DashboardAggregates;
+import io.tidecheck.feature.dashboard.domain.FinishedWindow;
 import io.tidecheck.feature.dashboard.ports.out.DashboardQueryPort;
 import io.tidecheck.mapper.EntityMapper;
 import io.tidecheck.feature.scanning.application.RawScanReport;
@@ -115,13 +116,21 @@ public class PanacheDashboardRepository implements DashboardQueryPort {
     }
 
     @Override
-    public List<ScannerOutcomes.Entry> recentScannerOutcomes(int limit) {
-        List<ScannerOutcomes.Entry> entries = new ArrayList<>();
-        for (ScanJob job : jobService.recent(limit)) {
-            entries.addAll(ScannerOutcomes.from(job.scanners, job.status,
+    public FinishedWindow finishedSince(Instant since) {
+        List<ScanJob> finished = ScanJob.find(
+                "finishedAt >= ?1 and (status = ?2 or status = ?3)",
+                since, ScanJob.Status.COMPLETED, ScanJob.Status.FAILED)
+                .list();
+        Map<UUID, String> imageReferences = jobService.imageReferencesFor(finished);
+        List<JobView> jobs = finished.stream()
+                .map(job -> mapper.toJobView(job, imageReferences.get(job.imageId)))
+                .toList();
+        List<ScannerOutcomes.Entry> outcomes = new ArrayList<>();
+        for (ScanJob job : finished) {
+            outcomes.addAll(ScannerOutcomes.from(job.scanners, job.status,
                     RawScanReport.parse(job.rawReport, json)));
         }
-        return List.copyOf(entries);
+        return new FinishedWindow(jobs, List.copyOf(outcomes));
     }
 
 }
