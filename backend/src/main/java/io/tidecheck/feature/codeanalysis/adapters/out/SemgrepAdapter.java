@@ -109,19 +109,25 @@ public class SemgrepAdapter implements StaticAnalyzerPort {
         if (startLine == 0 || endLine == 0 || message == null) {
             return null;
         }
-        String filePath = relativePath(rawPath, sourceRoot);
-        if (filePath == null) {
+        String relative = relativePath(rawPath, sourceRoot);
+        if (relative == null) {
             return null;
         }
+        boolean pathTruncated = relative.length() > MAX_TEXT_LENGTH;
+        Snippet snippet = codeSnippet(
+                extra, sourceRoot, relative, startLine, Math.max(startLine, endLine));
+        boolean snippetTruncated = snippet != null
+                && (snippet.truncated() || snippet.text().length() > MAX_TEXT_LENGTH);
 
         return new AnalyzerFinding(
                 cap(ruleId),
                 normalizeSeverity(text(extra.get("severity"))),
-                filePath,
+                cap(relative),
                 startLine,
                 Math.max(startLine, endLine),
                 cap(message),
-                codeSnippet(extra, sourceRoot, filePath, startLine, Math.max(startLine, endLine)));
+                snippet == null ? null : cap(snippet.text()),
+                pathTruncated || snippetTruncated);
     }
 
     /**
@@ -130,17 +136,20 @@ public class SemgrepAdapter implements StaticAnalyzerPort {
      * AnalyzerFinding without a Semgrep account. The file is inside the checkout we just scanned, so reading
      * the range is reliable and keeps working offline.
      */
-    private static String codeSnippet(
+    private static Snippet codeSnippet(
             JsonNode extra, Path sourceRoot, String filePath, int startLine, int endLine) {
-        String fromSource = readLines(sourceRoot, filePath, startLine, endLine);
+        Snippet fromSource = readLines(sourceRoot, filePath, startLine, endLine);
         if (fromSource != null) {
-            return cap(fromSource);
+            return fromSource;
         }
         String reported = text(extra.get("lines"));
-        return REDACTED_SNIPPET.equals(reported) ? null : cap(reported);
+        if (reported == null || REDACTED_SNIPPET.equals(reported)) {
+            return null;
+        }
+        return new Snippet(reported, reported.length() > MAX_TEXT_LENGTH);
     }
 
-    private static String readLines(Path sourceRoot, String filePath, int startLine, int endLine) {
+    private static Snippet readLines(Path sourceRoot, String filePath, int startLine, int endLine) {
         if (filePath == null || startLine <= 0) {
             return null;
         }
@@ -149,6 +158,7 @@ public class SemgrepAdapter implements StaticAnalyzerPort {
             return null;
         }
         StringBuilder snippet = new StringBuilder();
+        boolean truncated = false;
         int lineNumber = 0;
         try (BufferedReader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
             String line;
@@ -162,13 +172,14 @@ public class SemgrepAdapter implements StaticAnalyzerPort {
                 }
                 snippet.append(line);
                 if (snippet.length() >= MAX_TEXT_LENGTH) {
+                    truncated = true;
                     break;
                 }
             }
         } catch (IOException | RuntimeException exception) {
             return null;
         }
-        return snippet.isEmpty() ? null : snippet.toString();
+        return snippet.isEmpty() ? null : new Snippet(snippet.toString(), truncated);
     }
 
     private static int positiveLine(JsonNode value) {
@@ -193,7 +204,7 @@ public class SemgrepAdapter implements StaticAnalyzerPort {
                 return null;
             }
             String relative = sourceRoot.relativize(resolved).toString().replace('\\', '/');
-            return relative.isBlank() ? null : cap(relative);
+            return relative.isBlank() ? null : relative;
         } catch (RuntimeException exception) {
             return null;
         }
@@ -214,8 +225,13 @@ public class SemgrepAdapter implements StaticAnalyzerPort {
     }
 
     private static String cap(String value) {
-        return value == null || value.length() <= MAX_TEXT_LENGTH
-                ? value
-                : value.substring(0, MAX_TEXT_LENGTH);
+        if (value == null || value.length() <= MAX_TEXT_LENGTH) {
+            return value;
+        }
+        return value.substring(0, MAX_TEXT_LENGTH - 1) + "…";
+    }
+
+    /** A snippet plus whether it was cut before the matched range ended. */
+    private record Snippet(String text, boolean truncated) {
     }
 }
