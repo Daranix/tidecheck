@@ -40,7 +40,7 @@ class ScanExecutorTest {
     private final ObjectMapper mapper = new ObjectMapper();
     private ScannerRegistry registry;
     private ScanJobService jobService;
-    private FindingService findingService;
+    private FindingsWriter findingsWriter;
     private ImageService imageService;
     private ScanLogService logService;
     private ScanExecutor executor;
@@ -49,13 +49,13 @@ class ScanExecutorTest {
     void setUp() {
         registry = mock(ScannerRegistry.class);
         jobService = mock(ScanJobService.class);
-        findingService = mock(FindingService.class);
+        findingsWriter = mock(FindingsWriter.class);
         imageService = mock(ImageService.class);
         logService = mock(ScanLogService.class);
         executor = new ScanExecutor(
                 registry,
                 jobService,
-                findingService,
+                findingsWriter,
                 imageService,
                 logService,
                 mapper,
@@ -73,7 +73,7 @@ class ScanExecutorTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<NormalizedFinding>> findings = ArgumentCaptor.forClass(List.class);
-        verify(findingService).persist(eq(JOB_ID), findings.capture());
+        verify(findingsWriter).persist(eq(JOB_ID), findings.capture());
         assertEquals(1, findings.getValue().size());
         assertEquals("CVE-1", findings.getValue().getFirst().vulnId());
 
@@ -136,7 +136,7 @@ class ScanExecutorTest {
 
         verify(jobService).finish(eq(JOB_ID), org.mockito.ArgumentMatchers.any(byte[].class), eq(false),
                 org.mockito.ArgumentMatchers.anyList(), eq(false));
-        verify(findingService).persist(eq(JOB_ID), org.mockito.ArgumentMatchers.anyList());
+        verify(findingsWriter).persist(eq(JOB_ID), org.mockito.ArgumentMatchers.anyList());
     }
 
     @Test
@@ -146,7 +146,7 @@ class ScanExecutorTest {
 
         executor.processQueuedJobs();
 
-        verify(findingService, never()).persist(eq(JOB_ID), anyList());
+        verify(findingsWriter, never()).persist(eq(JOB_ID), anyList());
         verify(jobService).finish(eq(JOB_ID), org.mockito.ArgumentMatchers.any(byte[].class), eq(false),
                 eq(List.of("image not found")), eq(false));
     }
@@ -170,7 +170,7 @@ class ScanExecutorTest {
         when(jobService.claimQueued(5)).thenReturn(List.of(job(List.of("trivy"))), List.of());
         when(registry.get("trivy")).thenReturn(Optional.of(scannerWithFindings("trivy", 2)));
         doThrow(new IllegalStateException("database is locked"))
-                .when(findingService).persist(eq(JOB_ID), anyList());
+                .when(findingsWriter).persist(eq(JOB_ID), anyList());
 
         executor.processQueuedJobs();
 
@@ -188,7 +188,7 @@ class ScanExecutorTest {
         when(jobService.claimQueued(5)).thenReturn(List.of(job(List.of("trivy"))), List.of());
         when(registry.get("trivy")).thenReturn(Optional.of(scannerWithFindings("trivy", 1)));
         doThrow(new IllegalStateException("database is locked"))
-                .when(findingService).persist(eq(JOB_ID), anyList());
+                .when(findingsWriter).persist(eq(JOB_ID), anyList());
         doThrow(new IllegalStateException("log disk full"))
                 .when(logService).append(eq(JOB_ID), startsWith("ERROR:"));
 
@@ -203,7 +203,7 @@ class ScanExecutorTest {
 
         assertEquals(0, executor.processQueuedJobs());
 
-        verify(findingService, never()).persist(org.mockito.ArgumentMatchers.any(), anyList());
+        verify(findingsWriter, never()).persist(org.mockito.ArgumentMatchers.any(), anyList());
         verify(imageService, never()).findEntity(org.mockito.ArgumentMatchers.any());
     }
 
