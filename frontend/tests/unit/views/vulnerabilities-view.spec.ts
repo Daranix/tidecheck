@@ -336,7 +336,7 @@ describe('VulnerabilitiesView', () => {
     await historyButton!.trigger('click')
     await flushPromises()
 
-    expect(mockedApiFetch).toHaveBeenCalledWith('/scans?imageId=1&limit=100', {
+    expect(mockedApiFetch).toHaveBeenCalledWith('/scans?imageId=1', {
       signal: expect.any(AbortSignal),
     })
     expect(document.body.textContent).toContain('Scan failed')

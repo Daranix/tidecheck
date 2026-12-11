@@ -5,8 +5,6 @@ import { normalizePageView, type ImageScanOverviewView, type JobView, type PageV
 import { useAsyncData } from '@/composables/useAsyncData'
 import { buildListQueryString, type ListQueryParams } from '@/lib/imageSort'
 
-export const HISTORY_LIMIT = 100
-
 export const useScansStore = defineStore('scans', () => {
   const overviewParams = shallowRef<ListQueryParams>({})
 
@@ -34,13 +32,13 @@ export const useScansStore = defineStore('scans', () => {
     ({ signal }, id, params) => {
       const extra = buildListQueryString(params).replace(/^\?/, '&')
       return apiFetch<PageView<JobView> | JobView[]>(
-        `/scans?imageId=${id}&limit=${HISTORY_LIMIT}${extra}`,
+        `/scans?imageId=${id}${extra}`,
         { signal },
       )
     },
     {
-      default: () => normalizePageView<JobView>(null, HISTORY_LIMIT),
-      transform: (raw) => normalizePageView(raw, HISTORY_LIMIT),
+      default: () => normalizePageView<JobView>(null),
+      transform: (raw) => normalizePageView(raw),
       immediate: false,
       resetOnExecute: true,
     },
