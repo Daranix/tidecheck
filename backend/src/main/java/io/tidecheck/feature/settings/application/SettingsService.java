@@ -8,6 +8,7 @@ import io.tidecheck.feature.settings.domain.AppSettingsView;
 import io.tidecheck.feature.settings.domain.CapabilitiesView;
 import io.tidecheck.feature.settings.domain.AiProviderSettingsView;
 import io.tidecheck.feature.settings.domain.GeneralSettingsView;
+import io.tidecheck.feature.settings.domain.ScanSettingsUpdate;
 import io.tidecheck.feature.scanning.ports.out.Scanner;
 import io.tidecheck.feature.settings.ports.out.SettingsStore;
 import io.tidecheck.feature.settings.domain.SettingKey;
@@ -33,6 +34,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 /**
  * Owns persisted application settings backed by the closed {@link SettingKey} registry.
@@ -48,11 +50,19 @@ public class SettingsService {
     private static final int MAX_FOOTER_NOTE = 240;
     private static final int MAX_LOGO_BYTES = 256 * 1024;
 
+    public static final int MIN_SCAN_CONCURRENCY = 1;
+    public static final int MAX_SCAN_CONCURRENCY = 32;
+
     private final SettingsStore store;
+    private final int scanConcurrencyDefault;
 
     @Inject
-    public SettingsService(SettingsStore store) {
+    public SettingsService(
+            SettingsStore store,
+            @ConfigProperty(name = "tidecheck.scan.max-concurrent-jobs", defaultValue = "5")
+                    int scanConcurrencyDefault) {
         this.store = Objects.requireNonNull(store, "store must not be null");
+        this.scanConcurrencyDefault = scanConcurrencyDefault;
     }
 
     public AppSettingsView read() {
@@ -117,6 +127,53 @@ public class SettingsService {
         String effectiveActor = normalizeActor(actor);
         upsert(SettingKey.SCAN_DEFAULT_SCANNERS, String.join(",", scanners), now, effectiveActor);
         return read();
+    }
+
+    /**
+     * Effective scan worker concurrency. The stored override wins over the
+     * {@code tidecheck.scan.max-concurrent-jobs} environment default, and the value is
+     * resolved on every call so a settings change applies without a restart.
+     */
+    @Transactional
+    public int scanConcurrency() {
+        String raw = store.findByKey(SettingKey.SCAN_MAX_CONCURRENT_JOBS.key())
+                .map(setting -> setting.settingValue)
+                .orElse(null);
+        return resolveScanConcurrency(raw);
+    }
+
+    @Transactional
+    public int updateScanConcurrency(ScanSettingsUpdate request, String actor) {
+        Integer requested = request == null ? null : request.maxConcurrentScans();
+        if (requested == null
+                || requested < MIN_SCAN_CONCURRENCY
+                || requested > MAX_SCAN_CONCURRENCY) {
+            String message = "Scan concurrency must be between "
+                    + MIN_SCAN_CONCURRENCY + " and " + MAX_SCAN_CONCURRENCY;
+            throw new FieldValidationException(message, Map.of("maxConcurrentScans", message));
+        }
+        upsert(
+                SettingKey.SCAN_MAX_CONCURRENT_JOBS,
+                Integer.toString(requested),
+                Instant.now(),
+                normalizeActor(actor));
+        return requested;
+    }
+
+    private int resolveScanConcurrency(String raw) {
+        int fallback = clampScanConcurrency(scanConcurrencyDefault);
+        if (raw == null || raw.isBlank()) {
+            return fallback;
+        }
+        try {
+            return clampScanConcurrency(Integer.parseInt(raw.trim()));
+        } catch (NumberFormatException ignored) {
+            return fallback;
+        }
+    }
+
+    private static int clampScanConcurrency(int value) {
+        return Math.max(MIN_SCAN_CONCURRENCY, Math.min(MAX_SCAN_CONCURRENCY, value));
     }
 
     @Transactional

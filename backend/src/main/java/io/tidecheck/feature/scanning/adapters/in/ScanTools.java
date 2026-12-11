@@ -17,7 +17,9 @@ import io.tidecheck.feature.mcp.application.AbstractMcpTools;
 import io.tidecheck.feature.mcp.application.FindingSummary;
 import io.tidecheck.feature.mcp.domain.ProgressEvent;
 import io.tidecheck.feature.scanning.application.ScanJobService;
+import io.tidecheck.feature.scanning.application.ScanSettingsService;
 import io.tidecheck.feature.scanning.domain.JobView;
+import io.tidecheck.feature.settings.domain.ScanSettingsView;
 import io.tidecheck.feature.scanning.application.ScanLogService;
 import io.tidecheck.feature.auth.domain.ApiScope;
 import io.tidecheck.feature.triage.application.TriageUseCase;
@@ -46,6 +48,9 @@ public class ScanTools extends AbstractMcpTools {
 
     @Inject
     ScanLogService logService;
+
+    @Inject
+    ScanSettingsService scanSettingsService;
 
     @Inject
     TriageUseCase triage;
@@ -157,6 +162,29 @@ public class ScanTools extends AbstractMcpTools {
             result.put("finished", finished);
             return result;
         });
+    }
+
+    @Tool(name = "get_scan_settings", description = "Read the effective scan worker concurrency and the pending/running scan queue.")
+    ToolResponse getScanSettings(McpConnection connection) {
+        return execute(connection, ApiScope.MCP_READ,
+                () -> scanSettingsResult(scanSettingsService.read()));
+    }
+
+    @Tool(name = "update_scan_settings", description = "Change how many scan jobs run in parallel (1-32) without restarting Tidecheck.")
+    ToolResponse updateScanSettings(
+            @ToolArg(required = false, description = "Max concurrent scan workers (1-32)") Integer maxConcurrentScans,
+            McpConnection connection) {
+        return execute(connection, ApiScope.MCP_SCAN,
+                () -> scanSettingsResult(scanSettingsService.update(
+                        maxConcurrentScans, support.actor(connection))));
+    }
+
+    private static Map<String, Object> scanSettingsResult(ScanSettingsView view) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("maxConcurrentScans", view.maxConcurrentScans());
+        result.put("pendingScans", view.pendingScans());
+        result.put("runningScans", view.runningScans());
+        return result;
     }
 
     private Map<String, Object> trigger(

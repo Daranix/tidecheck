@@ -5,6 +5,8 @@ import java.util.Optional;
 /** Closed registry of keys persisted in {@code app_settings}. */
 public enum SettingKey {
     SCAN_DEFAULT_SCANNERS("scan.defaultScanners", "trivy,grype"),
+    /** Blank means "no override": the {@code tidecheck.scan.max-concurrent-jobs} environment default applies. */
+    SCAN_MAX_CONCURRENT_JOBS("scan.maxConcurrentJobs", ""),
     AI_PROVIDER_MODE("ai.provider.mode", "none"),
     AI_PROVIDER_ENDPOINT("ai.provider.endpoint", ""),
     AI_PROVIDER_MODEL_ID("ai.provider.modelId", ""),

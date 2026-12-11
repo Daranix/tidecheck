@@ -19,7 +19,6 @@ import io.tidecheck.feature.scanning.ports.out.Scanner;
 import io.tidecheck.feature.scanning.ports.out.ScannerResolver;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import org.eclipse.microprofile.config.inject.ConfigProperty;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -41,18 +40,7 @@ public class ScanExecutor {
     private final ScanLogService logService;
     private final ObjectMapper mapper;
     private final CredentialCipher cipher;
-    private final int maxConcurrentJobs;
-
-    public ScanExecutor(
-            ScannerResolver registry,
-            ScanJobService jobService,
-            FindingsWriter findingsWriter,
-            ImageService imageService,
-            ScanLogService logService,
-            ObjectMapper mapper,
-            CredentialCipher cipher) {
-        this(registry, jobService, findingsWriter, imageService, logService, mapper, cipher, 5);
-    }
+    private final ScanSettingsService scanSettings;
 
     @Inject
     public ScanExecutor(
@@ -63,8 +51,7 @@ public class ScanExecutor {
             ScanLogService logService,
             ObjectMapper mapper,
             CredentialCipher cipher,
-            @ConfigProperty(name = "tidecheck.scan.max-concurrent-jobs", defaultValue = "5")
-                    int maxConcurrentJobs) {
+            ScanSettingsService scanSettings) {
         this.registry = registry;
         this.jobService = jobService;
         this.findingsWriter = findingsWriter;
@@ -72,12 +59,14 @@ public class ScanExecutor {
         this.logService = logService;
         this.mapper = mapper;
         this.cipher = cipher;
-        this.maxConcurrentJobs = Math.max(1, maxConcurrentJobs);
+        this.scanSettings = scanSettings;
     }
 
     public int processQueuedJobs() {
         int totalProcessed = 0;
         while (true) {
+            // Re-read every cycle: a settings change applies without a restart.
+            int maxConcurrentJobs = Math.max(1, scanSettings.effectiveConcurrency());
             List<ScanJob> jobs = jobService.claimQueued(maxConcurrentJobs);
             if (jobs.isEmpty()) {
                 return totalProcessed;

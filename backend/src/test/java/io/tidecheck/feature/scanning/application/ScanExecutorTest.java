@@ -44,6 +44,7 @@ class ScanExecutorTest {
     private FindingsWriter findingsWriter;
     private ImageService imageService;
     private ScanLogService logService;
+    private ScanSettingsService scanSettings;
     private ScanExecutor executor;
 
     @BeforeEach
@@ -53,6 +54,8 @@ class ScanExecutorTest {
         findingsWriter = mock(FindingsWriter.class);
         imageService = mock(ImageService.class);
         logService = mock(ScanLogService.class);
+        scanSettings = mock(ScanSettingsService.class);
+        when(scanSettings.effectiveConcurrency()).thenReturn(5);
         executor = new ScanExecutor(
                 registry,
                 jobService,
@@ -60,7 +63,8 @@ class ScanExecutorTest {
                 imageService,
                 logService,
                 mapper,
-                mock(io.tidecheck.crypto.CredentialCipher.class));
+                mock(io.tidecheck.crypto.CredentialCipher.class),
+                scanSettings);
     }
 
     @Test
@@ -206,6 +210,19 @@ class ScanExecutorTest {
 
         verify(findingsWriter, never()).persist(org.mockito.ArgumentMatchers.any(), anyList());
         verify(imageService, never()).findEntity(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void reReadsTheConcurrencySettingOnEverySchedulingCycle() {
+        when(imageService.findEntity(IMAGE_ID)).thenReturn(Optional.empty());
+        when(scanSettings.effectiveConcurrency()).thenReturn(3, 1);
+        when(jobService.claimQueued(3)).thenReturn(List.of(job(List.of("trivy"))));
+        when(jobService.claimQueued(1)).thenReturn(List.of());
+
+        assertEquals(1, executor.processQueuedJobs());
+
+        verify(jobService).claimQueued(3);
+        verify(jobService).claimQueued(1);
     }
 
     private static ScanJob job(List<String> scanners) {
