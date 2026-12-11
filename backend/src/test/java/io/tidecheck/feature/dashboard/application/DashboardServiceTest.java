@@ -1,10 +1,14 @@
 package io.tidecheck.feature.dashboard.application;
 
 import java.util.UUID;
+import io.tidecheck.feature.dashboard.domain.CurrentFinding;
+import io.tidecheck.feature.dashboard.domain.CurrentFindings;
 import io.tidecheck.feature.dashboard.domain.DashboardAggregates;
+import io.tidecheck.feature.dashboard.domain.DashboardView;
 import io.tidecheck.feature.dashboard.domain.ScanStatusBreakdown;
 import io.tidecheck.feature.dashboard.domain.ScannerActivity;
 import io.tidecheck.feature.dashboard.domain.SeverityBreakdown;
+import io.tidecheck.feature.dashboard.ports.out.DashboardQueryPort;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -191,5 +195,122 @@ class DashboardServiceTest {
     @Test
     void scannerActivityOfNoJobsIsEmpty() {
         assertTrue(DashboardService.buildScannerActivity(List.of()).isEmpty());
+    }
+
+    private static DashboardQueryPort port(long rawOpenFindings, CurrentFindings currentFindings) {
+        return new DashboardQueryPort() {
+            @Override
+            public Map<Finding.Severity, Long> openFindingsBySeverity() {
+                return Map.of();
+            }
+
+            @Override
+            public long activeImages() {
+                return 0;
+            }
+
+            @Override
+            public long openFindings() {
+                return rawOpenFindings;
+            }
+
+            @Override
+            public long criticalOpenFindings() {
+                return 0;
+            }
+
+            @Override
+            public long scansLast24Hours() {
+                return 0;
+            }
+
+            @Override
+            public List<JobView> recentJobs(int limit) {
+                return List.of();
+            }
+
+            @Override
+            public List<ScannerOutcomes.Entry> recentScannerOutcomes(int limit) {
+                return List.of();
+            }
+
+            @Override
+            public CurrentFindings currentFindings() {
+                return currentFindings;
+            }
+        };
+    }
+
+    @Test
+    void summaryExposesRawRowTotalAndDistinctCurrentFindings() {
+        UUID image = UUID.randomUUID();
+        UUID supersededScan = UUID.randomUUID();
+        UUID latestScan = UUID.randomUUID();
+        CurrentFindings current = new CurrentFindings(
+                Map.of(image, latestScan),
+                List.of(
+                        new CurrentFinding(image, supersededScan, "CVE-2026-1234", "openssl"),
+                        new CurrentFinding(image, latestScan, "CVE-2026-1234", "openssl")));
+
+        DashboardView view = new DashboardService(port(2, current)).summary();
+
+        // The same CVE appears in two scan rows: the raw total counts both.
+        assertEquals(2, view.openFindings());
+        // ...but only one distinct vulnerability is current for that image.
+        assertEquals(1, view.currentFindings());
+    }
+
+    @Test
+    void currentFindingsIgnoresFindingsFromSupersededScans() {
+        UUID image = UUID.randomUUID();
+        UUID supersededScan = UUID.randomUUID();
+        UUID latestScan = UUID.randomUUID();
+        CurrentFindings current = new CurrentFindings(
+                Map.of(image, latestScan),
+                List.of(
+                        new CurrentFinding(image, supersededScan, "CVE-2026-0001", "liba"),
+                        new CurrentFinding(image, latestScan, "CVE-2026-0002", "libb")));
+
+        long distinct = DashboardAggregates.distinctCurrentFindings(current);
+
+        assertEquals(1, distinct);
+    }
+
+    @Test
+    void currentFindingsCountsTheSameCveOnDifferentImagesSeparately() {
+        UUID firstImage = UUID.randomUUID();
+        UUID secondImage = UUID.randomUUID();
+        UUID firstScan = UUID.randomUUID();
+        UUID secondScan = UUID.randomUUID();
+        CurrentFindings current = new CurrentFindings(
+                Map.of(firstImage, firstScan, secondImage, secondScan),
+                List.of(
+                        new CurrentFinding(firstImage, firstScan, "CVE-2026-1234", "openssl"),
+                        new CurrentFinding(secondImage, secondScan, "CVE-2026-1234", "openssl")));
+
+        long distinct = DashboardAggregates.distinctCurrentFindings(current);
+
+        assertEquals(2, distinct);
+    }
+
+    @Test
+    void currentFindingsKeepsDifferentComponentsOfTheSameCve() {
+        UUID image = UUID.randomUUID();
+        UUID scan = UUID.randomUUID();
+        CurrentFindings current = new CurrentFindings(
+                Map.of(image, scan),
+                List.of(
+                        new CurrentFinding(image, scan, "CVE-2026-1234", "openssl"),
+                        new CurrentFinding(image, scan, "CVE-2026-1234", "libcurl")));
+
+        long distinct = DashboardAggregates.distinctCurrentFindings(current);
+
+        assertEquals(2, distinct);
+    }
+
+    @Test
+    void currentFindingsWithoutDataIsZero() {
+        assertEquals(0, DashboardAggregates.distinctCurrentFindings(new CurrentFindings(Map.of(), List.of())));
+        assertEquals(0, DashboardAggregates.distinctCurrentFindings(null));
     }
 }

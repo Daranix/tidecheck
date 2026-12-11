@@ -4,6 +4,7 @@ import io.tidecheck.feature.scanning.domain.Severity;
 import io.tidecheck.feature.scanning.ports.out.Scanner;
 import io.tidecheck.domain.Finding;
 import io.tidecheck.domain.ScanJob;
+import io.tidecheck.feature.dashboard.domain.DashboardAggregates;
 import io.tidecheck.feature.dashboard.domain.DashboardCharts;
 import io.tidecheck.feature.dashboard.domain.DashboardView;
 import io.tidecheck.feature.dashboard.domain.ScanStatusBreakdown;
@@ -51,6 +52,7 @@ public class DashboardService {
         return new DashboardView(
                 queries.activeImages(),
                 queries.openFindings(),
+                DashboardAggregates.distinctCurrentFindings(queries.currentFindings()),
                 queries.criticalOpenFindings(),
                 queries.scansLast24Hours(),
                 bySeverity,

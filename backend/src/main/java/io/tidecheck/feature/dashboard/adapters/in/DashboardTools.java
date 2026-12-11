@@ -19,7 +19,9 @@ public class DashboardTools extends AbstractMcpTools {
     @Inject
     DashboardService dashboardService;
 
-    @Tool(name = "get_dashboard_summary", description = "Get Tidecheck overview metrics: active images, open/critical findings, severity counts, and recent scan jobs.")
+    @Tool(name = "get_dashboard_summary", description = "Get Tidecheck overview metrics: active images, findings, severity counts, and recent scan jobs. "
+            + "`openFindings` is the raw finding row total (the same vulnerability repeats across scans); "
+            + "`currentFindings` is the distinct current count (latest completed scan per image, deduplicated by image + vulnId + component).")
     ToolResponse getDashboardSummary(McpConnection connection) {
         return execute(connection, ApiScope.MCP_READ, () ->
                 Map.of("summary", QuarkusTransaction.requiringNew().call(dashboardService::summary)));
