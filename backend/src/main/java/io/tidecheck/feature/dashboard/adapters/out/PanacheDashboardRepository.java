@@ -11,10 +11,10 @@ import io.tidecheck.feature.dashboard.domain.CurrentFindings;
 import io.tidecheck.feature.dashboard.domain.DashboardAggregates;
 import io.tidecheck.feature.dashboard.ports.out.DashboardQueryPort;
 import io.tidecheck.mapper.EntityMapper;
+import io.tidecheck.feature.scanning.application.RawScanReport;
 import io.tidecheck.feature.scanning.application.ScanJobService;
 import io.tidecheck.feature.scanning.domain.JobView;
 import io.tidecheck.feature.scanning.domain.ScannerOutcomes;
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -118,20 +118,10 @@ public class PanacheDashboardRepository implements DashboardQueryPort {
     public List<ScannerOutcomes.Entry> recentScannerOutcomes(int limit) {
         List<ScannerOutcomes.Entry> entries = new ArrayList<>();
         for (ScanJob job : jobService.recent(limit)) {
-            entries.addAll(ScannerOutcomes.from(job.scanners, job.status, parse(job.rawReport)));
+            entries.addAll(ScannerOutcomes.from(job.scanners, job.status,
+                    RawScanReport.parse(job.rawReport, json)));
         }
         return List.copyOf(entries);
     }
 
-    private JsonNode parse(byte[] rawReport) {
-        if (rawReport == null || rawReport.length == 0) {
-            return null;
-        }
-        try {
-            return json.readTree(rawReport);
-        } catch (Exception exception) {
-            // A malformed raw report must not break the dashboard; fall back to job status.
-            return null;
-        }
-    }
 }

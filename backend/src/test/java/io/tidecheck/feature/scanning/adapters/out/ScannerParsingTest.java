@@ -144,6 +144,37 @@ class ScannerParsingTest {
     }
 
     @Test
+    void nonZeroExitWithPartialJsonIsAFailure() {
+        String partial = """
+                {"Results":[{"Target":"app","Vulnerabilities":[
+                  {"VulnerabilityID":"CVE-1","Severity":"HIGH","PkgName":"openssl"}]}]}
+                """;
+        ScannerProcess failing = (executable, arguments) -> new ProcessResult(
+                1, partial.getBytes(StandardCharsets.UTF_8),
+                "unable to fetch layer".getBytes(StandardCharsets.UTF_8));
+        TrivyAdapter adapter = new TrivyAdapter(failing, new ObjectMapper());
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () -> adapter.scan(TARGET));
+
+        assertTrue(ex.getMessage().contains("exit code 1"));
+        assertTrue(ex.getMessage().contains("unable to fetch layer"));
+    }
+
+    @Test
+    void zeroExitWithJsonParsesFindings() {
+        String json = """
+                {"Results":[{"Target":"app","Vulnerabilities":[
+                  {"VulnerabilityID":"CVE-1","Severity":"HIGH","PkgName":"openssl"}]}]}
+                """;
+        TrivyAdapter adapter = new TrivyAdapter(process(json), new ObjectMapper());
+
+        ScanReport report = adapter.scan(TARGET);
+
+        assertEquals(1, report.findings().size());
+        assertEquals("CVE-1", report.findings().getFirst().vulnId());
+    }
+
+    @Test
     void nonZeroExitWithNonJsonOutputThrowsWithExitCode() {
         ScannerProcess failing = (executable, arguments) -> new ProcessResult(
                 2, "fatal error".getBytes(StandardCharsets.UTF_8), "bad flag".getBytes(StandardCharsets.UTF_8));

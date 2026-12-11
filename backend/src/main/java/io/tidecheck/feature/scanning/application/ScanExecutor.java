@@ -29,9 +29,12 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import org.jboss.logging.Logger;
 
 @ApplicationScoped
 public class ScanExecutor {
+
+    private static final Logger LOG = Logger.getLogger(ScanExecutor.class);
 
     private final ScannerResolver registry;
     private final ScanJobService jobService;
@@ -166,8 +169,9 @@ public class ScanExecutor {
             jobService.finish(job.id, new byte[0], ScanOutcome.none(), List.of(reason));
             try {
                 logService.append(job.id, "ERROR: " + ScanDiagnostics.describeFull(scope, exception));
-            } catch (RuntimeException ignored) {
+            } catch (RuntimeException logFailure) {
                 // Logging must never prevent the job from reaching a terminal state.
+                LOG.warnf(logFailure, "Unable to append the failure log for scan job %s", job.id);
             }
         }
     }

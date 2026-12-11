@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { AlertCircle, SlidersHorizontal } from '@lucide/vue'
-import { computed, onMounted, shallowRef } from 'vue'
+import { computed, onMounted, ref, shallowRef } from 'vue'
 import { toast } from 'vue-sonner'
 import { apiFetch, ApiError } from '@/api/client'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -36,7 +36,7 @@ const MAX_CONCURRENCY = 32
 const settings = useSettingsStore()
 
 const view = shallowRef<ScanSettingsView | null>(null)
-const draft = shallowRef<number>(5)
+const draft = ref<number>(5)
 const loading = shallowRef(false)
 const saving = shallowRef(false)
 const error = shallowRef<string | null>(null)

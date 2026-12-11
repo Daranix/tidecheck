@@ -20,6 +20,7 @@ import io.tidecheck.feature.mcp.application.FindingSummary;
 import io.tidecheck.feature.mcp.domain.ProgressEvent;
 import io.tidecheck.feature.scanning.application.ImageInventory;
 import io.tidecheck.feature.scanning.application.ScanHealth;
+import io.tidecheck.feature.scanning.application.RawScanReport;
 import io.tidecheck.feature.scanning.application.ScanJobService;
 import io.tidecheck.feature.scanning.application.ScanSettingsService;
 import io.tidecheck.feature.scanning.domain.JobView;
@@ -160,7 +161,7 @@ public class ScanTools extends AbstractMcpTools {
             Map<UUID, String> refs = jobService.imageReferencesFor(involved);
             Map<UUID, JsonNode> artifacts = new LinkedHashMap<>();
             for (ScanJob job : recent) {
-                artifacts.put(job.id, parseArtifacts(job.rawReport));
+                artifacts.put(job.id, RawScanReport.parse(job.rawReport, json));
             }
             return healthPayload(ScanHealth.of(
                     running, recent, refs, artifacts, Instant.now(), jobService.staleTimeout()));
@@ -182,18 +183,6 @@ public class ScanTools extends AbstractMcpTools {
                     .list();
             return inventoryPayload(ImageInventory.of(parsedImageId, image.reference, jobs, json));
         }));
-    }
-
-    private JsonNode parseArtifacts(byte[] rawReport) {
-        if (rawReport == null || rawReport.length == 0) {
-            return null;
-        }
-        try {
-            return json.readTree(rawReport);
-        } catch (Exception exception) {
-            // A malformed raw report must not hide the rest of the health snapshot.
-            return null;
-        }
     }
 
     /** Resolves a required job id argument, rejecting blank, malformed and unknown ids clearly. */

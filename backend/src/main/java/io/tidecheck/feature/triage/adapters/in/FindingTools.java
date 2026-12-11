@@ -168,6 +168,7 @@ public class FindingTools extends AbstractMcpTools {
             @ToolArg(required = false, description = "Ignored filter: true for accepted risks, false for active findings") Boolean ignored,
             @ToolArg(required = false, description = "Substring filter on CVE/vulnerability ID, component, or detail") String q,
             @ToolArg(required = false, description = "Exact vulnerability ID filter (case-insensitive, e.g. CVE-2024-1234)") String vulnId,
+            @ToolArg(required = false, description = "Fixed-version filter: true for findings with a known fix, false for findings without one") Boolean hasFix,
             @ToolArg(required = false, description = "Only findings created at or after this ISO-8601 instant") String createdAfter,
             @ToolArg(required = false, description = "Only findings created at or before this ISO-8601 instant") String createdBefore,
             @ToolArg(description = "Export format: json, csv, sarif or cyclonedx") String format,
@@ -182,7 +183,7 @@ public class FindingTools extends AbstractMcpTools {
                 vulnId,
                 McpArgs.instant("createdAfter", createdAfter),
                 McpArgs.instant("createdBefore", createdBefore),
-                null);
+                hasFix);
         UUID parsedImageId = McpArgs.parseUuid(imageId);
         UUID parsedScanJobId = McpArgs.parseUuid(scanJobId);
         return execute(connection, ApiScope.MCP_READ, () -> {
