@@ -55,6 +55,12 @@ class PanacheFindingRepositoryIntegrationTest {
                 assertEquals(100, summary.bySeverity().get(severity), severity.name());
             }
 
+            assertEquals(FINDINGS, summary.byScanner().values().stream()
+                    .flatMap(counts -> counts.values().stream())
+                    .mapToLong(Long::longValue)
+                    .sum());
+            assertEquals(100, summary.byScanner().get("trivy").get(Finding.Severity.CRITICAL));
+
             assertEquals(PanacheFindingRepository.TOP_COMPONENTS, summary.topComponents().size());
             assertEquals("component-00", summary.topComponents().get(0).component());
             assertEquals(FINDINGS / COMPONENTS, summary.topComponents().get(0).total());
