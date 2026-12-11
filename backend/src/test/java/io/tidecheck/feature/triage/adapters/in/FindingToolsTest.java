@@ -13,6 +13,7 @@ import io.tidecheck.feature.mcp.application.McpToolSupport;
 import io.tidecheck.feature.triage.application.TriageUseCase;
 import io.tidecheck.feature.triage.domain.FindingDescriptionSource;
 import io.tidecheck.feature.triage.domain.FindingDetail;
+import io.tidecheck.feature.triage.domain.FindingExport;
 import io.tidecheck.feature.triage.domain.FindingQuery;
 import io.tidecheck.feature.triage.domain.FindingView;
 import java.time.Instant;
@@ -173,6 +174,60 @@ class FindingToolsTest {
     void getFindingDetailRequiresAnId() {
         ToolResponse response = new TestableFindingTools(mock(TriageUseCase.class))
                 .getFindingDetail(" ", null);
+
+        assertTrue(response.isError());
+        assertEquals("findingId is required", structured(response).get("error"));
+    }
+
+    @Test
+    void exportPayloadCarriesTheFormatMediaTypeTotalAndDocument() {
+        Map<String, Object> result =
+                FindingTools.exportPayload(FindingExport.Format.CSV, fixture());
+
+        assertEquals("csv", result.get("format"));
+        assertEquals("text/csv", result.get("mediaType"));
+        assertEquals(4, result.get("total"));
+        assertTrue(((String) result.get("document")).startsWith("id,scanJobId,scanner"));
+    }
+
+    @Test
+    void getTriageHistoryReturnsCurrentStateAndDeclaresMissingHistory() {
+        TriageUseCase triage = mock(TriageUseCase.class);
+        when(triage.findDetail(FINDING_ID)).thenReturn(Optional.of(FindingDetail.of(
+                new FindingView(FINDING_ID, SCAN_JOB_ID, "trivy", "CVE-2026-0001",
+                        Finding.Severity.HIGH, "openssl", "3.0.1", "text", List.of(),
+                        true, "accepted risk", NOW))));
+
+        ToolResponse response = new TestableFindingTools(triage)
+                .getTriageHistory(FINDING_ID.toString(), null);
+
+        assertFalse(response.isError());
+        Map<String, Object> result = structured(response);
+        assertEquals(FINDING_ID, result.get("findingId"));
+        assertEquals(true, result.get("ignored"));
+        assertEquals("accepted risk", result.get("note"));
+        assertEquals(false, result.get("historyAvailable"));
+        assertEquals(List.of(), result.get("transitions"));
+        assertEquals(List.of(), result.get("notes"));
+        assertTrue(result.get("reason").toString().contains("No triage history is persisted"));
+    }
+
+    @Test
+    void getTriageHistoryReportsAnUnknownId() {
+        TriageUseCase triage = mock(TriageUseCase.class);
+        when(triage.findDetail(FINDING_ID)).thenReturn(Optional.empty());
+
+        ToolResponse response = new TestableFindingTools(triage)
+                .getTriageHistory(FINDING_ID.toString(), null);
+
+        assertTrue(response.isError());
+        assertTrue(structured(response).get("error").toString().contains("Finding not found"));
+    }
+
+    @Test
+    void getTriageHistoryRequiresAnId() {
+        ToolResponse response = new TestableFindingTools(mock(TriageUseCase.class))
+                .getTriageHistory(" ", null);
 
         assertTrue(response.isError());
         assertEquals("findingId is required", structured(response).get("error"));
