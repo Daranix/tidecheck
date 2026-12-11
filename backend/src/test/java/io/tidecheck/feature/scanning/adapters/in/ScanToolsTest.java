@@ -1,11 +1,13 @@
 package io.tidecheck.feature.scanning.adapters.in;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.tidecheck.domain.Finding;
 import io.tidecheck.domain.ScanJob;
+import io.tidecheck.feature.scanning.application.ImageInventory;
 import io.tidecheck.feature.scanning.application.ScanHealth;
 import io.tidecheck.feature.scanning.domain.JobView;
 import io.tidecheck.feature.triage.domain.ScanComparison;
@@ -73,5 +75,41 @@ class ScanToolsTest {
         assertEquals(1, ((List<?>) result.get("stuckRunningJobs")).size());
         assertTrue(((List<?>) result.get("persistenceFailures")).isEmpty());
         assertEquals(1, ((List<?>) result.get("failingScanners")).size());
+    }
+
+    @Test
+    void inventoryPayloadMarksAvailabilityAndCountsPackages() {
+        UUID jobId = UUID.randomUUID();
+        ImageInventory available = new ImageInventory(
+                UUID.randomUUID(), "app:1.0", true, null, jobId,
+                Instant.parse("2026-01-01T10:00:00Z"),
+                List.of(new ImageInventory.Package("zlib", "1.3", "apk")));
+
+        Map<String, Object> packed = ScanTools.inventoryPayload(available);
+
+        assertEquals(true, packed.get("available"));
+        assertEquals(1, packed.get("packageCount"));
+        assertEquals(jobId, packed.get("scanJobId"));
+        assertFalse(packed.containsKey("reason"));
+
+        ImageInventory unavailable = new ImageInventory(
+                UUID.randomUUID(), "app:1.0", false, "No syft SBOM data is stored for this image.",
+                null, null, List.of());
+
+        Map<String, Object> empty = ScanTools.inventoryPayload(unavailable);
+
+        assertEquals(false, empty.get("available"));
+        assertEquals(0, empty.get("packageCount"));
+        assertEquals("No syft SBOM data is stored for this image.", empty.get("reason"));
+        assertTrue(((List<?>) empty.get("packages")).isEmpty());
+    }
+
+    @Test
+    void requireUuidRejectsBlankAndMalformedIds() {
+        assertEquals("imageId is required", assertThrows(
+                IllegalArgumentException.class, () -> ScanTools.requireUuid("  ", "imageId")).getMessage());
+        assertTrue(assertThrows(
+                IllegalArgumentException.class, () -> ScanTools.requireUuid("not-a-uuid", "imageId"))
+                .getMessage().startsWith("imageId is not a valid UUID"));
     }
 }
