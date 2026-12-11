@@ -23,7 +23,16 @@ class ScanDiagnosticsTest {
         String sanitized = ScanDiagnostics.sanitize("x".repeat(2_000));
 
         assertEquals(ScanDiagnostics.MAX_CAUSE_LENGTH, sanitized.length());
-        assertTrue(sanitized.endsWith("…"));
+        assertTrue(sanitized.endsWith(ScanDiagnostics.TRUNCATION_MARK));
+        assertTrue(sanitized.contains("truncated"));
+    }
+
+    @Test
+    void fullKeepsTheWholeMessageForTheScanLog() {
+        String full = ScanDiagnostics.full("  " + "x".repeat(2_000) + "  ");
+
+        assertEquals(2_000, full.length());
+        assertFalse(full.contains("truncated"));
     }
 
     @Test

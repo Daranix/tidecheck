@@ -142,6 +142,21 @@ class ScanHealthTest {
     }
 
     @Test
+    void truncatesLongPersistenceErrorWithAnExplicitMarker() {
+        ScanJob failed = job(ScanJob.Status.FAILED, NOW.minusSeconds(30));
+        failed.errorMessage = "unable to persist 3 finding(s): " + "x".repeat(1_000);
+        failed.finishedAt = NOW;
+
+        ScanHealth health = ScanHealth.of(
+                List.of(), List.of(failed), Map.of(), Map.of(), NOW, TIMEOUT);
+
+        String message = health.persistenceFailures().getFirst().errorMessage();
+        assertEquals(ScanHealth.MAX_MESSAGE_LENGTH, message.length());
+        assertTrue(message.endsWith(ScanDiagnostics.TRUNCATION_MARK), message);
+        assertTrue(message.contains("truncated"), message);
+    }
+
+    @Test
     void persistenceErrorDetectionIsCaseInsensitive() {
         assertTrue(ScanHealth.isPersistenceError("UNable to PERSIST 3 finding(s)"));
         assertTrue(ScanHealth.isPersistenceError("SQLITE_BUSY"));

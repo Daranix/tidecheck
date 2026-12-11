@@ -137,7 +137,7 @@ public class ScanExecutor {
                 }
             } catch (Exception exception) {
                 String reason = ScanDiagnostics.describe(name, exception);
-                logService.append(job.id, "ERROR: " + reason);
+                logService.append(job.id, "ERROR: " + ScanDiagnostics.describeFull(name, exception));
                 warnings.add(reason);
                 artifacts.putObject(name).put("error", reason);
                 failed++;
@@ -161,11 +161,11 @@ public class ScanExecutor {
                             : "Scan completed (" + collected.size() + " total findings)");
             jobService.finish(job.id, raw, outcome, warnings);
         } catch (Exception exception) {
-            String reason = ScanDiagnostics.describe(
-                    "unable to persist " + collected.size() + " finding(s)", exception);
+            String scope = "unable to persist " + collected.size() + " finding(s)";
+            String reason = ScanDiagnostics.describe(scope, exception);
             jobService.finish(job.id, new byte[0], ScanOutcome.none(), List.of(reason));
             try {
-                logService.append(job.id, "ERROR: " + reason);
+                logService.append(job.id, "ERROR: " + ScanDiagnostics.describeFull(scope, exception));
             } catch (RuntimeException ignored) {
                 // Logging must never prevent the job from reaching a terminal state.
             }

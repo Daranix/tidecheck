@@ -130,11 +130,6 @@ public record ScanHealth(
     }
 
     private static String truncate(String message) {
-        if (message == null) {
-            return null;
-        }
-        return message.length() <= MAX_MESSAGE_LENGTH
-                ? message
-                : message.substring(0, MAX_MESSAGE_LENGTH - 1) + "…";
+        return ScanDiagnostics.truncate(message, MAX_MESSAGE_LENGTH);
     }
 }

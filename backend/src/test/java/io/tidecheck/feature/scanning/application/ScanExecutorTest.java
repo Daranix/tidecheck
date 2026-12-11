@@ -125,10 +125,17 @@ class ScanExecutorTest {
         assertTrue(diagnostic.startsWith("grype: "));
         assertFalse(diagnostic.contains("\u001B"));
         assertTrue(diagnostic.length() <= ScanDiagnostics.MAX_CAUSE_LENGTH);
-        assertTrue(diagnostic.endsWith("…"));
+        assertTrue(diagnostic.endsWith(ScanDiagnostics.TRUNCATION_MARK));
 
         JsonNode artifacts = mapper.readTree(raw.getValue());
         assertEquals(diagnostic, artifacts.get("grype").get("error").asText());
+
+        // The full cause stays available in the scan log even though the stored summary is capped.
+        ArgumentCaptor<String> logged = ArgumentCaptor.forClass(String.class);
+        verify(logService, org.mockito.Mockito.atLeastOnce()).append(eq(JOB_ID), logged.capture());
+        assertTrue(logged.getAllValues().stream()
+                .anyMatch(line -> line.startsWith("ERROR: grype: ")
+                        && line.length() > ScanDiagnostics.MAX_CAUSE_LENGTH));
     }
 
     @Test
