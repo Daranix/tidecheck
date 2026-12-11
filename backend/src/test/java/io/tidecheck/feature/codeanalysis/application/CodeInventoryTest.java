@@ -85,6 +85,27 @@ class CodeInventoryTest {
     }
 
     @Test
+    void countsFilesLargerThanTwoMebibytesCompletely() throws IOException {
+        int lineCount = 300_000;
+        Path file = root.resolve("generated/Huge.java");
+        Files.createDirectories(file.getParent());
+        try (var writer = Files.newBufferedWriter(file)) {
+            for (int line = 0; line < lineCount; line++) {
+                writer.write("0123456789\n");
+            }
+        }
+        assertTrue(Files.size(file) > 2L * 1024 * 1024, "fixture must exceed the old per-file cap");
+
+        SourceInventory inventory = CodeInventory.scan(root);
+
+        assertEquals(1, inventory.fileCount());
+        assertEquals(lineCount, inventory.files().get(0).lines());
+        assertEquals(lineCount, inventory.lineCount(), "the total counts every line of the file");
+        assertEquals(new LanguageStats("Java", 1, lineCount), inventory.languages().get(0));
+        assertFalse(inventory.truncated(), "a fully counted file is not truncated");
+    }
+
+    @Test
     void reportsTruncationWithoutDroppingTheSummary() {
         List<FileStats> files = List.of(
                 new FileStats("a.java", "Java", 10),

@@ -30,9 +30,6 @@ public final class CodeInventory {
     /** Files beyond this count are not listed; the caller reports the truncation. */
     public static final int MAX_FILES = 5000;
 
-    /** Bytes read per file when counting lines; larger files are counted up to this boundary. */
-    private static final long MAX_COUNTED_BYTES = 2L * 1024 * 1024;
-
     private static final Set<String> SKIPPED_DIRECTORIES = Set.of(
             ".git", ".hg", ".svn", ".idea", ".gradle", ".mvn", ".venv", "venv", "__pycache__",
             "node_modules", "bower_components", "vendor", "target", "build", "dist", "out",
@@ -125,16 +122,18 @@ public final class CodeInventory {
         return root.relativize(file).toString().replace('\\', '/');
     }
 
+    /**
+     * Counts the lines of one file by streaming it through a fixed buffer, so a multi-gigabyte file
+     * costs the same memory as a small one and no byte of it is retained.
+     */
     private static int countLines(Path file) {
         byte[] buffer = new byte[64 * 1024];
-        long read = 0;
         int lines = 0;
         boolean lastWasNewline = true;
         try (InputStream input = Files.newInputStream(file)) {
             int bytes;
-            while (read < MAX_COUNTED_BYTES && (bytes = input.read(buffer)) != -1) {
-                int limit = (int) Math.min(bytes, MAX_COUNTED_BYTES - read);
-                for (int index = 0; index < limit; index++) {
+            while ((bytes = input.read(buffer)) != -1) {
+                for (int index = 0; index < bytes; index++) {
                     if (buffer[index] == '\n') {
                         lines++;
                         lastWasNewline = true;
@@ -142,7 +141,6 @@ public final class CodeInventory {
                         lastWasNewline = false;
                     }
                 }
-                read += limit;
             }
         } catch (IOException | RuntimeException exception) {
             return 0;
