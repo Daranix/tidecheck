@@ -251,7 +251,17 @@ async function registerSelected(): Promise<void> {
         <TableSkeleton v-if="loading" :rows="6" :columns="2" />
 
         <template v-else-if="catalog">
-          <p class="mb-3 text-xs text-muted-foreground">{{ catalog.message }}</p>
+          <p class="mb-3 flex items-center gap-2 text-xs text-muted-foreground">
+            {{ catalog.message }}
+            <Badge
+              v-if="catalog.truncated"
+              variant="outline"
+              class="font-mono text-[10px]"
+              :title="t('registries.discoverTruncated')"
+            >
+              {{ baseImages.length }}+
+            </Badge>
+          </p>
 
           <div v-if="baseImages.length" class="flex flex-col gap-3">
             <div class="flex flex-wrap items-center justify-between gap-2 border border-border bg-card px-3 py-2">
