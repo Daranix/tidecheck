@@ -437,7 +437,7 @@ function toggleJobSort(column: JobSort): void {
           <DonutChart
             :segments="scanStatusSegments"
             :center-value="scanSuccessRate"
-            :center-label="t('dashboard.successRate')"
+            :center-label="t('dashboard.successRate24h')"
             :aria-label="t('dashboard.scanStatusBreakdown')"
           />
         </CardContent>
@@ -445,7 +445,7 @@ function toggleJobSort(column: JobSort): void {
 
       <Card>
         <CardHeader class="flex flex-row items-center justify-between">
-          <CardTitle class="text-base">{{ t('dashboard.scannerActivity') }}</CardTitle>
+          <CardTitle class="text-base">{{ t('dashboard.scannerActivity24h') }}</CardTitle>
           <Button as-child variant="ghost" size="sm">
             <RouterLink to="/vulnerabilities?tab=images">{{ t('dashboard.viewAll') }}</RouterLink>
           </Button>

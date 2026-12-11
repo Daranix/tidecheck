@@ -110,6 +110,10 @@ describe('DashboardView', () => {
     expect(wrapper.text()).toContain('registry.example.com/app:1.0')
     expect(wrapper.text()).toContain('Completed')
     expect(wrapper.text()).toContain('100%')
+    expect(wrapper.text()).toContain('Success rate (last 24h)')
+    expect(wrapper.text()).toContain('Scanner usage (last 24h)')
+    // The status slices stay a sample of the most recent jobs, so their note stays visible.
+    expect(wrapper.text()).toContain('Recent jobs')
     expect(wrapper.text()).not.toContain('No scans yet.')
   })
 

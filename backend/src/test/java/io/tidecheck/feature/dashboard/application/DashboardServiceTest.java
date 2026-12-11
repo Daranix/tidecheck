@@ -5,6 +5,7 @@ import io.tidecheck.feature.dashboard.domain.CurrentFinding;
 import io.tidecheck.feature.dashboard.domain.CurrentFindings;
 import io.tidecheck.feature.dashboard.domain.DashboardAggregates;
 import io.tidecheck.feature.dashboard.domain.DashboardView;
+import io.tidecheck.feature.dashboard.domain.FinishedWindow;
 import io.tidecheck.feature.dashboard.domain.ScanStatusBreakdown;
 import io.tidecheck.feature.dashboard.domain.ScannerActivity;
 import io.tidecheck.feature.dashboard.domain.SeverityBreakdown;
@@ -16,9 +17,12 @@ import io.tidecheck.domain.Finding;
 import io.tidecheck.domain.ScanJob;
 import io.tidecheck.feature.scanning.domain.JobView;
 import io.tidecheck.feature.scanning.domain.ScannerOutcomes;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 class DashboardServiceTest {
@@ -27,6 +31,18 @@ class DashboardServiceTest {
         Instant now = Instant.parse("2026-11-18T10:00:00Z");
         return new JobView(id, UUID.randomUUID(), "registry.example.com/app:1.0", null, status,
                 false, List.of(scanners), "user", null, now, now, now);
+    }
+
+    private static JobView finishedJob(Instant finishedAt, ScanJob.Status status, boolean partial) {
+        return new JobView(UUID.randomUUID(), UUID.randomUUID(), "registry.example.com/app:1.0", null,
+                status, partial, List.of("trivy"), "user", null,
+                finishedAt.minusSeconds(60), finishedAt.minusSeconds(30), finishedAt);
+    }
+
+    private static JobView runningJob(Instant startedAt) {
+        return new JobView(UUID.randomUUID(), UUID.randomUUID(), "registry.example.com/app:1.0", null,
+                ScanJob.Status.RUNNING, false, List.of("trivy"), "user", null,
+                startedAt, startedAt, null);
     }
 
     @Test
@@ -197,6 +213,54 @@ class DashboardServiceTest {
         assertTrue(DashboardService.buildScannerActivity(List.of()).isEmpty());
     }
 
+    @Test
+    void finishedWithinWindowIncludesTheCutoffInstantAndExcludesEarlierJobs() {
+        Instant cutoff = Instant.parse("2026-11-18T10:00:00Z");
+        JobView atCutoff = finishedJob(cutoff, ScanJob.Status.COMPLETED, false);
+        JobView before = finishedJob(cutoff.minusMillis(1), ScanJob.Status.COMPLETED, false);
+        JobView after = finishedJob(cutoff.plusSeconds(60), ScanJob.Status.COMPLETED, false);
+        JobView running = runningJob(cutoff.plusSeconds(60));
+
+        List<JobView> window = DashboardAggregates.finishedWithinWindow(
+                List.of(atCutoff, before, after, running), cutoff);
+
+        assertEquals(List.of(atCutoff, after), window);
+    }
+
+    @Test
+    void successRateCountsOnlyFinishedJobsInsideTheLast24Hours() {
+        Instant now = Instant.now();
+        JobView insideCompleted = finishedJob(now.minus(1, ChronoUnit.HOURS), ScanJob.Status.COMPLETED, false);
+        JobView insideFailed = finishedJob(now.minus(23, ChronoUnit.HOURS), ScanJob.Status.FAILED, false);
+        JobView outsideCompleted = finishedJob(now.minus(25, ChronoUnit.HOURS), ScanJob.Status.COMPLETED, false);
+        JobView runningInside = runningJob(now.minus(1, ChronoUnit.HOURS));
+        AtomicReference<Instant> requestedSince = new AtomicReference<>();
+
+        DashboardView view = new DashboardService(windowPort(
+                List.of(insideCompleted, insideFailed, outsideCompleted, runningInside),
+                List.of(), requestedSince)).summary();
+
+        // 1 success out of the 2 finished jobs inside the window; the 25h-old success must not count.
+        assertEquals(50, view.charts().scanStatus().successRate());
+        long requestedAgeMinutes = Duration.between(requestedSince.get(), Instant.now()).toMinutes();
+        assertEquals(24 * 60, requestedAgeMinutes, 1);
+    }
+
+    @Test
+    void scannerActivityUsesTheFinishedWindowOutcomes() {
+        AtomicReference<Instant> requestedSince = new AtomicReference<>();
+        List<ScannerOutcomes.Entry> windowOutcomes = List.of(
+                run("trivy", ScanJob.Status.COMPLETED),
+                run("grype", ScanJob.Status.FAILED));
+
+        DashboardView view = new DashboardService(windowPort(
+                List.of(), windowOutcomes, requestedSince)).summary();
+
+        assertEquals(2, view.charts().scannerActivity().size());
+        assertEquals("grype", view.charts().scannerActivity().get(0).scanner());
+        assertEquals(1L, view.charts().scannerActivity().get(1).total());
+    }
+
     private static DashboardQueryPort port(long rawOpenFindings, CurrentFindings currentFindings) {
         return new DashboardQueryPort() {
             @Override
@@ -230,13 +294,61 @@ class DashboardServiceTest {
             }
 
             @Override
-            public List<ScannerOutcomes.Entry> recentScannerOutcomes(int limit) {
-                return List.of();
+            public FinishedWindow finishedSince(Instant since) {
+                return new FinishedWindow(List.of(), List.of());
             }
 
             @Override
             public CurrentFindings currentFindings() {
                 return currentFindings;
+            }
+        };
+    }
+
+    private static DashboardQueryPort windowPort(
+            List<JobView> finished,
+            List<ScannerOutcomes.Entry> outcomes,
+            AtomicReference<Instant> requestedSince) {
+        return new DashboardQueryPort() {
+            @Override
+            public Map<Finding.Severity, Long> openFindingsBySeverity() {
+                return Map.of();
+            }
+
+            @Override
+            public long activeImages() {
+                return 0;
+            }
+
+            @Override
+            public long openFindings() {
+                return 0;
+            }
+
+            @Override
+            public long criticalOpenFindings() {
+                return 0;
+            }
+
+            @Override
+            public long scansLast24Hours() {
+                return 0;
+            }
+
+            @Override
+            public List<JobView> recentJobs(int limit) {
+                return List.of();
+            }
+
+            @Override
+            public FinishedWindow finishedSince(Instant since) {
+                requestedSince.set(since);
+                return new FinishedWindow(finished, outcomes);
+            }
+
+            @Override
+            public CurrentFindings currentFindings() {
+                return new CurrentFindings(Map.of(), List.of());
             }
         };
     }
