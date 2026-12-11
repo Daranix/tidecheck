@@ -169,9 +169,14 @@ public class ScanExecutor {
                             : "Scan completed (" + collected.size() + " total findings)");
             jobService.finish(job.id, raw, ok, warnings, partial);
         } catch (Exception exception) {
-            String reason = ScanDiagnostics.describe("unable to persist results", exception);
-            logService.append(job.id, "ERROR: " + reason);
+            String reason = ScanDiagnostics.describe(
+                    "unable to persist " + collected.size() + " finding(s)", exception);
             jobService.finish(job.id, new byte[0], false, List.of(reason), false);
+            try {
+                logService.append(job.id, "ERROR: " + reason);
+            } catch (RuntimeException ignored) {
+                // Logging must never prevent the job from reaching a terminal state.
+            }
         }
     }
 
