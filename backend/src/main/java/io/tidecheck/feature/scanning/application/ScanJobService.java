@@ -89,6 +89,11 @@ public class ScanJobService {
     }
 
     @Transactional
+    public long countByStatus(ScanJob.Status status) {
+        return ScanJob.count("status", status);
+    }
+
+    @Transactional
     public List<ScanJob> claimQueued(int limit) {
         List<ScanJob> jobs = ScanJob.find(
                         "status = ?1", Sort.by("id"),

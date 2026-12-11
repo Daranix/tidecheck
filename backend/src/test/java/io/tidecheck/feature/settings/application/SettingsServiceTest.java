@@ -5,6 +5,7 @@ import io.tidecheck.feature.settings.domain.BrandingSettingsUpdate;
 import io.tidecheck.feature.settings.domain.GeneralSettingsUpdate;
 import io.tidecheck.feature.settings.domain.AppSettingsView;
 import io.tidecheck.feature.settings.domain.AiProviderMode;
+import io.tidecheck.feature.settings.domain.ScanSettingsUpdate;
 import io.tidecheck.feature.settings.ports.out.SettingsStore;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -39,7 +40,7 @@ class SettingsServiceTest {
     @BeforeEach
     void setUp() {
         store = new InMemorySettingStore();
-        service = new SettingsService(store);
+        service = new SettingsService(store, 5);
         objectMapper = new ObjectMapper().findAndRegisterModules();
     }
 
@@ -228,6 +229,47 @@ class SettingsServiceTest {
         } finally {
             server.stop(0);
         }
+    }
+
+    @Test
+    void scanConcurrencyFallsBackToTheEnvironmentDefaultWithoutAnOverride() {
+        assertEquals(5, service.scanConcurrency());
+        assertEquals(5, service.scanConcurrency());
+    }
+
+    @Test
+    void storedScanConcurrencyOverridesTheEnvironmentDefault() {
+        int effective = service.updateScanConcurrency(new ScanSettingsUpdate(2), "admin");
+
+        assertEquals(2, effective);
+        assertEquals(2, service.scanConcurrency());
+    }
+
+    @Test
+    void rejectsScanConcurrencyOutsideTheSupportedRange() {
+        FieldValidationException tooLow = assertThrows(FieldValidationException.class, () ->
+                service.updateScanConcurrency(new ScanSettingsUpdate(0), "admin"));
+        assertTrue(tooLow.fields().containsKey("maxConcurrentScans"));
+        assertEquals(5, service.scanConcurrency());
+
+        FieldValidationException tooHigh = assertThrows(FieldValidationException.class, () ->
+                service.updateScanConcurrency(new ScanSettingsUpdate(33), "admin"));
+        assertTrue(tooHigh.fields().containsKey("maxConcurrentScans"));
+
+        FieldValidationException missing = assertThrows(FieldValidationException.class, () ->
+                service.updateScanConcurrency(new ScanSettingsUpdate(null), "admin"));
+        assertTrue(missing.fields().containsKey("maxConcurrentScans"));
+        assertEquals(5, service.scanConcurrency());
+    }
+
+    @Test
+    void ignoresAnUnparseableStoredConcurrency() {
+        AppSetting corrupt = new AppSetting();
+        corrupt.settingKey = "scan.maxConcurrentJobs";
+        corrupt.settingValue = "not-a-number";
+        store.save(corrupt);
+
+        assertEquals(5, service.scanConcurrency());
     }
 
     static final class InMemorySettingStore implements SettingsStore {
