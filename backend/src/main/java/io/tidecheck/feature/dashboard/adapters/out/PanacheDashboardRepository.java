@@ -10,10 +10,14 @@ import io.tidecheck.feature.dashboard.ports.out.DashboardQueryPort;
 import io.tidecheck.mapper.EntityMapper;
 import io.tidecheck.feature.scanning.application.ScanJobService;
 import io.tidecheck.feature.scanning.domain.JobView;
+import io.tidecheck.feature.scanning.domain.ScannerOutcomes;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +29,7 @@ public class PanacheDashboardRepository implements DashboardQueryPort {
 
     private final ScanJobService jobService;
     private final EntityMapper mapper;
+    private final ObjectMapper json;
 
     @Override
     public Map<Finding.Severity, Long> openFindingsBySeverity() {
@@ -64,5 +69,26 @@ public class PanacheDashboardRepository implements DashboardQueryPort {
         return recent.stream()
                 .map(job -> mapper.toJobView(job, imageReferences.get(job.imageId)))
                 .toList();
+    }
+
+    @Override
+    public List<ScannerOutcomes.Entry> recentScannerOutcomes(int limit) {
+        List<ScannerOutcomes.Entry> entries = new ArrayList<>();
+        for (ScanJob job : jobService.recent(limit)) {
+            entries.addAll(ScannerOutcomes.from(job.scanners, job.status, parse(job.rawReport)));
+        }
+        return List.copyOf(entries);
+    }
+
+    private JsonNode parse(byte[] rawReport) {
+        if (rawReport == null || rawReport.length == 0) {
+            return null;
+        }
+        try {
+            return json.readTree(rawReport);
+        } catch (Exception exception) {
+            // A malformed raw report must not break the dashboard; fall back to job status.
+            return null;
+        }
     }
 }

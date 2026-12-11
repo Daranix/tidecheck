@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.tidecheck.domain.Finding;
 import io.tidecheck.domain.ScanJob;
 import io.tidecheck.feature.scanning.domain.JobView;
+import io.tidecheck.feature.scanning.domain.ScannerOutcomes;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -147,14 +148,19 @@ class DashboardServiceTest {
         assertEquals("QUEUED", breakdown.slices().get(0).status());
     }
 
+    private static ScannerOutcomes.Entry run(String scanner, ScanJob.Status status) {
+        return new ScannerOutcomes.Entry(scanner, status);
+    }
+
     @Test
     void scannerActivityGroupsByScannerAndSortsByTotal() {
-        List<JobView> jobs = List.of(
-                job(UUID.randomUUID(), ScanJob.Status.COMPLETED, "trivy", "grype"),
-                job(UUID.randomUUID(), ScanJob.Status.FAILED, "grype"),
-                job(UUID.randomUUID(), ScanJob.Status.COMPLETED, "grype"));
+        List<ScannerOutcomes.Entry> outcomes = List.of(
+                run("trivy", ScanJob.Status.COMPLETED),
+                run("grype", ScanJob.Status.COMPLETED),
+                run("grype", ScanJob.Status.FAILED),
+                run("grype", ScanJob.Status.COMPLETED));
 
-        List<ScannerActivity> activity = DashboardService.buildScannerActivity(jobs);
+        List<ScannerActivity> activity = DashboardService.buildScannerActivity(outcomes);
 
         assertEquals(2, activity.size());
         assertEquals("grype", activity.get(0).scanner());
@@ -163,6 +169,23 @@ class DashboardServiceTest {
         assertEquals(1L, activity.get(0).counts().get(ScanJob.Status.FAILED));
         assertEquals("trivy", activity.get(1).scanner());
         assertEquals(1L, activity.get(1).total());
+    }
+
+    @Test
+    void scannerActivityReportsFailedScannerEvenWhenTheJobCompleted() {
+        // The job completed because grype succeeded, but trivy exited non-zero.
+        List<ScannerOutcomes.Entry> outcomes = List.of(
+                run("trivy", ScanJob.Status.FAILED),
+                run("grype", ScanJob.Status.COMPLETED));
+
+        List<ScannerActivity> activity = DashboardService.buildScannerActivity(outcomes);
+
+        ScannerActivity trivy = activity.stream()
+                .filter(item -> item.scanner().equals("trivy"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(1L, trivy.counts().get(ScanJob.Status.FAILED));
+        assertEquals(0L, trivy.counts().get(ScanJob.Status.COMPLETED));
     }
 
     @Test

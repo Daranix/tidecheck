@@ -13,6 +13,7 @@ import io.tidecheck.feature.dashboard.domain.SeveritySlice;
 import io.tidecheck.feature.dashboard.domain.StatusSlice;
 import io.tidecheck.feature.dashboard.ports.out.DashboardQueryPort;
 import io.tidecheck.feature.scanning.domain.JobView;
+import io.tidecheck.feature.scanning.domain.ScannerOutcomes;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.util.ArrayList;
@@ -45,7 +46,7 @@ public class DashboardService {
         DashboardCharts charts = new DashboardCharts(
                 buildSeverityBreakdown(bySeverity),
                 buildScanStatusBreakdown(recentViews),
-                buildScannerActivity(recentViews));
+                buildScannerActivity(queries.recentScannerOutcomes(5)));
 
         return new DashboardView(
                 queries.activeImages(),
@@ -111,28 +112,23 @@ public class DashboardService {
         return new ScanStatusBreakdown(total, successRate, List.copyOf(slices));
     }
 
-    static List<ScannerActivity> buildScannerActivity(List<JobView> jobs) {
-        if (jobs == null || jobs.isEmpty()) {
+    static List<ScannerActivity> buildScannerActivity(List<ScannerOutcomes.Entry> outcomes) {
+        if (outcomes == null || outcomes.isEmpty()) {
             return List.of();
         }
         Map<String, Map<ScanJob.Status, Long>> byScanner = new LinkedHashMap<>();
-        for (JobView job : jobs) {
-            if (job == null || job.scanners() == null || job.status() == null) {
+        for (ScannerOutcomes.Entry entry : outcomes) {
+            if (entry == null || entry.scanner() == null || entry.scanner().isBlank()) {
                 continue;
             }
-            for (String scanner : job.scanners()) {
-                if (scanner == null || scanner.isBlank()) {
-                    continue;
+            Map<ScanJob.Status, Long> counts = byScanner.computeIfAbsent(entry.scanner(), key -> {
+                Map<ScanJob.Status, Long> initial = new EnumMap<>(ScanJob.Status.class);
+                for (ScanJob.Status status : ScanJob.Status.values()) {
+                    initial.put(status, 0L);
                 }
-                Map<ScanJob.Status, Long> counts = byScanner.computeIfAbsent(scanner, key -> {
-                    Map<ScanJob.Status, Long> initial = new EnumMap<>(ScanJob.Status.class);
-                    for (ScanJob.Status status : ScanJob.Status.values()) {
-                        initial.put(status, 0L);
-                    }
-                    return initial;
-                });
-                counts.merge(job.status(), 1L, Long::sum);
-            }
+                return initial;
+            });
+            counts.merge(entry.status(), 1L, Long::sum);
         }
         List<ScannerActivity> activity = new ArrayList<>(byScanner.size());
         for (Map.Entry<String, Map<ScanJob.Status, Long>> entry : byScanner.entrySet()) {
