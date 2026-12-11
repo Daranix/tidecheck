@@ -314,10 +314,18 @@ describe('Pinia stores', () => {
 
     await scans.loadHistory('1')
 
-    expect(mockedApiFetch).toHaveBeenCalledWith('/scans?imageId=1&limit=100', {
+    expect(mockedApiFetch).toHaveBeenCalledWith('/scans?imageId=1', {
       signal: expect.any(AbortSignal),
     })
     expect(scans.history).toEqual(history)
+
+    mockedApiFetch.mockResolvedValueOnce(history)
+    await scans.loadHistory('1', { sortBy: 'id', sortDir: 'desc', page: 2, size: 50 })
+
+    expect(mockedApiFetch).toHaveBeenLastCalledWith(
+      '/scans?imageId=1&sortBy=id&sortDir=desc&page=2&size=50',
+      { signal: expect.any(AbortSignal) },
+    )
 
     scans.clear()
     expect(scans.overview).toEqual([])
