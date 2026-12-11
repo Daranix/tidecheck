@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.tidecheck.domain.Finding;
+import io.tidecheck.feature.triage.domain.FindingAggregate;
 import io.tidecheck.feature.triage.domain.FindingView;
 import io.tidecheck.feature.triage.ports.out.FindingRepositoryPort;
 import java.time.Instant;
@@ -41,6 +42,19 @@ class TriageApplicationServiceTest {
                 Finding.Severity.HIGH, true, imageId, null, null, "id", "desc");
 
         assertEquals(List.of(view), result);
+    }
+
+    @Test
+    void summarizeDelegatesToTheOutboundPort() {
+        UUID imageId = UUID.randomUUID();
+        FindingAggregate aggregate = FindingAggregate.of(List.of(), 5);
+        when(findings.summarize(Finding.Severity.HIGH, true, imageId, null, "openssl"))
+                .thenReturn(aggregate);
+
+        FindingAggregate result = service.summarize(
+                Finding.Severity.HIGH, true, imageId, null, "openssl");
+
+        assertEquals(aggregate, result);
     }
 
     @Test

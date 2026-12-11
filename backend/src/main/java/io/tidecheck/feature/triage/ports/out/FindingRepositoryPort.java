@@ -2,6 +2,7 @@ package io.tidecheck.feature.triage.ports.out;
 
 import java.util.UUID;
 import io.tidecheck.domain.Finding;
+import io.tidecheck.feature.triage.domain.FindingAggregate;
 import io.tidecheck.feature.triage.domain.FindingPage;
 import io.tidecheck.feature.triage.domain.FindingView;
 import java.util.List;
@@ -28,6 +29,13 @@ public interface FindingRepositoryPort {
             String sortDir,
             int page,
             int size);
+
+    FindingAggregate summarize(
+            Finding.Severity severity,
+            Boolean ignored,
+            UUID imageId,
+            UUID scanJobId,
+            String query);
 
     boolean updateTriage(UUID findingId, Boolean ignored, String note);
 }
