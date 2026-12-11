@@ -76,6 +76,16 @@ class PanacheFindingRepositoryTest {
     }
 
     @Test
+    void carriesTheFixedVersionReportedByTheScanner() {
+        Finding finding = finding("trivy", "CVE-2026-0001");
+        finding.fixedVersion = "3.0.2";
+
+        FindingView view = PanacheFindingRepository.toView(finding, Map.of());
+
+        assertEquals("3.0.2", view.fixedVersion());
+    }
+
+    @Test
     void handlesVulnerabilitiesWithoutCatalogEntries() {
         FindingView view = PanacheFindingRepository.toView(finding("trivy", "CVE-2026-9"), Map.of());
 

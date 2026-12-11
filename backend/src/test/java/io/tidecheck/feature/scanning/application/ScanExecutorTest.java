@@ -226,7 +226,7 @@ class ScanExecutorTest {
 
     private static Scanner successfulScanner() {
         NormalizedFinding finding = new NormalizedFinding(
-                "trivy", "CVE-1", Severity.HIGH, "openssl", "1.0", "issue");
+                "trivy", "CVE-1", Severity.HIGH, "openssl", "1.0", null, "issue");
         ScanReport report = new ScanReport(
                 "trivy", "{\"Results\":[]}".getBytes(StandardCharsets.UTF_8), List.of(finding), List.of());
         return scanner("trivy", report);
@@ -253,7 +253,7 @@ class ScanExecutorTest {
     private static Scanner scannerWithFindings(String name, int count) {
         List<NormalizedFinding> findings = java.util.stream.IntStream.range(0, count)
                 .mapToObj(index -> new NormalizedFinding(
-                        name, "CVE-" + index, Severity.HIGH, "openssl", "1.0", "issue"))
+                        name, "CVE-" + index, Severity.HIGH, "openssl", "1.0", null, "issue"))
                 .toList();
         ScanReport report = new ScanReport(
                 name, "{}".getBytes(StandardCharsets.UTF_8), findings, List.of());

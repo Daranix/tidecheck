@@ -141,6 +141,7 @@ public class PanacheFindingRepository implements FindingRepositoryPort {
                 finding.severity,
                 finding.component,
                 finding.version,
+                finding.fixedVersion,
                 detail,
                 sources,
                 finding.ignored,

@@ -14,7 +14,7 @@ class FindingAggregateTest {
     private static FindingView view(Finding.Severity severity, String component) {
         return new FindingView(
                 UUID.randomUUID(), UUID.randomUUID(), "trivy", "CVE-2026-0001", severity,
-                component, "3.0.1", "detail", List.of(), false, null,
+                component, "3.0.1", null, "detail", List.of(), false, null,
                 Instant.parse("2026-11-18T10:00:00Z"));
     }
 

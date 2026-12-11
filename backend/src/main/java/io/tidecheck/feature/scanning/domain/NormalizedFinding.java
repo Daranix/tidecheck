@@ -7,6 +7,7 @@ public record NormalizedFinding(
         Severity severity,
         String component,
         String version,
+        String fixedVersion,
         String detail) {
 
     public NormalizedFinding {

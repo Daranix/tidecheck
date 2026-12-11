@@ -8,6 +8,7 @@ import io.tidecheck.feature.scanning.domain.Severity;
 import io.tidecheck.feature.scanning.domain.NormalizedFinding;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -46,6 +47,61 @@ class ScannerParsingTest {
         ScanReport report = adapter.scan(TARGET);
         assertEquals(Severity.CRITICAL, report.findings().getFirst().severity());
         assertEquals("lodash", report.findings().getFirst().component());
+    }
+
+    @Test
+    void parsesTrivyFixedVersion() {
+        String json = """
+                {"Results":[{"Target":"app","Vulnerabilities":[
+                  {"VulnerabilityID":"CVE-1","Severity":"HIGH","PkgName":"openssl",
+                   "InstalledVersion":"1.0","FixedVersion":"1.0.2","Description":"issue"}]}]}
+                """;
+        TrivyAdapter adapter = new TrivyAdapter(process(json), new ObjectMapper());
+
+        NormalizedFinding finding = adapter.scan(TARGET).findings().getFirst();
+
+        assertEquals("1.0.2", finding.fixedVersion());
+    }
+
+    @Test
+    void leavesTrivyFixedVersionNullWhenItIsNotReported() {
+        String json = """
+                {"Results":[{"Target":"app","Vulnerabilities":[
+                  {"VulnerabilityID":"CVE-1","Severity":"HIGH","PkgName":"openssl",
+                   "InstalledVersion":"1.0","FixedVersion":"","Description":"issue"}]}]}
+                """;
+        TrivyAdapter adapter = new TrivyAdapter(process(json), new ObjectMapper());
+
+        NormalizedFinding finding = adapter.scan(TARGET).findings().getFirst();
+
+        assertNull(finding.fixedVersion());
+    }
+
+    @Test
+    void parsesGrypeFirstFixedVersion() {
+        String json = """
+                {"matches":[{"vulnerability":{"id":"GHSA-1","severity":"Critical",
+                  "description":"rce","fix":{"versions":["4.17.21","4.17.22"],"state":"fixed"}},
+                  "artifact":{"name":"lodash","version":"4.0"}}]}
+                """;
+        GrypeAdapter adapter = new GrypeAdapter(process(json), new ObjectMapper());
+
+        NormalizedFinding finding = adapter.scan(TARGET).findings().getFirst();
+
+        assertEquals("4.17.21", finding.fixedVersion());
+    }
+
+    @Test
+    void leavesGrypeFixedVersionNullWithoutAFix() {
+        String json = """
+                {"matches":[{"vulnerability":{"id":"GHSA-1","severity":"Critical",
+                  "description":"rce"},"artifact":{"name":"lodash","version":"4.0"}}]}
+                """;
+        GrypeAdapter adapter = new GrypeAdapter(process(json), new ObjectMapper());
+
+        NormalizedFinding finding = adapter.scan(TARGET).findings().getFirst();
+
+        assertNull(finding.fixedVersion());
     }
 
     @Test

@@ -51,6 +51,7 @@ public class SyftAdapter extends AbstractJsonScanner {
                     Severity.INFO,
                     name,
                     text(artifact, "version"),
+                    null,
                     "SBOM package"));
         }
         return findings;

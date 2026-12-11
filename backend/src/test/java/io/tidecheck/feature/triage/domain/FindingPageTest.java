@@ -15,7 +15,7 @@ class FindingPageTest {
     private static FindingView view(String vulnId) {
         return new FindingView(
                 UUID.randomUUID(), UUID.randomUUID(), "trivy", vulnId, Finding.Severity.HIGH,
-                "openssl", "3.0.1", "detail", List.of(), false, null, Instant.parse("2026-11-18T10:00:00Z"));
+                "openssl", "3.0.1", null, "detail", List.of(), false, null, Instant.parse("2026-11-18T10:00:00Z"));
     }
 
     private static List<FindingView> views(int count) {

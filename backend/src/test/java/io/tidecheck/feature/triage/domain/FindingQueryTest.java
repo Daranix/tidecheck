@@ -16,14 +16,19 @@ class FindingQueryTest {
     private static final Instant NOW = Instant.parse("2026-11-18T10:00:00Z");
 
     private static FindingView view(Finding.Severity severity, String vulnId, Instant createdAt) {
+        return view(severity, vulnId, createdAt, null);
+    }
+
+    private static FindingView view(
+            Finding.Severity severity, String vulnId, Instant createdAt, String fixedVersion) {
         return new FindingView(
                 UUID.randomUUID(), UUID.randomUUID(), "trivy", vulnId, severity,
-                "openssl", "3.0.1", "detail", List.of(), false, null, createdAt);
+                "openssl", "3.0.1", fixedVersion, "detail", List.of(), false, null, createdAt);
     }
 
     private static FindingQuery query(
             Set<Finding.Severity> severities, String vulnId, Instant after, Instant before) {
-        return new FindingQuery(severities, vulnId, after, before);
+        return new FindingQuery(severities, vulnId, after, before, null);
     }
 
     @Test
@@ -84,6 +89,33 @@ class FindingQueryTest {
         FindingQuery query = query(Set.of(), null, NOW.minusSeconds(60), NOW.plusSeconds(60));
 
         assertFalse(query.matches(view(Finding.Severity.HIGH, "CVE-1", null)));
+    }
+
+    @Test
+    void hasFixTrueKeepsOnlyFindingsWithAFixedVersion() {
+        FindingQuery query = new FindingQuery(Set.of(), null, null, null, true);
+
+        assertTrue(query.matches(view(Finding.Severity.HIGH, "CVE-1", NOW, "1.2.3")));
+        assertFalse(query.matches(view(Finding.Severity.HIGH, "CVE-2", NOW, null)));
+        assertFalse(query.matches(view(Finding.Severity.HIGH, "CVE-3", NOW, "  ")));
+    }
+
+    @Test
+    void hasFixFalseKeepsOnlyFindingsWithoutAFixedVersion() {
+        FindingQuery query = new FindingQuery(Set.of(), null, null, null, false);
+
+        assertFalse(query.matches(view(Finding.Severity.HIGH, "CVE-1", NOW, "1.2.3")));
+        assertTrue(query.matches(view(Finding.Severity.HIGH, "CVE-2", NOW, null)));
+    }
+
+    @Test
+    void hasFixCombinesWithTheOtherFilters() {
+        FindingQuery query = new FindingQuery(Set.of(Finding.Severity.HIGH), "CVE-1", null, null, true);
+
+        assertTrue(query.matches(view(Finding.Severity.HIGH, "CVE-1", NOW, "1.2.3")));
+        assertFalse(query.matches(view(Finding.Severity.HIGH, "CVE-1", NOW, null)));
+        assertFalse(query.matches(view(Finding.Severity.LOW, "CVE-1", NOW, "1.2.3")));
+        assertFalse(query.matches(view(Finding.Severity.HIGH, "CVE-2", NOW, "1.2.3")));
     }
 
     @Test

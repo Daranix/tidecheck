@@ -20,6 +20,7 @@ public record FindingView(
         Finding.Severity severity,
         String component,
         String version,
+        String fixedVersion,
         String detail,
         List<FindingDescriptionSource> sources,
         boolean ignored,

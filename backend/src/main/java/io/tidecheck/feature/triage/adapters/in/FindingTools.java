@@ -32,7 +32,7 @@ public class FindingTools extends AbstractMcpTools {
     @Inject
     TriageUseCase triage;
 
-    @Tool(name = "search_findings", description = "Search normalized vulnerability findings across scans by imageId, scanJobId, severity (single or multiple), ignored flag, exact vulnId, keyword, or created-at range. Results are ordered by severity then id and paged with offset/limit; the response keeps the declared total of the filtered set.")
+    @Tool(name = "search_findings", description = "Search normalized vulnerability findings across scans by imageId, scanJobId, severity (single or multiple), ignored flag, exact vulnId, hasFix, keyword, or created-at range. Results are ordered by severity then id and paged with offset/limit; the response keeps the declared total of the filtered set.")
     ToolResponse searchFindings(
             @ToolArg(required = false, description = "Filter findings by tracked image ID") String imageId,
             @ToolArg(required = false, description = "Filter findings by specific scan job ID") String scanJobId,
@@ -41,6 +41,7 @@ public class FindingTools extends AbstractMcpTools {
             @ToolArg(required = false, description = "Ignored filter: true for accepted risks, false for active findings") Boolean ignored,
             @ToolArg(required = false, description = "Substring filter on CVE/vulnerability ID, component, or detail") String q,
             @ToolArg(required = false, description = "Exact vulnerability ID filter (case-insensitive, e.g. CVE-2024-1234)") String vulnId,
+            @ToolArg(required = false, description = "Fixed-version filter: true for findings with a known fix, false for findings without one") Boolean hasFix,
             @ToolArg(required = false, description = "Only findings created at or after this ISO-8601 instant (e.g. 2026-01-01T00:00:00Z)") String createdAfter,
             @ToolArg(required = false, description = "Only findings created at or before this ISO-8601 instant (e.g. 2026-01-31T23:59:59Z)") String createdBefore,
             @ToolArg(required = false, description = "Number of findings to skip for pagination (default 0)") Integer offset,
@@ -56,7 +57,8 @@ public class FindingTools extends AbstractMcpTools {
                 severityFilter,
                 vulnId,
                 McpArgs.instant("createdAfter", createdAfter),
-                McpArgs.instant("createdBefore", createdBefore));
+                McpArgs.instant("createdBefore", createdBefore),
+                hasFix);
         UUID parsedImageId = McpArgs.parseUuid(imageId);
         UUID parsedScanJobId = McpArgs.parseUuid(scanJobId);
         return execute(connection, ApiScope.MCP_READ, () -> {
@@ -179,7 +181,8 @@ public class FindingTools extends AbstractMcpTools {
                 severityFilter,
                 vulnId,
                 McpArgs.instant("createdAfter", createdAfter),
-                McpArgs.instant("createdBefore", createdBefore));
+                McpArgs.instant("createdBefore", createdBefore),
+                null);
         UUID parsedImageId = McpArgs.parseUuid(imageId);
         UUID parsedScanJobId = McpArgs.parseUuid(scanJobId);
         return execute(connection, ApiScope.MCP_READ, () -> {
