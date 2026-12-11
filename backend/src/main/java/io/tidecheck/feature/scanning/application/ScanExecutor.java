@@ -35,7 +35,7 @@ public class ScanExecutor {
 
     private final ScannerResolver registry;
     private final ScanJobService jobService;
-    private final FindingService findingService;
+    private final FindingsWriter findingsWriter;
     private final ImageService imageService;
     private final ScanLogService logService;
     private final ObjectMapper mapper;
@@ -45,19 +45,19 @@ public class ScanExecutor {
     public ScanExecutor(
             ScannerResolver registry,
             ScanJobService jobService,
-            FindingService findingService,
+            FindingsWriter findingsWriter,
             ImageService imageService,
             ScanLogService logService,
             ObjectMapper mapper,
             CredentialCipher cipher) {
-        this(registry, jobService, findingService, imageService, logService, mapper, cipher, 5);
+        this(registry, jobService, findingsWriter, imageService, logService, mapper, cipher, 5);
     }
 
     @Inject
     public ScanExecutor(
             ScannerResolver registry,
             ScanJobService jobService,
-            FindingService findingService,
+            FindingsWriter findingsWriter,
             ImageService imageService,
             ScanLogService logService,
             ObjectMapper mapper,
@@ -66,7 +66,7 @@ public class ScanExecutor {
                     int maxConcurrentJobs) {
         this.registry = registry;
         this.jobService = jobService;
-        this.findingService = findingService;
+        this.findingsWriter = findingsWriter;
         this.imageService = imageService;
         this.logService = logService;
         this.mapper = mapper;
@@ -154,7 +154,7 @@ public class ScanExecutor {
         }
 
         try {
-            findingService.persist(job.id, collected);
+            findingsWriter.persist(job.id, collected);
             byte[] raw = mapper.writeValueAsBytes(artifacts);
             boolean ok = successful > 0;
             boolean partial = ok && failed > 0;
