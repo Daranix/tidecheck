@@ -12,6 +12,7 @@ import io.tidecheck.domain.ScanJob;
 import io.tidecheck.feature.image.domain.ImageReference;
 import io.tidecheck.feature.image.application.ImageService;
 import io.tidecheck.feature.scanning.domain.NormalizedFinding;
+import io.tidecheck.feature.scanning.domain.ScanOutcome;
 import io.tidecheck.feature.scanning.domain.ScanReport;
 import io.tidecheck.feature.scanning.domain.ScanTarget;
 import io.tidecheck.feature.scanning.ports.out.Scanner;
@@ -99,7 +100,8 @@ public class ScanExecutor {
         Optional<Image> image = imageService.findEntity(job.imageId);
         if (image.isEmpty()) {
             logService.append(job.id, "ERROR: image not found (id=" + job.imageId + ")");
-            jobService.finish(job.id, new byte[0], false, List.of(ScanDiagnostics.sanitize("image not found")), false);
+            jobService.finish(job.id, new byte[0], ScanOutcome.none(),
+                    List.of(ScanDiagnostics.sanitize("image not found")));
             return;
         }
 
@@ -153,11 +155,12 @@ public class ScanExecutor {
             }
         }
 
+        ScanOutcome outcome = new ScanOutcome(successful, failed);
         try {
             findingsWriter.persist(job.id, collected);
             byte[] raw = mapper.writeValueAsBytes(artifacts);
-            boolean ok = successful > 0;
-            boolean partial = ok && failed > 0;
+            boolean ok = outcome.anySucceeded();
+            boolean partial = outcome.partial();
             if (ok) {
                 updateImageDigest(job.imageId, artifacts);
             }
@@ -167,11 +170,11 @@ public class ScanExecutor {
                             ? "Scan completed partially (" + collected.size()
                                     + " total findings, some scanners failed)"
                             : "Scan completed (" + collected.size() + " total findings)");
-            jobService.finish(job.id, raw, ok, warnings, partial);
+            jobService.finish(job.id, raw, outcome, warnings);
         } catch (Exception exception) {
             String reason = ScanDiagnostics.describe(
                     "unable to persist " + collected.size() + " finding(s)", exception);
-            jobService.finish(job.id, new byte[0], false, List.of(reason), false);
+            jobService.finish(job.id, new byte[0], ScanOutcome.none(), List.of(reason));
             try {
                 logService.append(job.id, "ERROR: " + reason);
             } catch (RuntimeException ignored) {

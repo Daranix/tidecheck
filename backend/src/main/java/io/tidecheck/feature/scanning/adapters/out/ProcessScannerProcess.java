@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit;
 public class ProcessScannerProcess implements ScannerProcess {
 
     private final Duration timeout;
+    private final ScannerProcessLock processLock = new ScannerProcessLock();
 
     public ProcessScannerProcess() {
         this(TIMEOUT);
@@ -48,6 +49,18 @@ public class ProcessScannerProcess implements ScannerProcess {
 
     @Override
     public ProcessResult run(
+            String executable,
+            List<String> arguments,
+            Map<String, String> environment,
+            Path workingDirectory,
+            Duration processTimeout) {
+        // Scanners such as trivy share one cache directory; serialize them so concurrent
+        // scans never collide on its lock while unrelated executables stay parallel.
+        return processLock.runSerially(executable, () ->
+                runUnlocked(executable, arguments, environment, workingDirectory, processTimeout));
+    }
+
+    private ProcessResult runUnlocked(
             String executable,
             List<String> arguments,
             Map<String, String> environment,
