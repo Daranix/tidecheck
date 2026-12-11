@@ -32,6 +32,9 @@ public class Finding extends IdentityEntity {
 
     public String version;
 
+    /** Version that fixes the vulnerability, when the scanner reports one; never guessed. */
+    public String fixedVersion;
+
     /** Accepted risk marker: informational only, it never removes the finding from a report. */
     @Column(nullable = false)
     public boolean ignored = false;

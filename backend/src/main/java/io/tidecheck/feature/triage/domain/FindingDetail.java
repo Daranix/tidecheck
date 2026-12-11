@@ -22,6 +22,6 @@ public record FindingDetail(
 
     /** Detail with only the data the finding itself carries: no enrichment is available. */
     public static FindingDetail of(FindingView finding) {
-        return new FindingDetail(finding, null, null, null, null);
+        return new FindingDetail(finding, null, null, null, finding.fixedVersion());
     }
 }

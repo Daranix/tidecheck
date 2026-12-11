@@ -43,14 +43,14 @@ public class DockleAdapter extends AbstractJsonScanner {
             Severity severity = Severity.from(text(detail, "level"));
             JsonNode alerts = detail.get("alerts");
             if (alerts == null || !alerts.isArray() || alerts.isEmpty()) {
-                findings.add(new NormalizedFinding(name(), code, severity, "image", null,
+                findings.add(new NormalizedFinding(name(), code, severity, "image", null, null,
                         text(detail, "title")));
                 continue;
             }
             for (JsonNode alert : alerts) {
                 String message = alert.isTextual() ? alert.asText() : text(alert, "message");
                 findings.add(new NormalizedFinding(
-                        name(), code, severity, "image", null, message));
+                        name(), code, severity, "image", null, null, message));
             }
         }
         return findings;

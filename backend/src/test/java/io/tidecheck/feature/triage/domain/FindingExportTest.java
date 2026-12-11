@@ -23,7 +23,7 @@ class FindingExportTest {
             String detail, boolean ignored, String note) {
         return new FindingView(
                 FINDING_ID, SCAN_JOB_ID, "trivy", vulnId, severity, component,
-                "3.0.1", detail, List.of(new FindingDescriptionSource("trivy", detail)),
+                "3.0.1", null, detail, List.of(new FindingDescriptionSource("trivy", detail)),
                 ignored, note, NOW);
     }
 

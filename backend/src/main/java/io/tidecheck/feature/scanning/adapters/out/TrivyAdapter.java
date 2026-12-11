@@ -62,6 +62,7 @@ public class TrivyAdapter extends AbstractJsonScanner {
                         Severity.from(text(vulnerability, "Severity")),
                         component,
                         text(vulnerability, "InstalledVersion"),
+                        blankToNull(text(vulnerability, "FixedVersion")),
                         detail));
             }
         }

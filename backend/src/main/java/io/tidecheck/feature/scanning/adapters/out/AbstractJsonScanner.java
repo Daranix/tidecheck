@@ -63,6 +63,11 @@ abstract class AbstractJsonScanner implements Scanner {
         return value == null || value.isNull() ? null : value.asText();
     }
 
+    /** Trims a reported text and treats an empty result as absent, so it is never guessed. */
+    protected static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
     private static String formatFailureMessage(String scanner, int exitCode, String stderr) {
         return stderr == null || stderr.isBlank()
                 ? scanner + " failed with exit code " + exitCode

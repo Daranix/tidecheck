@@ -33,13 +33,13 @@ class FindingToolsTest {
     private static FindingView view(Finding.Severity severity, String vulnId, Instant createdAt) {
         return new FindingView(
                 UUID.randomUUID(), UUID.randomUUID(), "trivy", vulnId, severity,
-                "openssl", "3.0.1", "detail", List.of(), false, null, createdAt);
+                "openssl", "3.0.1", null, "detail", List.of(), false, null, createdAt);
     }
 
     private static FindingView detailedView() {
         return new FindingView(
                 FINDING_ID, SCAN_JOB_ID, "trivy", "CVE-2026-0001", Finding.Severity.HIGH,
-                "openssl", "3.0.1", "trivy text",
+                "openssl", "3.0.1", null, "trivy text",
                 List.of(
                         new FindingDescriptionSource("grype", "grype text"),
                         new FindingDescriptionSource("trivy", "trivy text")),
@@ -98,7 +98,7 @@ class FindingToolsTest {
     @Test
     void bySeverityCountsTheWholeFilteredSetNotJustThePage() {
         Map<String, Object> result = FindingTools.summarize(
-                fixture(), new FindingQuery(Set.of(Finding.Severity.HIGH), null, null, null), 0, 1);
+                fixture(), new FindingQuery(Set.of(Finding.Severity.HIGH), null, null, null, null), 0, 1);
 
         assertEquals(2, result.get("total"));
         assertEquals(1, findings(result).size());
@@ -144,6 +144,34 @@ class FindingToolsTest {
         assertEquals(0.42, result.get("epss"));
         assertEquals(true, result.get("kev"));
         assertEquals("3.0.2", result.get("fixedVersion"));
+    }
+
+    @Test
+    void detailExposesTheFixedVersionTheFindingCarries() {
+        FindingView view = new FindingView(
+                FINDING_ID, SCAN_JOB_ID, "trivy", "CVE-2026-0001", Finding.Severity.HIGH,
+                "openssl", "3.0.1", "3.0.2", "text", List.of(), false, null, NOW);
+
+        Map<String, Object> result = FindingTools.detail(FindingDetail.of(view));
+
+        assertEquals("3.0.2", result.get("fixedVersion"));
+    }
+
+    @Test
+    void summarizeAppliesHasFix() {
+        List<FindingView> all = List.of(
+                new FindingView(UUID.randomUUID(), UUID.randomUUID(), "trivy", "CVE-1",
+                        Finding.Severity.HIGH, "openssl", "1.0", "1.0.2", "text", List.of(),
+                        false, null, NOW),
+                new FindingView(UUID.randomUUID(), UUID.randomUUID(), "trivy", "CVE-2",
+                        Finding.Severity.HIGH, "openssl", "1.0", null, "text", List.of(),
+                        false, null, NOW));
+
+        Map<String, Object> result = FindingTools.summarize(
+                all, new FindingQuery(Set.of(), null, null, null, true), 0, 10);
+
+        assertEquals(1, result.get("total"));
+        assertEquals("CVE-1", findings(result).getFirst().vulnId());
     }
 
     @Test
@@ -195,7 +223,7 @@ class FindingToolsTest {
         TriageUseCase triage = mock(TriageUseCase.class);
         when(triage.findDetail(FINDING_ID)).thenReturn(Optional.of(FindingDetail.of(
                 new FindingView(FINDING_ID, SCAN_JOB_ID, "trivy", "CVE-2026-0001",
-                        Finding.Severity.HIGH, "openssl", "3.0.1", "text", List.of(),
+                        Finding.Severity.HIGH, "openssl", "3.0.1", null, "text", List.of(),
                         true, "accepted risk", NOW))));
 
         ToolResponse response = new TestableFindingTools(triage)

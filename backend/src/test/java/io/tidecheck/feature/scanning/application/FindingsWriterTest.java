@@ -28,7 +28,7 @@ class FindingsWriterTest {
 
     private static final UUID JOB_ID = UUID.randomUUID();
     private static final List<NormalizedFinding> FINDINGS = List.of(
-            new NormalizedFinding("trivy", "CVE-1", Severity.HIGH, "openssl", "1.0", "issue"));
+            new NormalizedFinding("trivy", "CVE-1", Severity.HIGH, "openssl", "1.0", null, "issue"));
 
     private FindingService findingService;
     private FindingsWriter writer;
