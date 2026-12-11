@@ -59,22 +59,20 @@ public class DashboardService {
 
     static SeverityBreakdown buildSeverityBreakdown(Map<Finding.Severity, Long> bySeverity) {
         Map<Finding.Severity, Long> counts = bySeverity == null ? Map.of() : bySeverity;
-        long max = 1L;
-        for (long count : counts.values()) {
-            if (count > max) {
-                max = count;
+        long total = 0L;
+        for (Finding.Severity severity : SEVERITY_ORDER) {
+            long count = counts.getOrDefault(severity, 0L);
+            if (count > 0) {
+                total += count;
             }
         }
         List<SeveritySlice> slices = new ArrayList<>();
-        long total = 0L;
         for (Finding.Severity severity : SEVERITY_ORDER) {
             long count = counts.getOrDefault(severity, 0L);
             if (count <= 0) {
                 continue;
             }
-            total += count;
-            int percent = (int) Math.round((count * 100.0) / max);
-            slices.add(new SeveritySlice(severity, count, percent));
+            slices.add(SeveritySlice.of(severity, count, total));
         }
         return new SeverityBreakdown(total, List.copyOf(slices));
     }
