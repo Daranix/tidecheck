@@ -9,13 +9,16 @@ import io.quarkiverse.mcp.server.Tool;
 import io.quarkiverse.mcp.server.ToolArg;
 import io.quarkiverse.mcp.server.ToolResponse;
 import io.quarkus.narayana.jta.QuarkusTransaction;
+import io.quarkus.panache.common.Sort;
 import io.smallrye.mutiny.Uni;
 import io.smallrye.mutiny.infrastructure.Infrastructure;
 import io.tidecheck.domain.ScanJob;
+import io.tidecheck.domain.Image;
 import io.tidecheck.mapper.EntityMapper;
 import io.tidecheck.feature.mcp.application.AbstractMcpTools;
 import io.tidecheck.feature.mcp.application.FindingSummary;
 import io.tidecheck.feature.mcp.domain.ProgressEvent;
+import io.tidecheck.feature.scanning.application.ImageInventory;
 import io.tidecheck.feature.scanning.application.ScanHealth;
 import io.tidecheck.feature.scanning.application.ScanJobService;
 import io.tidecheck.feature.scanning.application.ScanSettingsService;
@@ -163,6 +166,23 @@ public class ScanTools extends AbstractMcpTools {
         }));
     }
 
+    @Tool(name = "get_image_inventory", description = "Read the SBOM package inventory (name, version, type) that syft stored for an image's latest scan. Returns available=false with a reason when no syft inventory exists. Read-only.")
+    ToolResponse getImageInventory(
+            @ToolArg(description = "Tracked image ID") String imageId,
+            McpConnection connection) {
+        UUID parsedImageId = requireUuid(imageId, "imageId");
+        return execute(connection, ApiScope.MCP_READ, () -> QuarkusTransaction.requiringNew().call(() -> {
+            Image image = Image.findById(parsedImageId);
+            if (image == null) {
+                throw new IllegalArgumentException("Image not found: " + parsedImageId);
+            }
+            List<ScanJob> jobs = ScanJob
+                    .find("imageId", Sort.by("id").descending(), parsedImageId)
+                    .list();
+            return inventoryPayload(ImageInventory.of(parsedImageId, image.reference, jobs, json));
+        }));
+    }
+
     private JsonNode parseArtifacts(byte[] rawReport) {
         if (rawReport == null || rawReport.length == 0) {
             return null;
@@ -214,6 +234,21 @@ public class ScanTools extends AbstractMcpTools {
         result.put("stuckRunningJobs", health.stuckJobs());
         result.put("persistenceFailures", health.persistenceFailures());
         result.put("failingScanners", health.failingScanners());
+        return result;
+    }
+
+    static Map<String, Object> inventoryPayload(ImageInventory inventory) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("imageId", inventory.imageId());
+        result.put("imageReference", inventory.imageReference());
+        result.put("available", inventory.available());
+        if (!inventory.available()) {
+            result.put("reason", inventory.reason());
+        }
+        result.put("scanJobId", inventory.scanJobId());
+        result.put("scannedAt", inventory.scannedAt());
+        result.put("packageCount", inventory.packages().size());
+        result.put("packages", inventory.packages());
         return result;
     }
 
@@ -460,6 +495,18 @@ public class ScanTools extends AbstractMcpTools {
 
     private static UUID parseUuid(String value) {
         return value == null || value.isBlank() ? null : UUID.fromString(value);
+    }
+
+    /** Resolves a required UUID argument, rejecting blank and malformed ids clearly. */
+    static UUID requireUuid(String value, String name) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(name + " is required");
+        }
+        try {
+            return UUID.fromString(value.trim());
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalArgumentException(name + " is not a valid UUID: " + value);
+        }
     }
 
     private static int clampTimeout(int seconds) {
