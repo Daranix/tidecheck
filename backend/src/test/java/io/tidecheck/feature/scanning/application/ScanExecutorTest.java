@@ -20,6 +20,7 @@ import io.tidecheck.domain.Image;
 import io.tidecheck.domain.ScanJob;
 import io.tidecheck.feature.image.application.ImageService;
 import io.tidecheck.feature.scanning.domain.NormalizedFinding;
+import io.tidecheck.feature.scanning.domain.ScanOutcome;
 import io.tidecheck.feature.scanning.domain.ScanReport;
 import io.tidecheck.feature.scanning.domain.ScanTarget;
 import io.tidecheck.feature.scanning.ports.out.Scanner;
@@ -80,7 +81,7 @@ class ScanExecutorTest {
         ArgumentCaptor<byte[]> raw = ArgumentCaptor.forClass(byte[].class);
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<String>> warnings = ArgumentCaptor.forClass(List.class);
-        verify(jobService).finish(eq(JOB_ID), raw.capture(), eq(true), warnings.capture(), eq(true));
+        verify(jobService).finish(eq(JOB_ID), raw.capture(), eq(new ScanOutcome(1, 1)), warnings.capture());
         JsonNode artifacts = mapper.readTree(raw.getValue());
         assertTrue(artifacts.has("trivy"));
         assertTrue(artifacts.get("grype").get("error").asText().contains("boom"));
@@ -97,8 +98,8 @@ class ScanExecutorTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<String>> warnings = ArgumentCaptor.forClass(List.class);
-        verify(jobService).finish(eq(JOB_ID), org.mockito.ArgumentMatchers.any(byte[].class), eq(false),
-                warnings.capture(), eq(false));
+        verify(jobService).finish(eq(JOB_ID), org.mockito.ArgumentMatchers.any(byte[].class),
+                eq(new ScanOutcome(0, 1)), warnings.capture());
         assertTrue(warnings.getValue().stream().anyMatch(warning -> warning.contains("grype")));
     }
 
@@ -114,7 +115,7 @@ class ScanExecutorTest {
         ArgumentCaptor<byte[]> raw = ArgumentCaptor.forClass(byte[].class);
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<String>> warnings = ArgumentCaptor.forClass(List.class);
-        verify(jobService).finish(eq(JOB_ID), raw.capture(), eq(false), warnings.capture(), eq(false));
+        verify(jobService).finish(eq(JOB_ID), raw.capture(), eq(new ScanOutcome(0, 1)), warnings.capture());
 
         String diagnostic = warnings.getValue().getFirst();
         assertTrue(diagnostic.startsWith("grype: "));
@@ -134,8 +135,8 @@ class ScanExecutorTest {
 
         executor.processQueuedJobs();
 
-        verify(jobService).finish(eq(JOB_ID), org.mockito.ArgumentMatchers.any(byte[].class), eq(false),
-                org.mockito.ArgumentMatchers.anyList(), eq(false));
+        verify(jobService).finish(eq(JOB_ID), org.mockito.ArgumentMatchers.any(byte[].class),
+                eq(new ScanOutcome(0, 1)), org.mockito.ArgumentMatchers.anyList());
         verify(findingsWriter).persist(eq(JOB_ID), org.mockito.ArgumentMatchers.anyList());
     }
 
@@ -147,8 +148,8 @@ class ScanExecutorTest {
         executor.processQueuedJobs();
 
         verify(findingsWriter, never()).persist(eq(JOB_ID), anyList());
-        verify(jobService).finish(eq(JOB_ID), org.mockito.ArgumentMatchers.any(byte[].class), eq(false),
-                eq(List.of("image not found")), eq(false));
+        verify(jobService).finish(eq(JOB_ID), org.mockito.ArgumentMatchers.any(byte[].class),
+                eq(ScanOutcome.none()), eq(List.of("image not found")));
     }
 
     @Test
@@ -161,7 +162,7 @@ class ScanExecutorTest {
         executor.processQueuedJobs();
 
         verify(jobService).finish(eq(JOB_ID), org.mockito.ArgumentMatchers.any(byte[].class),
-                eq(true), org.mockito.ArgumentMatchers.anyList(), eq(false));
+                eq(new ScanOutcome(2, 0)), org.mockito.ArgumentMatchers.anyList());
     }
 
     @Test
@@ -176,7 +177,7 @@ class ScanExecutorTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<String>> warnings = ArgumentCaptor.forClass(List.class);
-        verify(jobService).finish(eq(JOB_ID), any(byte[].class), eq(false), warnings.capture(), eq(false));
+        verify(jobService).finish(eq(JOB_ID), any(byte[].class), eq(ScanOutcome.none()), warnings.capture());
         String message = warnings.getValue().getFirst();
         assertTrue(message.contains("2 finding"), message);
         assertTrue(message.contains("database is locked"), message);
@@ -194,7 +195,7 @@ class ScanExecutorTest {
 
         executor.processQueuedJobs();
 
-        verify(jobService).finish(eq(JOB_ID), any(byte[].class), eq(false), anyList(), eq(false));
+        verify(jobService).finish(eq(JOB_ID), any(byte[].class), eq(ScanOutcome.none()), anyList());
     }
 
     @Test

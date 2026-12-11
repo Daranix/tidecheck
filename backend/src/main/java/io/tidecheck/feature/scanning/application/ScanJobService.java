@@ -3,6 +3,7 @@ package io.tidecheck.feature.scanning.application;
 import io.tidecheck.domain.UuidValues;
 import java.util.UUID;
 import io.tidecheck.feature.scheduling.application.WorkerIdentity;
+import io.tidecheck.feature.scanning.domain.ScanOutcome;
 import io.tidecheck.feature.scanning.domain.ScanQueued;
 import io.tidecheck.feature.scanning.ports.out.Scanner;
 import io.quarkus.narayana.jta.QuarkusTransaction;
@@ -108,15 +109,15 @@ public class ScanJobService {
     }
 
     @Transactional
-    public void finish(
-            UUID jobId, byte[] rawReport, boolean succeeded, List<String> warnings, boolean partial) {
+    public void finish(UUID jobId, byte[] rawReport, ScanOutcome outcome, List<String> warnings) {
         ScanJob job = ScanJob.findById(jobId);
         if (job == null) {
             return;
         }
+        ScanOutcome resolved = outcome == null ? ScanOutcome.none() : outcome;
         job.rawReport = rawReport;
-        job.status = succeeded ? ScanJob.Status.COMPLETED : ScanJob.Status.FAILED;
-        job.partial = succeeded && partial;
+        job.status = resolved.status();
+        job.partial = resolved.partial();
         job.errorMessage = ScanDiagnostics.join(warnings);
         job.finishedAt = Instant.now();
     }
