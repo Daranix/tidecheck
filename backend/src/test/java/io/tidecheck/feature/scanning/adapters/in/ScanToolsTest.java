@@ -105,6 +105,23 @@ class ScanToolsTest {
     }
 
     @Test
+    void statusPayloadKeepsTheJobsAndReportsTheRealTotal() {
+        JobView first = jobView(UUID.randomUUID());
+        JobView second = jobView(UUID.randomUUID());
+
+        Map<String, Object> capped = ScanTools.statusPayload(List.of(first, second), 5);
+
+        assertEquals(2, ((List<?>) capped.get("jobs")).size());
+        assertEquals(5L, capped.get("total"));
+        assertEquals(true, capped.get("hasMore"));
+
+        Map<String, Object> complete = ScanTools.statusPayload(List.of(first, second), 2);
+
+        assertEquals(2L, complete.get("total"));
+        assertEquals(false, complete.get("hasMore"));
+    }
+
+    @Test
     void requireUuidRejectsBlankAndMalformedIds() {
         assertEquals("imageId is required", assertThrows(
                 IllegalArgumentException.class, () -> ScanTools.requireUuid("  ", "imageId")).getMessage());

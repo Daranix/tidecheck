@@ -624,6 +624,7 @@ const es = {
     discoverRegister: 'Registrar seleccionadas ({count})',
     discoverRegistered: '{count} imagen(es) registrada(s)',
     discoverEmpty: 'No se encontraron imágenes',
+    discoverTruncated: 'Los resultados están limitados; puede faltar alguna imagen o etiqueta.',
     imagesColumn: 'Imágenes',
     sync: 'Sincronizar',
     syncDone: 'Sincronizado: {added} nuevas de {discovered} descubiertas',

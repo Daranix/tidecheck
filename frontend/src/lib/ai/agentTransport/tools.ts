@@ -353,11 +353,12 @@ export function createTools(context: ToolContext) {
                     if (ignored !== undefined) qs.set('ignored', String(ignored))
                     if (q) qs.set('q', q)
                     const raw = await apiFetch<PageView<FindingView> | FindingView[]>(`/findings?${qs.toString()}`)
-                    const all = normalizePageView(raw).items
+                    const page = normalizePageView(raw)
+                    const all = page.items
                     const summary = buildFindingsSummary(all)
                     const items = all.slice(0, limit ?? 50)
                     return {
-                      total: all.length,
+                      total: page.totalItems,
                       returned: items.length,
                       bySeverity: summary.bySeverity,
                       findings: items,

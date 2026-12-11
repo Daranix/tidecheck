@@ -121,7 +121,7 @@ public class ContainerRegistryResource {
         List<String> untracked = catalog.images().stream()
                 .filter(ref -> !existing.contains(ref.trim()))
                 .toList();
-        return Response.ok(new CatalogResult(untracked, catalog.message()))
+        return Response.ok(new CatalogResult(untracked, catalog.message(), catalog.truncated()))
                 .build();
     }
 

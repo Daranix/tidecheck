@@ -134,15 +134,22 @@ public class RegistryCatalogService {
         }
 
         List<String> discovered = new ArrayList<>();
+        boolean truncated = reposNode.size() >= MAX_REPOS;
         int repoCount = 0;
         for (JsonNode repoNode : reposNode) {
-            if (repoCount++ >= MAX_REPOS) break;
+            if (repoCount++ >= MAX_REPOS) {
+                truncated = true;
+                break;
+            }
             String repo = repoNode.asText();
             HttpResponse<String> tagsRes = sendWithOciAuth(
                     basePath + "/v2/" + repo + "/tags/list?n=" + MAX_TAGS_PER_REPO, credential);
             if (tagsRes.statusCode() >= 200 && tagsRes.statusCode() < 300) {
                 JsonNode tags = mapper.readTree(tagsRes.body()).path("tags");
                 if (tags.isArray()) {
+                    if (tags.size() >= MAX_TAGS_PER_REPO) {
+                        truncated = true;
+                    }
                     int tagCount = 0;
                     for (JsonNode tag : tags) {
                         if (tagCount++ >= MAX_TAGS_PER_REPO) break;
@@ -151,7 +158,7 @@ public class RegistryCatalogService {
                 }
             }
         }
-        return new CatalogResult(discovered, "Discovered " + discovered.size() + " image(s)");
+        return new CatalogResult(discovered, "Discovered " + discovered.size() + " image(s)", truncated);
     }
 
     private CatalogResult discoverDockerHub(String rawUrl, String credential)
@@ -175,6 +182,7 @@ public class RegistryCatalogService {
 
         JsonNode results = mapper.readTree(res.body()).path("results");
         List<String> discovered = new ArrayList<>();
+        boolean truncated = results.size() >= 25;
         for (JsonNode repo : results) {
             String name = repo.path("name").asText();
             String tagsUrl = "https://hub.docker.com/v2/repositories/"
@@ -184,12 +192,16 @@ public class RegistryCatalogService {
             applyCredentialHeader(tagReq, credential, false);
             HttpResponse<String> tagRes = http.send(tagReq.build());
             if (tagRes.statusCode() >= 200 && tagRes.statusCode() < 300) {
-                for (JsonNode tag : mapper.readTree(tagRes.body()).path("results")) {
+                JsonNode tagResults = mapper.readTree(tagRes.body()).path("results");
+                if (tagResults.size() >= 10) {
+                    truncated = true;
+                }
+                for (JsonNode tag : tagResults) {
                     discovered.add(namespace + "/" + name + ":" + tag.path("name").asText());
                 }
             }
         }
-        return new CatalogResult(discovered, "Discovered " + discovered.size() + " image(s)");
+        return new CatalogResult(discovered, "Discovered " + discovered.size() + " image(s)", truncated);
     }
 
     private CatalogResult discoverGhcr(String rawUrl, String credential)
@@ -210,7 +222,8 @@ public class RegistryCatalogService {
                     discovered.add("ghcr.io/" + path + ":" + tag);
                 }
             }
-            return new CatalogResult(discovered, "Discovered " + discovered.size() + " image(s)");
+            return new CatalogResult(
+                    discovered, "Discovered " + discovered.size() + " image(s)", tags.size() >= 10);
         }
 
         if (credential == null || credential.isBlank()) {
@@ -250,7 +263,9 @@ public class RegistryCatalogService {
         }
 
         List<String> discovered = new ArrayList<>();
-        for (JsonNode pkg : mapper.readTree(okResponse.body())) {
+        JsonNode packages = mapper.readTree(okResponse.body());
+        boolean truncated = packages.size() >= 100;
+        for (JsonNode pkg : packages) {
             String pkgName = pkg.path("name").asText();
             String pkgOwner = pkg.path("owner").path("login").asText(owner);
             if (pkgOwner.isBlank() || pkgName.isBlank()) {
@@ -258,6 +273,9 @@ public class RegistryCatalogService {
             }
             String repoPath = pkgOwner + "/" + pkgName;
             List<String> tags = listGhcrTags(repoPath, credential);
+            if (tags.size() >= 10) {
+                truncated = true;
+            }
             if (tags.isEmpty()) {
                 discovered.add("ghcr.io/" + repoPath);
             } else {
@@ -266,7 +284,7 @@ public class RegistryCatalogService {
                 }
             }
         }
-        return new CatalogResult(discovered, "Discovered " + discovered.size() + " image(s)");
+        return new CatalogResult(discovered, "Discovered " + discovered.size() + " image(s)", truncated);
     }
 
     private List<String> listGhcrTags(String repoPath, String credential)
@@ -304,7 +322,9 @@ public class RegistryCatalogService {
             return new CatalogResult(List.of(), "GitLab API returned HTTP " + res.statusCode());
         }
         List<String> discovered = new ArrayList<>();
-        for (JsonNode repo : mapper.readTree(res.body())) {
+        JsonNode repositories = mapper.readTree(res.body());
+        boolean truncated = repositories.size() >= 25;
+        for (JsonNode repo : repositories) {
             String location = repo.path("location").asText();
             JsonNode tags = repo.path("tags");
             if (tags.isArray() && !tags.isEmpty()) {
@@ -313,7 +333,7 @@ public class RegistryCatalogService {
                 }
             }
         }
-        return new CatalogResult(discovered, "Discovered " + discovered.size() + " image(s)");
+        return new CatalogResult(discovered, "Discovered " + discovered.size() + " image(s)", truncated);
     }
 
     private HttpResponse<String> sendWithOciAuth(String url, String credential)

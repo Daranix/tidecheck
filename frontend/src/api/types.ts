@@ -327,6 +327,8 @@ export interface CodeAnalysisFileContent {
 export interface RegistryCatalogView {
   images: string[]
   message: string
+  /** True when the discovery hit a repository or tag cap and may be incomplete. */
+  truncated: boolean
 }
 
 export interface RegistrySyncView {
