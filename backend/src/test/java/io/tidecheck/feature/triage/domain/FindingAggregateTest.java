@@ -21,6 +21,7 @@ class FindingAggregateTest {
         FindingAggregate aggregate = FindingAggregate.fromCounts(
                 1_200,
                 Map.of(Finding.Severity.CRITICAL, 100L, Finding.Severity.HIGH, 1_100L),
+                Map.of(),
                 List.of(),
                 25);
 
@@ -31,7 +32,7 @@ class FindingAggregateTest {
 
     @Test
     void ranksComponentsByTotalFindingsThenByName() {
-        FindingAggregate aggregate = FindingAggregate.fromCounts(5, Map.of(), List.of(
+        FindingAggregate aggregate = FindingAggregate.fromCounts(5, Map.of(), Map.of(), List.of(
                 component("zlib", Map.of(Finding.Severity.LOW, 1L)),
                 component("openssl",
                         Map.of(Finding.Severity.CRITICAL, 1L, Finding.Severity.HIGH, 2L)),
@@ -47,7 +48,7 @@ class FindingAggregateTest {
 
     @Test
     void limitsTheComponentListToTheRequestedNumber() {
-        FindingAggregate aggregate = FindingAggregate.fromCounts(4, Map.of(), List.of(
+        FindingAggregate aggregate = FindingAggregate.fromCounts(4, Map.of(), Map.of(), List.of(
                 component("curl", Map.of(Finding.Severity.HIGH, 1L)),
                 component("openssl", Map.of(Finding.Severity.HIGH, 2L)),
                 component("zlib", Map.of(Finding.Severity.LOW, 1L))), 2);
@@ -59,7 +60,7 @@ class FindingAggregateTest {
 
     @Test
     void keepsThePerComponentSeverityBreakdown() {
-        FindingAggregate aggregate = FindingAggregate.fromCounts(3, Map.of(), List.of(
+        FindingAggregate aggregate = FindingAggregate.fromCounts(3, Map.of(), Map.of(), List.of(
                 component("openssl", Map.of(
                         Finding.Severity.CRITICAL, 1L, Finding.Severity.HIGH, 2L))), 25);
 
@@ -70,8 +71,25 @@ class FindingAggregateTest {
     }
 
     @Test
+    void keepsThePerScannerSeverityBreakdown() {
+        FindingAggregate aggregate = FindingAggregate.fromCounts(
+                3,
+                Map.of(Finding.Severity.CRITICAL, 1L, Finding.Severity.HIGH, 2L),
+                Map.of(
+                        "trivy", Map.of(Finding.Severity.CRITICAL, 1L, Finding.Severity.HIGH, 1L),
+                        "grype", Map.of(Finding.Severity.HIGH, 1L)),
+                List.of(),
+                25);
+
+        assertEquals(2, aggregate.byScanner().get("trivy").values().stream()
+                .mapToLong(Long::longValue).sum());
+        assertEquals(1, aggregate.byScanner().get("grype").get(Finding.Severity.HIGH));
+        assertEquals(1, aggregate.byScanner().get("trivy").get(Finding.Severity.CRITICAL));
+    }
+
+    @Test
     void anEmptyAggregateIsZero() {
-        FindingAggregate aggregate = FindingAggregate.fromCounts(0, Map.of(), List.of(), 25);
+        FindingAggregate aggregate = FindingAggregate.fromCounts(0, Map.of(), Map.of(), List.of(), 25);
 
         assertEquals(0, aggregate.totalItems());
         assertTrue(aggregate.bySeverity().isEmpty());
@@ -80,7 +98,7 @@ class FindingAggregateTest {
 
     @Test
     void aZeroLimitDropsEveryComponent() {
-        FindingAggregate aggregate = FindingAggregate.fromCounts(1, Map.of(), List.of(
+        FindingAggregate aggregate = FindingAggregate.fromCounts(1, Map.of(), Map.of(), List.of(
                 component("openssl", Map.of(Finding.Severity.HIGH, 1L))), 0);
 
         assertTrue(aggregate.topComponents().isEmpty());

@@ -110,6 +110,19 @@ public class PanacheFindingRepository implements FindingRepositoryPort {
             components.add((String) row[0]);
         }
 
+        TypedQuery<Object[]> scannerQuery = entityManager.createQuery(
+                "select f.scanner, f.severity, count(f) from Finding f where " + parts.where()
+                        + " group by f.scanner, f.severity",
+                Object[].class);
+        apply(scannerQuery, parts.parameters());
+        Map<String, Map<Finding.Severity, Long>> byScanner = new LinkedHashMap<>();
+        for (Object[] row : scannerQuery.getResultList()) {
+            byScanner
+                    .computeIfAbsent((String) row[0], key -> new EnumMap<>(Finding.Severity.class))
+                    .merge(normalize((Finding.Severity) row[1]),
+                            ((Number) row[2]).longValue(), Long::sum);
+        }
+
         Map<String, Map<Finding.Severity, Long>> breakdown = new LinkedHashMap<>();
         if (!components.isEmpty()) {
             TypedQuery<Object[]> breakdownQuery = entityManager.createQuery(
@@ -131,7 +144,8 @@ public class PanacheFindingRepository implements FindingRepositoryPort {
             long componentTotal = counts.values().stream().mapToLong(Long::longValue).sum();
             componentCounts.add(new FindingAggregate.ComponentCount(component, componentTotal, counts));
         }
-        return FindingAggregate.fromCounts(totalItems, bySeverity, componentCounts, TOP_COMPONENTS);
+        return FindingAggregate.fromCounts(
+                totalItems, bySeverity, byScanner, componentCounts, TOP_COMPONENTS);
     }
 
     @Override

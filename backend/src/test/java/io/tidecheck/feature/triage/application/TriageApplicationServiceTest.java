@@ -50,7 +50,7 @@ class TriageApplicationServiceTest {
     @Test
     void summarizeDelegatesToTheOutboundPort() {
         UUID imageId = UUID.randomUUID();
-        FindingAggregate aggregate = FindingAggregate.fromCounts(0, Map.of(), List.of(), 25);
+        FindingAggregate aggregate = FindingAggregate.fromCounts(0, Map.of(), Map.of(), List.of(), 25);
         when(findings.summarize(Finding.Severity.HIGH, true, imageId, null, "openssl"))
                 .thenReturn(aggregate);
 
