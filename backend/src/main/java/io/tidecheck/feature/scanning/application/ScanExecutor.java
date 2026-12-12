@@ -26,9 +26,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+import jakarta.annotation.PreDestroy;
 import org.jboss.logging.Logger;
 
 @ApplicationScoped
@@ -44,6 +45,14 @@ public class ScanExecutor {
     private final ObjectMapper mapper;
     private final CredentialCipher cipher;
     private final ScanSettingsService scanSettings;
+
+    /**
+     * Runs claimed scans off the Quartz thread. Instance-scoped on purpose: the bean owns the
+     * executor so CDI destroys it exactly once, and a shutdown interrupts in-flight scans.
+     */
+    private final ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
+    /** Scans submitted but not yet finished; freed slots let the next cycle claim more work. */
+    private final AtomicInteger inFlight = new AtomicInteger();
 
     @Inject
     public ScanExecutor(
@@ -65,24 +74,41 @@ public class ScanExecutor {
         this.scanSettings = scanSettings;
     }
 
+    /** Stops accepting work and interrupts in-flight scans on application shutdown. */
+    @PreDestroy
+    void shutdown() {
+        workers.shutdownNow();
+    }
+
+    /**
+     * Claims queued jobs while a slot is free and runs them off the caller's thread. It never
+     * waits for a running scan, so one hung job cannot starve the queue: the call returns as
+     * soon as every slot is busy or the queue is empty, and the next cycle claims the freed
+     * slots. Claiming stays atomic because {@link ScanJobService#claimQueued} marks the rows
+     * RUNNING inside its own transaction.
+     */
     public int processQueuedJobs() {
         int totalProcessed = 0;
         while (true) {
             // Re-read every cycle: a settings change applies without a restart.
             int maxConcurrentJobs = Math.max(1, scanSettings.effectiveConcurrency());
-            List<ScanJob> jobs = jobService.claimQueued(maxConcurrentJobs);
+            int freeSlots = maxConcurrentJobs - inFlight.get();
+            if (freeSlots <= 0) {
+                return totalProcessed;
+            }
+            List<ScanJob> jobs = jobService.claimQueued(freeSlots);
             if (jobs.isEmpty()) {
                 return totalProcessed;
             }
-            if (jobs.size() == 1) {
-                execute(jobs.getFirst());
-            } else {
-                try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
-                    List<CompletableFuture<Void>> futures = jobs.stream()
-                            .map(job -> CompletableFuture.runAsync(() -> execute(job), pool))
-                            .toList();
-                    CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new)).join();
-                }
+            for (ScanJob job : jobs) {
+                inFlight.incrementAndGet();
+                workers.execute(() -> {
+                    try {
+                        execute(job);
+                    } finally {
+                        inFlight.decrementAndGet();
+                    }
+                });
             }
             totalProcessed += jobs.size();
         }
