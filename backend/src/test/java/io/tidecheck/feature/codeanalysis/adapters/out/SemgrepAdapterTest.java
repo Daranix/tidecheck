@@ -4,6 +4,7 @@ import io.tidecheck.feature.codeanalysis.ports.out.AnalyzerFinding;
 import io.tidecheck.feature.codeanalysis.ports.out.Checkout;
 import io.tidecheck.feature.scanning.domain.Severity;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -115,15 +116,15 @@ class SemgrepAdapterTest {
                 SemgrepAdapter.parse(report, Path.of("checkout")).get(0);
 
         assertEquals(500, finding.message().length());
-        assertEquals(500, finding.codeSnippet().length());
-        assertTrue(finding.codeSnippet().endsWith("…"));
-        assertTrue(finding.truncated());
+        assertEquals(700, finding.codeSnippet().length());
+        assertFalse(finding.codeSnippet().endsWith("…"));
+        assertFalse(finding.truncated());
         assertEquals("MEDIUM", finding.severity());
     }
 
     @Test
-    void flagsAPathCutAtTheDiagnosticLimit() {
-        String longPath = "src/" + "a".repeat(600) + ".java";
+    void flagsAPathCutAtThePathLimit() {
+        String longPath = "src/" + "a".repeat(2_100) + ".java";
         String report = """
                 {
                   "results": [{
@@ -141,7 +142,7 @@ class SemgrepAdapterTest {
 
         AnalyzerFinding finding = SemgrepAdapter.parse(report, Path.of("checkout")).get(0);
 
-        assertEquals(500, finding.filePath().length());
+        assertEquals(2_048, finding.filePath().length());
         assertTrue(finding.filePath().endsWith("…"));
         assertTrue(finding.truncated());
     }

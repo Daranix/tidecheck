@@ -494,6 +494,7 @@ const es = {
     sortName: 'Nombre (A–Z)',
     sortLastScan: 'Fecha de último scan',
     chartBySeverity: 'Vulnerabilidades por severidad',
+    chartOpenFindings: 'Hallazgos abiertos',
     chartByScanner: 'Detecciones por escáner',
     chartTopComponents: 'Componentes más afectados',
     criticalHighTooltip: 'Vulnerabilidades Críticas / Altas ({critical} Críticas, {high} Altas)',

@@ -27,6 +27,10 @@ import java.util.Map;
 public class SemgrepAdapter implements StaticAnalyzerPort {
 
     private static final int MAX_TEXT_LENGTH = 500;
+    /** Paths are identifiers, not prose: keep the full repository-relative path up to a generous bound. */
+    private static final int MAX_PATH_LENGTH = 2_048;
+    /** Snippets are source context, so they get a much wider bound than diagnostics. */
+    private static final int MAX_SNIPPET_LENGTH = 16_384;
     private static final ObjectMapper JSON = new ObjectMapper();
     // Semgrep OSS withholds source snippets and fingerprints from unauthenticated runs
     // and writes this placeholder instead of the matched lines.
@@ -113,20 +117,20 @@ public class SemgrepAdapter implements StaticAnalyzerPort {
         if (relative == null) {
             return null;
         }
-        boolean pathTruncated = relative.length() > MAX_TEXT_LENGTH;
+        boolean pathTruncated = relative.length() > MAX_PATH_LENGTH;
         Snippet snippet = codeSnippet(
                 extra, sourceRoot, relative, startLine, Math.max(startLine, endLine));
         boolean snippetTruncated = snippet != null
-                && (snippet.truncated() || snippet.text().length() > MAX_TEXT_LENGTH);
+                && (snippet.truncated() || snippet.text().length() > MAX_SNIPPET_LENGTH);
 
         return new AnalyzerFinding(
-                cap(ruleId),
+                cap(ruleId, MAX_TEXT_LENGTH),
                 normalizeSeverity(text(extra.get("severity"))),
-                cap(relative),
+                cap(relative, MAX_PATH_LENGTH),
                 startLine,
                 Math.max(startLine, endLine),
-                cap(message),
-                snippet == null ? null : cap(snippet.text()),
+                cap(message, MAX_TEXT_LENGTH),
+                snippet == null ? null : cap(snippet.text(), MAX_SNIPPET_LENGTH),
                 pathTruncated || snippetTruncated);
     }
 
@@ -146,7 +150,7 @@ public class SemgrepAdapter implements StaticAnalyzerPort {
         if (reported == null || REDACTED_SNIPPET.equals(reported)) {
             return null;
         }
-        return new Snippet(reported, reported.length() > MAX_TEXT_LENGTH);
+        return new Snippet(reported, reported.length() > MAX_SNIPPET_LENGTH);
     }
 
     private static Snippet readLines(Path sourceRoot, String filePath, int startLine, int endLine) {
@@ -171,7 +175,7 @@ public class SemgrepAdapter implements StaticAnalyzerPort {
                     snippet.append('\n');
                 }
                 snippet.append(line);
-                if (snippet.length() >= MAX_TEXT_LENGTH) {
+                if (snippet.length() >= MAX_SNIPPET_LENGTH) {
                     truncated = true;
                     break;
                 }
@@ -224,11 +228,11 @@ public class SemgrepAdapter implements StaticAnalyzerPort {
         };
     }
 
-    private static String cap(String value) {
-        if (value == null || value.length() <= MAX_TEXT_LENGTH) {
+    private static String cap(String value, int max) {
+        if (value == null || value.length() <= max) {
             return value;
         }
-        return value.substring(0, MAX_TEXT_LENGTH - 1) + "…";
+        return value.substring(0, max - 1) + "…";
     }
 
     /** A snippet plus whether it was cut before the matched range ended. */

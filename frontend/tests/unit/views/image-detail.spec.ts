@@ -97,9 +97,11 @@ describe('ImageDetailView charts', () => {
       return []
     })
 
-    await mountView()
+    const wrapper = await mountView()
 
-    expect(summaryCalls()).toEqual(['/findings/summary?imageId=1'])
+    expect(summaryCalls()).toEqual(['/findings/summary?imageId=1&ignored=false'])
+    expect(wrapper.text()).toContain('21,043')
+    expect(wrapper.text()).toContain('4,663')
     const tableCall = mockedApiFetch.mock.calls
       .map(([path]) => String(path))
       .find((path) => path.startsWith('/findings?'))

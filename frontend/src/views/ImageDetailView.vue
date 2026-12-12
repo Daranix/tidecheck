@@ -229,7 +229,7 @@ function normalizeSummary(raw: unknown): FindingSummaryPayload | null {
 async function loadSummary(id: string): Promise<void> {
   const request = ++summaryRequest
   try {
-    const data = await apiFetch<unknown>(`/findings/summary?imageId=${id}`)
+    const data = await apiFetch<unknown>(`/findings/summary?imageId=${id}&ignored=false`)
     if (request === summaryRequest) summary.value = normalizeSummary(data)
   } catch {
     if (request === summaryRequest) summary.value = null
@@ -402,14 +402,9 @@ const completedScans = computed(
 const failedScans = computed(
   () => scans.history.filter((job) => job.status === 'FAILED').length,
 )
-const openFindings = computed(() =>
-  findingsResource.data.value.filter((item) => !item.ignored),
-)
+const openFindingsTotal = computed(() => summary.value?.totalItems ?? 0)
 const criticalHighCount = computed(
-  () =>
-    openFindings.value.filter(
-      (item) => item.severity === 'CRITICAL' || item.severity === 'HIGH',
-    ).length,
+  () => (summary.value?.bySeverity?.CRITICAL ?? 0) + (summary.value?.bySeverity?.HIGH ?? 0),
 )
 const hasFinishedScans = computed(() =>
   scans.history.some((job) => job.status === 'COMPLETED' || job.status === 'FAILED'),
@@ -558,7 +553,7 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
             class="mt-1 h-8 w-16"
           />
           <p v-else class="mt-1 font-mono text-2xl font-semibold tabular-nums">
-            {{ openFindings.length }}
+            {{ n(openFindingsTotal, 'integer') }}
           </p>
         </CardContent>
       </Card>
@@ -574,7 +569,7 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
             class="mt-1 font-mono text-2xl font-semibold tabular-nums"
             :class="criticalHighCount > 0 ? 'text-severity-critical' : 'text-foreground'"
           >
-            {{ criticalHighCount }}
+            {{ n(criticalHighCount, 'integer') }}
           </p>
         </CardContent>
       </Card>
@@ -592,7 +587,7 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
           <DonutChart
             :segments="findingSeveritySegments"
             :center-value="n(summary?.totalItems ?? 0, 'integer')"
-            :center-label="t('dashboard.totalFindings')"
+            :center-label="t('images.chartOpenFindings')"
             :aria-label="t('images.chartBySeverity')"
             @select="focusFindingsTab('severity')"
           />

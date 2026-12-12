@@ -1,6 +1,7 @@
 package io.tidecheck.feature.registry.application;
 
 import io.tidecheck.feature.registry.domain.CatalogResult;
+import io.tidecheck.feature.registry.domain.TagsResult;
 import io.tidecheck.feature.registry.ports.out.RegistryHttpPort;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -65,9 +66,9 @@ public class RegistryCatalogService {
         }
     }
 
-    public List<String> listTags(ContainerRegistry registry, String image) {
+    public TagsResult listTags(ContainerRegistry registry, String image) {
         if (registry == null || image == null || image.isBlank()) {
-            return List.of();
+            return new TagsResult(List.of(), false);
         }
         String credential = decryptCredential(registry);
         ImageReference reference = ImageReference.parse(image.trim());
@@ -80,7 +81,7 @@ public class RegistryCatalogService {
             host = base.getAuthority().toLowerCase(Locale.ROOT);
         }
         if (repoPath.isBlank()) {
-            return List.of();
+            return new TagsResult(List.of(), false);
         }
         try {
             String scheme = registry.url != null && registry.url.startsWith("http://") ? "http" : "https";
@@ -88,11 +89,11 @@ public class RegistryCatalogService {
                     scheme + "://" + host + "/v2/" + repoPath + "/tags/list?n=" + MAX_TAGS_PER_REPO,
                     credential);
             if (res.statusCode() < 200 || res.statusCode() >= 300) {
-                return List.of();
+                return new TagsResult(List.of(), false);
             }
             JsonNode tagsNode = mapper.readTree(res.body()).path("tags");
             if (!tagsNode.isArray()) {
-                return List.of();
+                return new TagsResult(List.of(), false);
             }
             List<String> tags = new ArrayList<>();
             for (JsonNode tag : tagsNode) {
@@ -101,12 +102,12 @@ public class RegistryCatalogService {
                     tags.add(value);
                 }
             }
-            return tags;
+            return new TagsResult(tags, tags.size() >= MAX_TAGS_PER_REPO);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            return List.of();
+            return new TagsResult(List.of(), false);
         } catch (IOException exception) {
-            return List.of();
+            return new TagsResult(List.of(), false);
         }
     }
 

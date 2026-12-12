@@ -1,6 +1,7 @@
 package io.tidecheck.feature.registry.adapters.in;
 
 import io.tidecheck.feature.registry.domain.CatalogResult;
+import io.tidecheck.feature.registry.domain.TagsResult;
 import io.tidecheck.feature.registry.domain.ValidationView;
 import java.util.UUID;
 import io.tidecheck.api.PageView;
@@ -140,8 +141,12 @@ public class ContainerRegistryResource {
                     .entity(Map.of("error", "image query parameter is required"))
                     .build();
         }
-        List<String> tags = catalogService.listTags(registry, image);
-        return Response.ok(Map.of("image", image.trim(), "tags", tags)).build();
+        TagsResult tags = catalogService.listTags(registry, image);
+        return Response.ok(Map.of(
+                        "image", image.trim(),
+                        "tags", tags.tags(),
+                        "truncated", tags.truncated()))
+                .build();
     }
 
     @POST
