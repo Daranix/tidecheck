@@ -2,6 +2,8 @@
 
 ## Tidecheck
 
+Tidecheck is released under the **MIT License** (see [`LICENSE`](../LICENSE)). Third-party components keep their own licenses, listed below.
+
 Tidecheck is an independent implementation built from the requirements in `RFP.txt`. No HarborGuard source code was copied, translated or vendored into this repository.
 
 ## HarborGuard

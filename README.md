@@ -15,6 +15,7 @@ Run Trivy, Grype, Syft and Dockle against an image, get one finding model and th
   <img alt="Docker multi-arch" src="https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ED?logo=docker&logoColor=white" />
   <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-supported-4169E1?logo=postgresql&logoColor=white" />
   <img alt="SQLite" src="https://img.shields.io/badge/SQLite-single--node-003B57?logo=sqlite&logoColor=white" />
+  <img alt="License MIT" src="https://img.shields.io/badge/License-MIT-yellow.svg" />
 </p>
 
 </div>
@@ -25,6 +26,20 @@ Tidecheck is a self-hosted container security console. It scans registry images 
 `docker-archive` imports, normalizes every scanner into a single vulnerability model, and
 keeps the raw reports for audit. It also analyzes code repositories with Semgrep and exposes
 everything through a REST API, a Streamable HTTP **MCP** server, and a Vue SPA.
+
+## 🏆 SubQ Contextmaxxing Competition
+
+This repository is an entry for [The Contextmaxxing Competition](https://subq.ai/contextmax) run by Subquadratic.
+
+**How SubQ Savant is used**
+
+- **Development harness:** Tidecheck is built with SubQ Savant in OpenCode, which reads across the whole Quarkus + Vue codebase, plans each change and writes it across many files per task.
+- **Runtime AI provider:** the optional OpenAI-compatible provider (`Settings → AI Provider`) backs the in-app AI Chat and per-finding explanations. Point its base URL at the SubQ API endpoint from the SubQ console and both features run on Savant.
+- **MCP surface for agents:** the Streamable HTTP MCP server exposes 23 tools over images, scans, findings, logs, SBOM inventory and triage, so an external agent such as Savant can drive the entire security workflow.
+
+**Why this needs long context**
+
+One image can hold tens of thousands of normalized findings plus the raw Trivy, Grype, Syft and Dockle reports, scan terminal logs and a package inventory. Tidecheck aggregates counts in SQL but hands the agent the complete filtered set, the full log tail and the inventory. Savant can compare two scans, follow one component across every finding, or explain a CVE with every scanner's description, all in one request. A short-context model with retrieval would only ever see fragments of that sweep.
 
 ## ✨ Highlights
 
@@ -56,6 +71,7 @@ the `standalone` profile there is no nginx: the backend serves the embedded SPA 
 
 ## 📚 Table of contents
 
+- [SubQ Contextmaxxing Competition](#-subq-contextmaxxing-competition)
 - [Quick start](#-quick-start)
   - [Docker](#docker)
   - [Standalone binary](#standalone-binary)
