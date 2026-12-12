@@ -4,7 +4,7 @@
 ARG NODE_IMAGE=node:24-alpine
 ARG MAVEN_IMAGE=maven:3.9-eclipse-temurin-25
 ARG ALPINE_IMAGE=alpine:3.21
-ARG JRE_IMAGE=eclipse-temurin:25-jre
+ARG JRE_IMAGE=eclipse-temurin:25-jre-noble@sha256:22979b66470fe2b26bfe2716793388ddcc131cc6965772f1d0383c8154138fdd
 
 FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS frontend-build
 WORKDIR /workspace
