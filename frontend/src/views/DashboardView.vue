@@ -6,6 +6,7 @@ import {
   OctagonAlert,
   RefreshCw,
   ShieldAlert,
+  ShieldCheck,
 } from '@lucide/vue'
 import { computed, onMounted, shallowRef } from 'vue'
 import { RouterLink } from 'vue-router'
@@ -104,6 +105,15 @@ const metrics = computed(() => {
       emphasis: false,
     },
     {
+      id: 'current-findings',
+      label: t('dashboard.currentFindings'),
+      value: summary?.currentFindings ?? 0,
+      hint: t('dashboard.currentFindingsHint'),
+      to: '/vulnerabilities?status=OPEN',
+      icon: ShieldCheck,
+      emphasis: false,
+    },
+    {
       id: 'critical',
       label: t('dashboard.criticalFindings'),
       value: summary?.criticalOpenFindings ?? 0,
@@ -126,9 +136,12 @@ const metrics = computed(() => {
 
 const severityRows = computed(() => {
   const slices = dashboard.summary?.charts?.severity?.slices ?? []
+  const maxCount = slices.reduce((max, slice) => Math.max(max, slice.count), 0)
   return slices.map((slice) => ({
     ...slice,
     barClass: SEVERITY_BAR_CLASS[slice.severity],
+    // percent is total-relative in the payload; the bar stays max-relative like before.
+    barPercent: maxCount > 0 ? Math.round((slice.count / maxCount) * 100) : 0,
   }))
 })
 
@@ -287,7 +300,7 @@ function toggleJobSort(column: JobSort): void {
                   <div class="h-1.5 w-full overflow-hidden rounded-full bg-muted">
                     <div
                       :class="['h-full rounded-full transition-all', row.barClass]"
-                      :style="{ width: `${row.percent}%` }"
+                      :style="{ width: `${row.barPercent}%` }"
                     />
                   </div>
                 </RouterLink>
@@ -424,7 +437,7 @@ function toggleJobSort(column: JobSort): void {
           <DonutChart
             :segments="scanStatusSegments"
             :center-value="scanSuccessRate"
-            :center-label="t('dashboard.successRate')"
+            :center-label="t('dashboard.successRate24h')"
             :aria-label="t('dashboard.scanStatusBreakdown')"
           />
         </CardContent>
@@ -432,7 +445,7 @@ function toggleJobSort(column: JobSort): void {
 
       <Card>
         <CardHeader class="flex flex-row items-center justify-between">
-          <CardTitle class="text-base">{{ t('dashboard.scannerActivity') }}</CardTitle>
+          <CardTitle class="text-base">{{ t('dashboard.scannerActivity24h') }}</CardTitle>
           <Button as-child variant="ghost" size="sm">
             <RouterLink to="/vulnerabilities?tab=images">{{ t('dashboard.viewAll') }}</RouterLink>
           </Button>

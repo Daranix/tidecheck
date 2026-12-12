@@ -47,6 +47,47 @@ class SqliteSchemaMigrationTest {
         }
     }
 
+    @Test
+    void fixedVersionMigrationIsAdditiveAndKeepsExistingFindings() throws Exception {
+        try (Connection connection = DriverManager.getConnection("jdbc:sqlite::memory:")) {
+            execute(connection, "/db/migration/sqlite/V1__schema.sql");
+            try (Statement statement = connection.createStatement()) {
+                statement.executeUpdate(
+                        "insert into images (id, reference) values ('img-1', 'registry/app:1')");
+                statement.executeUpdate(
+                        "insert into scan_jobs (id, image_id, scanners) values ('job-1', 'img-1', 'trivy')");
+                statement.executeUpdate(
+                        "insert into vulnerability_descriptions (vuln_id, scanner, description)"
+                                + " values ('CVE-1', 'trivy', 'issue')");
+                statement.executeUpdate(
+                        "insert into findings (id, scan_job_id, scanner, vuln_id, severity, component, version)"
+                                + " values ('finding-1', 'job-1', 'trivy', 'CVE-1', 'HIGH', 'openssl', '1.0')");
+            }
+            execute(connection, "/db/migration/sqlite/V2__scan_partial_status.sql");
+            execute(connection, "/db/migration/sqlite/V3__finding_fixed_version.sql");
+
+            try (Statement statement = connection.createStatement()) {
+                assertEquals(
+                        1,
+                        count(statement,
+                                "select count(*) from pragma_table_info('findings')"
+                                        + " where name = 'fixed_version' and lower(type) = 'text' and \"notnull\" = 0"));
+                assertEquals(
+                        1,
+                        count(statement,
+                                "select count(*) from findings where id = 'finding-1' and fixed_version is null"));
+            }
+        }
+    }
+
+    private static void execute(Connection connection, String resource) throws Exception {
+        for (String sql : statements(resource)) {
+            try (Statement statement = connection.createStatement()) {
+                statement.execute(sql);
+            }
+        }
+    }
+
     private static int count(Statement statement, String sql) throws Exception {
         try (ResultSet result = statement.executeQuery(sql)) {
             result.next();

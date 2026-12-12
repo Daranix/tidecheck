@@ -327,6 +327,8 @@ export interface CodeAnalysisFileContent {
 export interface RegistryCatalogView {
   images: string[]
   message: string
+  /** True when the discovery hit a repository or tag cap and may be incomplete. */
+  truncated: boolean
 }
 
 export interface RegistrySyncView {
@@ -427,7 +429,10 @@ export interface DashboardCharts {
 
 export interface DashboardView {
   activeImages: number
+  /** Raw finding row total; a CVE can repeat across scans. */
   openFindings: number
+  /** Distinct current findings: latest completed scan per image, deduplicated. */
+  currentFindings: number
   criticalOpenFindings: number
   scansLast24Hours: number
   findingsBySeverity: Partial<Record<Severity, number>>

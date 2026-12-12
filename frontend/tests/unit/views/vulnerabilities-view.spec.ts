@@ -336,10 +336,89 @@ describe('VulnerabilitiesView', () => {
     await historyButton!.trigger('click')
     await flushPromises()
 
-    expect(mockedApiFetch).toHaveBeenCalledWith('/scans?imageId=1&limit=100', {
+    expect(mockedApiFetch).toHaveBeenCalledWith('/scans?imageId=1', {
       signal: expect.any(AbortSignal),
     })
     expect(document.body.textContent).toContain('Scan failed')
+  })
+
+  it('computes the severity summary and top components over the full filtered set', async () => {
+    const i18n = createTestI18n('en')
+    const router = makeRouter()
+    await router.push('/vulnerabilities')
+    await router.isReady()
+
+    mockedApiFetch.mockImplementation(async (path: string) => {
+      if (path.startsWith('/findings/summary')) {
+        return {
+          totalItems: 21043,
+          bySeverity: { CRITICAL: 318, HIGH: 4345, MEDIUM: 13120, LOW: 2596, UNKNOWN: 664 },
+          topComponents: [
+            { component: 'openssl', total: 9000, bySeverity: { HIGH: 9000 } },
+            { component: 'curl', total: 5000, bySeverity: { CRITICAL: 5000 } },
+          ],
+        }
+      }
+      if (path.startsWith('/findings')) {
+        return {
+          items: [{
+            id: '5',
+            scanJobId: '1',
+            scanner: 'trivy',
+            vulnId: 'CVE-2026-1000',
+            severity: 'LOW',
+            component: 'zlib',
+            version: '1.2.13',
+            detail: 'Details',
+            sources: [],
+            ignored: false,
+            note: null,
+            createdAt: '2026-11-18T10:00:00Z',
+          }],
+          totalItems: 21043,
+          totalPages: 211,
+          page: 1,
+          size: 100,
+        }
+      }
+      return []
+    })
+
+    const wrapper = mount(VulnerabilitiesView, {
+      global: { plugins: [i18n, router] },
+    })
+    await flushPromises()
+
+    // The visible page holds one finding, but the summary must describe all 21,043.
+    expect(wrapper.text()).toContain('21,043')
+    expect(wrapper.text()).toContain('4,345')
+    expect(wrapper.text()).toContain('openssl')
+    expect(wrapper.text()).toContain('curl')
+  })
+
+  it('refetches the summary when the filters change', async () => {
+    const i18n = createTestI18n('en')
+    const router = makeRouter()
+    await router.push('/vulnerabilities')
+    await router.isReady()
+
+    mockedApiFetch.mockResolvedValue([])
+
+    mount(VulnerabilitiesView, {
+      global: { plugins: [i18n, router] },
+    })
+    await flushPromises()
+
+    await router.push('/vulnerabilities?severity=HIGH')
+    await flushPromises()
+
+    expect(
+      mockedApiFetch.mock.calls.some(([path]) =>
+        typeof path === 'string'
+        && path.startsWith('/findings/summary')
+        && new URLSearchParams(path.split('?')[1]).get('severity') === 'HIGH',
+      ),
+    ).toBe(true)
   })
 
 })

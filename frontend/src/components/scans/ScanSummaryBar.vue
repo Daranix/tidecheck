@@ -3,7 +3,8 @@ import { computed } from 'vue'
 import type { ImageScanOverviewView } from '@/api/types'
 import { useTidecheckI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
-import { countScanFilters, type ScanFilter } from '@/lib/scanFilters'
+import type { ScanFilter } from '@/lib/scanFilters'
+import { countScanBuckets, type ScanBucket } from './scanBuckets'
 
 const { items } = defineProps<{
   items: readonly ImageScanOverviewView[]
@@ -13,16 +14,16 @@ const filter = defineModel<ScanFilter>('filter', { default: 'all' })
 
 const { t } = useTidecheckI18n()
 
-const counts = computed(() => countScanFilters(items))
+const counts = computed(() => countScanBuckets(items))
 
-interface Bucket {
-  value: ScanFilter
+interface Bucket<TValue extends ScanBucket> {
+  value: TValue
   label: string
   count: number
   danger?: boolean
 }
 
-const buckets = computed<Bucket[]>(() => [
+const filterableBuckets = computed<Bucket<ScanFilter>[]>(() => [
   { value: 'all', label: t('scans.summaryAll'), count: counts.value.total },
   { value: 'success', label: t('scans.summarySuccess'), count: counts.value.success },
   {
@@ -34,6 +35,12 @@ const buckets = computed<Bucket[]>(() => [
   { value: 'never', label: t('scans.summaryNeverScanned'), count: counts.value.never },
 ])
 
+/** In-flight states are shown for coherence with the total, not as filters. */
+const statusBuckets = computed<Bucket<'running' | 'partial'>[]>(() => [
+  { value: 'running', label: t('scans.summaryRunning'), count: counts.value.running },
+  { value: 'partial', label: t('scans.summaryPartial'), count: counts.value.partial },
+])
+
 function select(next: ScanFilter): void {
   filter.value = next
 }
@@ -43,10 +50,10 @@ function select(next: ScanFilter): void {
   <div
     role="group"
     :aria-label="t('scans.imagesTitle')"
-    class="grid grid-cols-2 divide-x divide-y divide-border border border-border bg-card sm:grid-cols-4 sm:divide-y-0"
+    class="grid grid-cols-2 divide-x divide-y divide-border border border-border bg-card sm:grid-cols-3 lg:grid-cols-6"
   >
     <button
-      v-for="bucket in buckets"
+      v-for="bucket in filterableBuckets"
       :key="bucket.value"
       type="button"
       :aria-pressed="filter === bucket.value"
@@ -85,5 +92,15 @@ function select(next: ScanFilter): void {
         {{ bucket.count }}
       </span>
     </button>
+    <div
+      v-for="bucket in statusBuckets"
+      :key="bucket.value"
+      class="flex flex-col items-start gap-1.5 px-4 py-3"
+    >
+      <span class="label-micro text-muted-foreground">{{ bucket.label }}</span>
+      <span class="font-mono text-2xl leading-none font-medium tabular-nums text-foreground">
+        {{ bucket.count }}
+      </span>
+    </div>
   </div>
 </template>

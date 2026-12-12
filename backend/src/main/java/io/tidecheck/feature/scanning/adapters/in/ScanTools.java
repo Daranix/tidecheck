@@ -9,19 +9,31 @@ import io.quarkiverse.mcp.server.Tool;
 import io.quarkiverse.mcp.server.ToolArg;
 import io.quarkiverse.mcp.server.ToolResponse;
 import io.quarkus.narayana.jta.QuarkusTransaction;
+import io.quarkus.panache.common.Sort;
 import io.smallrye.mutiny.Uni;
 import io.smallrye.mutiny.infrastructure.Infrastructure;
 import io.tidecheck.domain.ScanJob;
+import io.tidecheck.domain.Image;
 import io.tidecheck.mapper.EntityMapper;
 import io.tidecheck.feature.mcp.application.AbstractMcpTools;
 import io.tidecheck.feature.mcp.application.FindingSummary;
 import io.tidecheck.feature.mcp.domain.ProgressEvent;
+import io.tidecheck.feature.scanning.application.ImageInventory;
+import io.tidecheck.feature.scanning.application.ScanHealth;
+import io.tidecheck.feature.scanning.application.RawScanReport;
 import io.tidecheck.feature.scanning.application.ScanJobService;
+import io.tidecheck.feature.scanning.application.ScanSettingsService;
 import io.tidecheck.feature.scanning.domain.JobView;
+import io.tidecheck.feature.scanning.domain.ScanLogLevel;
+import io.tidecheck.feature.settings.domain.ScanSettingsView;
 import io.tidecheck.feature.scanning.application.ScanLogService;
 import io.tidecheck.feature.auth.domain.ApiScope;
 import io.tidecheck.feature.triage.application.TriageUseCase;
 import io.tidecheck.feature.triage.domain.FindingView;
+import io.tidecheck.feature.triage.domain.ScanComparison;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Instant;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.util.ArrayList;
@@ -40,6 +52,7 @@ public class ScanTools extends AbstractMcpTools {
     static final int MAX_WAIT_TIMEOUT_SECONDS = 300;
     private static final long POLL_INTERVAL_MS = 1000L;
     private static final int MAX_SUMMARY_FINDINGS = 25;
+    private static final int HEALTH_RECENT_JOBS = 20;
 
     @Inject
     ScanJobService jobService;
@@ -48,10 +61,16 @@ public class ScanTools extends AbstractMcpTools {
     ScanLogService logService;
 
     @Inject
+    ScanSettingsService scanSettingsService;
+
+    @Inject
     TriageUseCase triage;
 
     @Inject
     EntityMapper mapper;
+
+    @Inject
+    ObjectMapper json;
 
     @Tool(name = "trigger_image_scan", description = "Queue vulnerability scans for tracked container image IDs. Waits for completion by default and returns the findings summary.")
     Uni<ToolResponse> triggerImageScan(
@@ -105,20 +124,151 @@ public class ScanTools extends AbstractMcpTools {
                 return Map.of("job", jobs.getFirst());
             }
             int resolvedLimit = limit == null ? 10 : Math.max(1, Math.min(100, limit));
-            List<JobView> jobs = QuarkusTransaction.requiringNew().call(() -> {
+            return QuarkusTransaction.requiringNew().call(() -> {
                 List<ScanJob> raw = jobService.history(parsedImageId, resolvedLimit, "id", "desc");
                 Map<UUID, String> refs = jobService.imageReferencesFor(raw);
-                return raw.stream().map(job -> mapper.toJobView(job, refs.get(job.imageId))).toList();
+                List<JobView> jobs = raw.stream()
+                        .map(job -> mapper.toJobView(job, refs.get(job.imageId)))
+                        .toList();
+                return statusPayload(jobs, jobService.countHistory(parsedImageId));
             });
-            return Map.of("jobs", jobs);
         });
     }
 
-    @Tool(name = "inspect_scan_logs", description = "Fetch scanner terminal logs and execution status for a scan job or the latest scan of an image.")
+    @Tool(name = "compare_scans", description = "Compare two scan jobs (jobA baseline, jobB candidate) and classify findings as new, fixed or persistent. Findings match on vulnerability ID, component and installed version when present. Read-only.")
+    ToolResponse compareScans(
+            @ToolArg(description = "Baseline scan job ID (jobA)") String jobA,
+            @ToolArg(description = "Scan job ID compared against the baseline (jobB)") String jobB,
+            McpConnection connection) {
+        return execute(connection, ApiScope.MCP_READ, () -> QuarkusTransaction.requiringNew().call(() -> {
+            ScanJob baseline = requireJob(jobA, "jobA");
+            ScanJob candidate = requireJob(jobB, "jobB");
+            Map<UUID, String> refs = jobService.imageReferencesFor(List.of(baseline, candidate));
+            List<FindingView> before = triage.search(null, null, null, baseline.id, null, "id", "desc");
+            List<FindingView> after = triage.search(null, null, null, candidate.id, null, "id", "desc");
+            return comparisonPayload(
+                    mapper.toJobView(baseline, refs.get(baseline.imageId)),
+                    mapper.toJobView(candidate, refs.get(candidate.imageId)),
+                    ScanComparison.of(before, after));
+        }));
+    }
+
+    @Tool(name = "get_scan_health", description = "Report the scan pipeline health: RUNNING jobs stuck past the stale timeout, FAILED jobs whose findings persistence failed, and scanners that failed in recent jobs. Read-only.")
+    ToolResponse getScanHealth(McpConnection connection) {
+        return execute(connection, ApiScope.MCP_READ, () -> QuarkusTransaction.requiringNew().call(() -> {
+            List<ScanJob> running = ScanJob.list("status", ScanJob.Status.RUNNING);
+            List<ScanJob> recent = jobService.recent(HEALTH_RECENT_JOBS);
+            List<ScanJob> involved = new ArrayList<>(running);
+            involved.addAll(recent);
+            Map<UUID, String> refs = jobService.imageReferencesFor(involved);
+            Map<UUID, JsonNode> artifacts = new LinkedHashMap<>();
+            for (ScanJob job : recent) {
+                artifacts.put(job.id, RawScanReport.parse(job.rawReport, json));
+            }
+            return healthPayload(ScanHealth.of(
+                    running, recent, refs, artifacts, Instant.now(), jobService.staleTimeout()));
+        }));
+    }
+
+    @Tool(name = "get_image_inventory", description = "Read the SBOM package inventory (name, version, type) that syft stored for an image's latest scan. Returns available=false with a reason when no syft inventory exists. Read-only.")
+    ToolResponse getImageInventory(
+            @ToolArg(description = "Tracked image ID") String imageId,
+            McpConnection connection) {
+        UUID parsedImageId = requireUuid(imageId, "imageId");
+        return execute(connection, ApiScope.MCP_READ, () -> QuarkusTransaction.requiringNew().call(() -> {
+            Image image = Image.findById(parsedImageId);
+            if (image == null) {
+                throw new IllegalArgumentException("Image not found: " + parsedImageId);
+            }
+            List<ScanJob> jobs = ScanJob
+                    .find("imageId", Sort.by("id").descending(), parsedImageId)
+                    .list();
+            return inventoryPayload(ImageInventory.of(parsedImageId, image.reference, jobs, json));
+        }));
+    }
+
+    /** Resolves a required job id argument, rejecting blank, malformed and unknown ids clearly. */
+    static ScanJob requireJob(String value, String name) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(name + " is required");
+        }
+        UUID id;
+        try {
+            id = UUID.fromString(value.trim());
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalArgumentException(name + " is not a valid UUID: " + value);
+        }
+        ScanJob job = ScanJob.findById(id);
+        if (job == null) {
+            throw new IllegalArgumentException("Scan job not found: " + id);
+        }
+        return job;
+    }
+
+    static Map<String, Object> statusPayload(List<JobView> jobs, long total) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("jobs", jobs);
+        result.put("total", total);
+        result.put("hasMore", total > jobs.size());
+        return result;
+    }
+
+    static Map<String, Object> comparisonPayload(
+            JobView baseline, JobView candidate, ScanComparison comparison) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("jobA", jobSummary(baseline));
+        result.put("jobB", jobSummary(candidate));
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("new", comparison.newFindings().size());
+        summary.put("fixed", comparison.fixedFindings().size());
+        summary.put("persistent", comparison.persistentFindings().size());
+        result.put("summary", summary);
+        result.put("new", comparison.newFindings());
+        result.put("fixed", comparison.fixedFindings());
+        result.put("persistent", comparison.persistentFindings());
+        return result;
+    }
+
+    static Map<String, Object> healthPayload(ScanHealth health) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("stuckRunningJobs", health.stuckJobs());
+        result.put("persistenceFailures", health.persistenceFailures());
+        result.put("failingScanners", health.failingScanners());
+        return result;
+    }
+
+    static Map<String, Object> inventoryPayload(ImageInventory inventory) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("imageId", inventory.imageId());
+        result.put("imageReference", inventory.imageReference());
+        result.put("available", inventory.available());
+        if (!inventory.available()) {
+            result.put("reason", inventory.reason());
+        }
+        result.put("scanJobId", inventory.scanJobId());
+        result.put("scannedAt", inventory.scannedAt());
+        result.put("packageCount", inventory.packages().size());
+        result.put("packages", inventory.packages());
+        return result;
+    }
+
+    private static Map<String, Object> jobSummary(JobView job) {
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("jobId", job.id());
+        summary.put("imageId", job.imageId());
+        summary.put("imageReference", job.imageReference());
+        summary.put("status", job.status());
+        summary.put("finishedAt", job.finishedAt());
+        return summary;
+    }
+
+    @Tool(name = "inspect_scan_logs", description = "Fetch scanner terminal logs and execution status for a scan job or the latest scan of an image. Supports offset reads, a tail of the most recent lines and a minimum level filter (INFO, WARN, ERROR).")
     ToolResponse inspectScanLogs(
             @ToolArg(required = false, description = "Optional scan job ID") String jobId,
             @ToolArg(required = false, description = "Optional image ID (resolves the latest job when jobId is omitted)") String imageId,
             @ToolArg(required = false, description = "Optional byte offset", defaultValue = "0") Integer offset,
+            @ToolArg(required = false, description = "Optional number of most recent lines to return; overrides offset") Integer tail,
+            @ToolArg(required = false, description = "Optional minimum level filter: INFO, WARN or ERROR") String level,
             McpConnection connection) {
         UUID parsedJobId = parseUuid(jobId);
         UUID parsedImageId = parseUuid(imageId);
@@ -143,7 +293,8 @@ public class ScanTools extends AbstractMcpTools {
             if (resolved == null) {
                 return Map.of("message", "No matching scan jobs found.");
             }
-            LogChunk chunk = logService.readFrom(resolved.id(), resolvedOffset);
+            LogChunk chunk = logService.read(resolved.id(), resolvedOffset, tail, level);
+            ScanLogLevel minimum = ScanLogLevel.parse(level);
             boolean finished = resolved.status() == ScanJob.Status.COMPLETED
                     || resolved.status() == ScanJob.Status.FAILED;
             Map<String, Object> result = new LinkedHashMap<>();
@@ -154,9 +305,34 @@ public class ScanTools extends AbstractMcpTools {
             result.put("status", resolved.status());
             result.put("offset", chunk.offset());
             result.put("content", chunk.content());
+            result.put("level", minimum == null ? null : minimum.name());
+            result.put("tail", tail);
             result.put("finished", finished);
             return result;
         });
+    }
+
+    @Tool(name = "get_scan_settings", description = "Read the effective scan worker concurrency and the pending/running scan queue.")
+    ToolResponse getScanSettings(McpConnection connection) {
+        return execute(connection, ApiScope.MCP_READ,
+                () -> scanSettingsResult(scanSettingsService.read()));
+    }
+
+    @Tool(name = "update_scan_settings", description = "Change how many scan jobs run in parallel (1-32) without restarting Tidecheck.")
+    ToolResponse updateScanSettings(
+            @ToolArg(required = false, description = "Max concurrent scan workers (1-32)") Integer maxConcurrentScans,
+            McpConnection connection) {
+        return execute(connection, ApiScope.MCP_SCAN,
+                () -> scanSettingsResult(scanSettingsService.update(
+                        maxConcurrentScans, support.actor(connection))));
+    }
+
+    private static Map<String, Object> scanSettingsResult(ScanSettingsView view) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("maxConcurrentScans", view.maxConcurrentScans());
+        result.put("pendingScans", view.pendingScans());
+        result.put("runningScans", view.runningScans());
+        return result;
     }
 
     private Map<String, Object> trigger(
@@ -324,6 +500,18 @@ public class ScanTools extends AbstractMcpTools {
 
     private static UUID parseUuid(String value) {
         return value == null || value.isBlank() ? null : UUID.fromString(value);
+    }
+
+    /** Resolves a required UUID argument, rejecting blank and malformed ids clearly. */
+    static UUID requireUuid(String value, String name) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(name + " is required");
+        }
+        try {
+            return UUID.fromString(value.trim());
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalArgumentException(name + " is not a valid UUID: " + value);
+        }
     }
 
     private static int clampTimeout(int seconds) {

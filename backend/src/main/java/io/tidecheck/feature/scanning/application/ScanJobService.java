@@ -1,8 +1,10 @@
 package io.tidecheck.feature.scanning.application;
 
+import io.tidecheck.api.PageView;
 import io.tidecheck.domain.UuidValues;
 import java.util.UUID;
 import io.tidecheck.feature.scheduling.application.WorkerIdentity;
+import io.tidecheck.feature.scanning.domain.ScanOutcome;
 import io.tidecheck.feature.scanning.domain.ScanQueued;
 import io.tidecheck.feature.scanning.ports.out.Scanner;
 import io.quarkus.narayana.jta.QuarkusTransaction;
@@ -14,6 +16,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Event;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -21,11 +24,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
-import lombok.RequiredArgsConstructor;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 
 @ApplicationScoped
-@RequiredArgsConstructor(onConstructor_ = @Inject)
 public class ScanJobService {
 
     public static final int DEFAULT_HISTORY_LIMIT = 100;
@@ -33,9 +35,23 @@ public class ScanJobService {
 
     private static final Logger LOG = Logger.getLogger(ScanJobService.class);
     public static final Set<String> SUPPORTED_SCANNERS = Set.of("trivy", "grype", "syft", "dockle");
+    private static final Duration DEFAULT_STALE_TIMEOUT = Duration.ofHours(2);
 
     private final WorkerIdentity workerIdentity;
     private final Event<ScanQueued> scanQueued;
+    /** RUNNING jobs older than this are considered stuck; non-positive disables the sweep. */
+    private final Duration staleTimeout;
+
+    @Inject
+    public ScanJobService(
+            WorkerIdentity workerIdentity,
+            Event<ScanQueued> scanQueued,
+            @ConfigProperty(name = "tidecheck.scan.stale-timeout", defaultValue = "PT2H")
+            Duration staleTimeout) {
+        this.workerIdentity = workerIdentity;
+        this.scanQueued = scanQueued;
+        this.staleTimeout = staleTimeout == null ? DEFAULT_STALE_TIMEOUT : staleTimeout;
+    }
 
     @Transactional
     public ScanJob enqueue(UUID imageId, List<String> scanners, String triggeredBy, UUID scheduleId) {
@@ -80,6 +96,17 @@ public class ScanJobService {
     }
 
     @Transactional
+    public long countByStatus(ScanJob.Status status) {
+        return ScanJob.count("status", status);
+    }
+
+    /** Total jobs matching an optional image filter, so a capped list is never read as complete. */
+    @Transactional
+    public long countHistory(UUID imageId) {
+        return imageId == null ? ScanJob.count() : ScanJob.count("imageId", imageId);
+    }
+
+    @Transactional
     public List<ScanJob> claimQueued(int limit) {
         List<ScanJob> jobs = ScanJob.find(
                         "status = ?1", Sort.by("id"),
@@ -100,23 +127,24 @@ public class ScanJobService {
     }
 
     @Transactional
-    public void finish(
-            UUID jobId, byte[] rawReport, boolean succeeded, List<String> warnings, boolean partial) {
+    public void finish(UUID jobId, byte[] rawReport, ScanOutcome outcome, List<String> warnings) {
         ScanJob job = ScanJob.findById(jobId);
         if (job == null) {
             return;
         }
+        ScanOutcome resolved = outcome == null ? ScanOutcome.none() : outcome;
         job.rawReport = rawReport;
-        job.status = succeeded ? ScanJob.Status.COMPLETED : ScanJob.Status.FAILED;
-        job.partial = succeeded && partial;
+        job.status = resolved.status();
+        job.partial = resolved.partial();
         job.errorMessage = ScanDiagnostics.join(warnings);
         job.finishedAt = Instant.now();
     }
 
     /**
-     * Marks jobs left {@code RUNNING} by a dead owner as failed. A job is recoverable when
-     * it has no recorded owner (rows written before the worker_id column), when this node
-     * owned it (this node restarted) or when its owner stopped checking in to the cluster.
+     * Marks jobs left {@code RUNNING} by a dead owner as failed, plus any RUNNING job that
+     * exceeded the stale timeout. A job is recoverable when it has no recorded owner (rows
+     * written before the worker_id column), when this node owned it (this node restarted)
+     * or when its owner stopped checking in to the cluster.
      *
      * <p>Identity and cluster state are resolved before the transaction opens: on SQLite
      * the datasource allows a single connection, so a nested read transaction would block.
@@ -130,8 +158,8 @@ public class ScanJobService {
 
     /**
      * Periodic sweep for the jobs of nodes that stopped checking in while this node kept
-     * running. Unlike {@link #recoverStale()} this never touches this node's own jobs: a
-     * scan dispatched by the local pump may still be executing.
+     * running, plus any RUNNING job that exceeded the stale timeout. It never touches this
+     * node's fresh jobs: a scan dispatched by the local pump may still be executing.
      */
     public int recoverAbandoned() {
         String currentNodeId = workerIdentity.current();
@@ -142,23 +170,37 @@ public class ScanJobService {
 
     private int markStaleAsFailed(String currentNodeId, Set<String> liveNodeIds, boolean includeOwnJobs) {
         List<ScanJob> running = ScanJob.find("status", ScanJob.Status.RUNNING).list();
+        Instant now = Instant.now();
+        Duration timeout = effectiveStaleTimeout();
         List<ScanJob> stale = running.stream()
-                .filter(job -> includeOwnJobs
-                        ? isRecoverable(job.workerId, currentNodeId, liveNodeIds)
-                        : isAbandoned(job.workerId, currentNodeId, liveNodeIds))
+                .filter(job -> isTimedOut(job, now, timeout)
+                        || (includeOwnJobs
+                                ? isRecoverable(job.workerId, currentNodeId, liveNodeIds)
+                                : isAbandoned(job.workerId, currentNodeId, liveNodeIds)))
                 .toList();
         if (stale.isEmpty()) {
             return 0;
         }
-        Instant now = Instant.now();
         for (ScanJob job : stale) {
+            boolean timedOut = isTimedOut(job, now, timeout);
             job.status = ScanJob.Status.FAILED;
-            job.errorMessage = ScanDiagnostics.sanitize(
-                    "interrupted: application restarted before the scan finished");
+            job.errorMessage = timedOut
+                    ? timedOutNote(timeout)
+                    : ScanDiagnostics.sanitize(
+                            "interrupted: application restarted before the scan finished");
             job.finishedAt = now;
         }
-        LOG.warnf("Marked %d interrupted scan job(s) as FAILED", stale.size());
+        LOG.warnf("Marked %d stale scan job(s) as FAILED", stale.size());
         return stale.size();
+    }
+
+    /** Effective stale RUNNING timeout; non-positive disables timeout recovery. */
+    public Duration staleTimeout() {
+        return effectiveStaleTimeout();
+    }
+
+    private Duration effectiveStaleTimeout() {
+        return staleTimeout == null ? DEFAULT_STALE_TIMEOUT : staleTimeout;
     }
 
     static boolean isRecoverable(String workerId, String currentNodeId, Set<String> liveNodeIds) {
@@ -177,6 +219,19 @@ public class ScanJobService {
                 && !workerId.isBlank()
                 && !workerId.equals(currentNodeId)
                 && (liveNodeIds == null || !liveNodeIds.contains(workerId));
+    }
+
+    static boolean isTimedOut(ScanJob job, Instant now, Duration timeout) {
+        if (job == null || now == null || timeout == null || timeout.isZero() || timeout.isNegative()) {
+            return false;
+        }
+        Instant reference = job.startedAt != null ? job.startedAt : job.createdAt;
+        return reference != null && reference.plus(timeout).isBefore(now);
+    }
+
+    static String timedOutNote(Duration timeout) {
+        return ScanDiagnostics.sanitize("stale: scan job stayed RUNNING for more than "
+                + (timeout == null ? "the stale timeout" : timeout));
     }
 
     /** Newest job per image, resolved with a single query ({@code max(id)} is monotonic). */
@@ -225,6 +280,24 @@ public class ScanJobService {
     }
 
     public List<ScanJob> history(UUID imageId, int limit, String sortBy, String sortDir) {
+        return historySlice(imageId, historySort(sortBy, sortDir), 0, clampHistoryLimit(limit));
+    }
+
+    /**
+     * One page of the scan history with the real total from a COUNT, so a page never
+     * reports the size of the fetched slice as the whole history.
+     */
+    @Transactional
+    public PageView<ScanJob> historyPage(UUID imageId, Integer page, Integer size, String sortBy, String sortDir) {
+        int pageSize = clampHistoryLimit(size == null ? DEFAULT_HISTORY_LIMIT : size);
+        long totalItems = countHistory(imageId);
+        int totalPages = Math.max(1, (int) Math.ceil((double) totalItems / pageSize));
+        int resolvedPage = Math.min(PageView.normalizePage(page), totalPages);
+        List<ScanJob> items = historySlice(imageId, historySort(sortBy, sortDir), resolvedPage - 1, pageSize);
+        return new PageView<>(items, totalItems, totalPages, resolvedPage, pageSize);
+    }
+
+    private static Sort historySort(String sortBy, String sortDir) {
         String field = switch (sortBy == null ? "" : sortBy.trim()) {
             case "id" -> "id";
             case "status" -> "status";
@@ -236,12 +309,14 @@ public class ScanJobService {
         Sort.Direction direction = "asc".equalsIgnoreCase(sortDir)
                 ? Sort.Direction.Ascending
                 : Sort.Direction.Descending;
-        Sort sort = Sort.by(field, direction);
-        int pageSize = clampHistoryLimit(limit);
+        return Sort.by(field, direction);
+    }
+
+    private static List<ScanJob> historySlice(UUID imageId, Sort sort, int pageIndex, int pageSize) {
         if (imageId == null) {
-            return ScanJob.findAll(sort).page(0, pageSize).list();
+            return ScanJob.findAll(sort).page(pageIndex, pageSize).list();
         }
-        return ScanJob.find("imageId", sort, imageId).page(0, pageSize).list();
+        return ScanJob.find("imageId", sort, imageId).page(pageIndex, pageSize).list();
     }
 
     /** Removes all finished (COMPLETED/FAILED) scan jobs and their findings for an image. */

@@ -71,4 +71,39 @@ describe('RegistryCatalogSheet', () => {
     expect(document.body.textContent).toContain('ghcr.io/tidecheck/brand-new')
     expect(document.body.textContent).toContain('Select all (1)')
   })
+
+  it('marks a truncated catalog so the list is not read as complete', async () => {
+    const i18n = createTestI18n('en')
+    mockedApiFetch.mockImplementation(async (path: string) => {
+      if (path === '/images') {
+        return { items: [], totalItems: 0, totalPages: 1, page: 1, size: 100 }
+      }
+      if (path === '/registries/1/catalog') {
+        return {
+          images: ['ghcr.io/tidecheck/a:1.0', 'ghcr.io/tidecheck/b:1.0'],
+          message: 'Discovered 2 image(s)',
+          truncated: true,
+        }
+      }
+      return []
+    })
+
+    mount(RegistryCatalogSheet, {
+      props: {
+        open: true,
+        registry: {
+          id: '1',
+          name: 'prod-ghcr',
+          url: 'https://ghcr.io',
+          registryType: 'GHCR',
+          credentialFingerprint: 'abc',
+          createdAt: '2026-11-18T10:00:00Z',
+        },
+      },
+      global: { plugins: [i18n] },
+    })
+    await flushPromises()
+
+    expect(document.body.textContent).toContain('2+')
+  })
 })

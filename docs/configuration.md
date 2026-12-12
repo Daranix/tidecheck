@@ -32,6 +32,11 @@
 | `TIDECHECK_SCHEDULER_RECONCILE_INTERVAL` | `5m` | How often Quartz triggers are re-aligned with the `schedules` table. |
 | `TIDECHECK_SCHEDULER_CHECKIN_INTERVAL` | `15000` | Quartz cluster check-in interval in milliseconds. |
 | `TIDECHECK_SCHEDULER_INSTANCE_ID` | `AUTO` | Quartz node identity; `AUTO` derives a unique id per node. |
+| `TIDECHECK_SCAN_STALE_TIMEOUT` | `PT2H` | A `RUNNING` scan job older than this is recovered as `FAILED` (ISO-8601 duration; non-positive disables the sweep). |
+| `TIDECHECK_SCAN_MAX_CONCURRENT_JOBS` | `5` | Default number of scan jobs that run in parallel. The `scan.maxConcurrentJobs` app setting overrides it at runtime without a restart. |
+| `TIDECHECK_SCAN_PERSIST_MAX_ATTEMPTS` | `3` | Attempts to persist findings before giving up when SQLite reports the database busy. |
+| `TIDECHECK_SCAN_PERSIST_RETRY_INITIAL_BACKOFF` | `PT0.2S` | First retry delay for a busy findings write (ISO-8601 duration); the delay doubles per attempt. |
+| `TIDECHECK_SCAN_PERSIST_RETRY_MAX_BACKOFF` | `PT2S` | Upper bound for the retry delay of a busy findings write (ISO-8601 duration). |
 | `TIDECHECK_CODE_ANALYSIS_TIMEOUT` | `PT10M` | Maximum runtime for each Git or Semgrep process used by repository code analysis (ISO-8601 duration). |
 | `TIDECHECK_CODE_ANALYSIS_REMOTE_TIMEOUT` | `PT30S` | Maximum runtime of the pre-save connectivity probe that lists the remote's branches (ISO-8601 duration). |
 | `TIDECHECK_CODE_ANALYSIS_MAX_FILE_BYTES` | `524288000` (500 MiB) | Maximum size of an individual file Semgrep analyzes; larger files are skipped. |
@@ -43,8 +48,8 @@ Operator accounts live in the `users` table and hold one of two roles (`users.ro
 
 | Role | Access |
 |---|---|
-| `ADMIN` | Full access to all operational areas, account management at `/users` (`/api/users`), and write access to application settings at `/settings` (`PUT /api/settings/general`, `PUT /api/settings/ai`, `POST /api/settings/ai/test`). |
-| `MEMBER` | Access to Dashboard, Images, Vulnerabilities, Container Registries, Code Repositories, Scheduled Scans, AI Chat and finding explanations (when configured), `/account`, and read-only `/settings` (`GET /api/settings`). Requests to `/api/users` or settings write endpoints return `403 {"error":"forbidden"}`. |
+| `ADMIN` | Full access to all operational areas, account management at `/users` (`/api/users`), and write access to application settings at `/settings` (`PUT /api/settings/general`, `PUT /api/settings/ai`, `POST /api/settings/ai/test`, `PUT /api/settings/scan`). |
+| `MEMBER` | Access to Dashboard, Images, Vulnerabilities, Container Registries, Code Repositories, Scheduled Scans, AI Chat and finding explanations (when configured), `/account`, and read-only `/settings` (`GET /api/settings`, `GET /api/settings/scan`). Requests to `/api/users` or settings write endpoints return `403 {"error":"forbidden"}`. |
 
 - **Role seeding and defaults**: The bootstrap operator (`TIDECHECK_ADMIN_USERNAME` / `TIDECHECK_ADMIN_PASSWORD`) is seeded as `ADMIN`, and operators that existed prior to the role migration are backfilled as `ADMIN`. New local accounts created via `/users` default to `MEMBER` unless created as `ADMIN`; accounts provisioned just-in-time via OIDC start as `MEMBER`.
 - **Live enforcement**: `SessionFilter` resolves `role`, `status`, and `session_epoch` from the database on every authenticated request, so demotions, promotions, and account disables take effect immediately without waiting for JWT expiry.

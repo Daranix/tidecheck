@@ -12,13 +12,13 @@ import io.tidecheck.domain.ScanJob;
 import io.tidecheck.feature.image.domain.ImageReference;
 import io.tidecheck.feature.image.application.ImageService;
 import io.tidecheck.feature.scanning.domain.NormalizedFinding;
+import io.tidecheck.feature.scanning.domain.ScanOutcome;
 import io.tidecheck.feature.scanning.domain.ScanReport;
 import io.tidecheck.feature.scanning.domain.ScanTarget;
 import io.tidecheck.feature.scanning.ports.out.Scanner;
 import io.tidecheck.feature.scanning.ports.out.ScannerResolver;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import org.eclipse.microprofile.config.inject.ConfigProperty;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -29,54 +29,47 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import org.jboss.logging.Logger;
 
 @ApplicationScoped
 public class ScanExecutor {
 
+    private static final Logger LOG = Logger.getLogger(ScanExecutor.class);
+
     private final ScannerResolver registry;
     private final ScanJobService jobService;
-    private final FindingService findingService;
+    private final FindingsWriter findingsWriter;
     private final ImageService imageService;
     private final ScanLogService logService;
     private final ObjectMapper mapper;
     private final CredentialCipher cipher;
-    private final int maxConcurrentJobs;
-
-    public ScanExecutor(
-            ScannerResolver registry,
-            ScanJobService jobService,
-            FindingService findingService,
-            ImageService imageService,
-            ScanLogService logService,
-            ObjectMapper mapper,
-            CredentialCipher cipher) {
-        this(registry, jobService, findingService, imageService, logService, mapper, cipher, 5);
-    }
+    private final ScanSettingsService scanSettings;
 
     @Inject
     public ScanExecutor(
             ScannerResolver registry,
             ScanJobService jobService,
-            FindingService findingService,
+            FindingsWriter findingsWriter,
             ImageService imageService,
             ScanLogService logService,
             ObjectMapper mapper,
             CredentialCipher cipher,
-            @ConfigProperty(name = "tidecheck.scan.max-concurrent-jobs", defaultValue = "5")
-                    int maxConcurrentJobs) {
+            ScanSettingsService scanSettings) {
         this.registry = registry;
         this.jobService = jobService;
-        this.findingService = findingService;
+        this.findingsWriter = findingsWriter;
         this.imageService = imageService;
         this.logService = logService;
         this.mapper = mapper;
         this.cipher = cipher;
-        this.maxConcurrentJobs = Math.max(1, maxConcurrentJobs);
+        this.scanSettings = scanSettings;
     }
 
     public int processQueuedJobs() {
         int totalProcessed = 0;
         while (true) {
+            // Re-read every cycle: a settings change applies without a restart.
+            int maxConcurrentJobs = Math.max(1, scanSettings.effectiveConcurrency());
             List<ScanJob> jobs = jobService.claimQueued(maxConcurrentJobs);
             if (jobs.isEmpty()) {
                 return totalProcessed;
@@ -99,7 +92,8 @@ public class ScanExecutor {
         Optional<Image> image = imageService.findEntity(job.imageId);
         if (image.isEmpty()) {
             logService.append(job.id, "ERROR: image not found (id=" + job.imageId + ")");
-            jobService.finish(job.id, new byte[0], false, List.of(ScanDiagnostics.sanitize("image not found")), false);
+            jobService.finish(job.id, new byte[0], ScanOutcome.none(),
+                    List.of(ScanDiagnostics.sanitize("image not found")));
             return;
         }
 
@@ -146,18 +140,19 @@ public class ScanExecutor {
                 }
             } catch (Exception exception) {
                 String reason = ScanDiagnostics.describe(name, exception);
-                logService.append(job.id, "ERROR: " + reason);
+                logService.append(job.id, "ERROR: " + ScanDiagnostics.describeFull(name, exception));
                 warnings.add(reason);
                 artifacts.putObject(name).put("error", reason);
                 failed++;
             }
         }
 
+        ScanOutcome outcome = new ScanOutcome(successful, failed);
         try {
-            findingService.persist(job.id, collected);
+            findingsWriter.persist(job.id, collected);
             byte[] raw = mapper.writeValueAsBytes(artifacts);
-            boolean ok = successful > 0;
-            boolean partial = ok && failed > 0;
+            boolean ok = outcome.anySucceeded();
+            boolean partial = outcome.partial();
             if (ok) {
                 updateImageDigest(job.imageId, artifacts);
             }
@@ -167,11 +162,17 @@ public class ScanExecutor {
                             ? "Scan completed partially (" + collected.size()
                                     + " total findings, some scanners failed)"
                             : "Scan completed (" + collected.size() + " total findings)");
-            jobService.finish(job.id, raw, ok, warnings, partial);
+            jobService.finish(job.id, raw, outcome, warnings);
         } catch (Exception exception) {
-            String reason = ScanDiagnostics.describe("unable to persist results", exception);
-            logService.append(job.id, "ERROR: " + reason);
-            jobService.finish(job.id, new byte[0], false, List.of(reason), false);
+            String scope = "unable to persist " + collected.size() + " finding(s)";
+            String reason = ScanDiagnostics.describe(scope, exception);
+            jobService.finish(job.id, new byte[0], ScanOutcome.none(), List.of(reason));
+            try {
+                logService.append(job.id, "ERROR: " + ScanDiagnostics.describeFull(scope, exception));
+            } catch (RuntimeException logFailure) {
+                // Logging must never prevent the job from reaching a terminal state.
+                LOG.warnf(logFailure, "Unable to append the failure log for scan job %s", job.id);
+            }
         }
     }
 

@@ -4,6 +4,7 @@ import { useMediaQuery } from '@vueuse/core'
 import { computed, shallowRef } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { ImageScanOverviewView, JobView } from '@/api/types'
+import { matchesScanBucket } from '@/components/scans/scanBuckets'
 import DataTableContainer from '@/components/shared/DataTableContainer.vue'
 import JobStatusBadge from '@/components/shared/JobStatusBadge.vue'
 import ScanDiagnostics from '@/components/shared/ScanDiagnostics.vue'
@@ -25,7 +26,7 @@ import {
 import { useTidecheckI18n } from '@/i18n'
 import { formatCompactDuration } from '@/lib/date'
 import type { SortDirection } from '@/lib/imageSort'
-import { matchesScanFilter, type ScanFilter } from '@/lib/scanFilters'
+import type { ScanFilter } from '@/lib/scanFilters'
 
 type ScanOverviewSort =
   | 'reference'
@@ -52,7 +53,7 @@ const { t } = useTidecheckI18n()
 /** Below `md` the table collapses into stacked rows so status and reason stay visible. */
 const isCompact = useMediaQuery('(max-width: 767px)')
 
-const visibleItems = computed(() => items.filter((item) => matchesScanFilter(item, filter)))
+const visibleItems = computed(() => items.filter((item) => matchesScanBucket(item, filter)))
 
 const sortBy = shallowRef<ScanOverviewSort>('reference')
 const sortDir = shallowRef<SortDirection>('asc')

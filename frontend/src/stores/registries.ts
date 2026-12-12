@@ -96,12 +96,15 @@ export const useRegistriesStore = defineStore('registries', () => {
     return apiFetch<RegistryCatalogView>(`/registries/${id}/catalog`)
   }
 
-  async function fetchImageTags(id: string, image: string): Promise<string[]> {
+  async function fetchImageTags(
+    id: string,
+    image: string,
+  ): Promise<{ tags: string[]; truncated: boolean }> {
     const params = new URLSearchParams({ image })
-    const res = await apiFetch<{ image: string; tags: string[] }>(
+    const res = await apiFetch<{ image: string; tags: string[]; truncated?: boolean }>(
       `/registries/${id}/catalog/tags?${params.toString()}`,
     )
-    return res.tags ?? []
+    return { tags: res.tags ?? [], truncated: res.truncated ?? false }
   }
 
   async function sync(id: string): Promise<RegistrySyncView> {

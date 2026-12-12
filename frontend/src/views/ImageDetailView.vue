@@ -192,12 +192,47 @@ function buildScanParams(): ListQueryParams {
 }
 
 function buildFindingParams(): ListQueryParams {
-  // One request with the backend maximum: the page then paginates the whole set
-  // client-side, so counters and charts are not limited to the visible page.
+  // The findings table paginates this page client-side; the charts read the summary
+  // endpoint, which aggregates the whole image in SQL.
   return {
     sortBy: findingSortBy.value,
     sortDir: findingSortDir.value,
     size: FINDINGS_LIMIT,
+  }
+}
+
+interface FindingSummaryPayload {
+  totalItems: number
+  bySeverity: Record<string, number>
+  byScanner: Record<string, Record<string, number>>
+  topComponents: Array<{
+    component: string
+    total: number
+    bySeverity: Record<string, number>
+  }>
+}
+
+const summary = shallowRef<FindingSummaryPayload | null>(null)
+let summaryRequest = 0
+
+function normalizeSummary(raw: unknown): FindingSummaryPayload | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const value = raw as Partial<FindingSummaryPayload>
+  return {
+    totalItems: typeof value.totalItems === 'number' ? value.totalItems : 0,
+    bySeverity: value.bySeverity && typeof value.bySeverity === 'object' ? value.bySeverity : {},
+    byScanner: value.byScanner && typeof value.byScanner === 'object' ? value.byScanner : {},
+    topComponents: Array.isArray(value.topComponents) ? value.topComponents : [],
+  }
+}
+
+async function loadSummary(id: string): Promise<void> {
+  const request = ++summaryRequest
+  try {
+    const data = await apiFetch<unknown>(`/findings/summary?imageId=${id}&ignored=false`)
+    if (request === summaryRequest) summary.value = normalizeSummary(data)
+  } catch {
+    if (request === summaryRequest) summary.value = null
   }
 }
 
@@ -228,6 +263,7 @@ async function saveFindingTriage(
     })
     if (imageId.value) {
       await findingsResource.execute(imageId.value, buildFindingParams())
+      void loadSummary(imageId.value)
     }
     toast.success(t('findings.triageSaved'))
   } catch (cause) {
@@ -315,62 +351,42 @@ const SEVERITY_COLOR: Record<Severity, string> = {
   UNKNOWN: 'var(--severity-unknown)',
 }
 
-const findingSeveritySegments = computed<DonutSegment[]>(() => {
-  const counts = new Map<Severity, number>()
-  for (const finding of findingsResource.data.value) {
-    counts.set(finding.severity, (counts.get(finding.severity) ?? 0) + 1)
-  }
+function severitySegments(counts: Record<string, number> | undefined): DonutSegment[] {
   return SEVERITY_ORDER
     .map((severity) => ({
       id: severity,
       label: severityLabels.value[severity],
-      value: counts.get(severity) ?? 0,
+      value: counts?.[severity] ?? 0,
       color: SEVERITY_COLOR[severity],
     }))
     .filter((segment) => segment.value > 0)
-})
-
-function buildStackedFindingBars(
-  items: readonly FindingView[],
-  keyOf: (finding: FindingView) => string,
-  limit?: number,
-): HorizontalBarItem[] {
-  const grouped = new Map<string, Map<Severity, number>>()
-  for (const finding of items) {
-    const key = keyOf(finding)
-    let bySeverity = grouped.get(key)
-    if (!bySeverity) {
-      bySeverity = new Map<Severity, number>()
-      grouped.set(key, bySeverity)
-    }
-    bySeverity.set(finding.severity, (bySeverity.get(finding.severity) ?? 0) + 1)
-  }
-  const bars: HorizontalBarItem[] = Array.from(grouped.entries()).map(([key, bySeverity]) => {
-    let total = 0
-    const segments = SEVERITY_ORDER
-      .map((severity) => {
-        const count = bySeverity.get(severity) ?? 0
-        total += count
-        return {
-          id: severity,
-          label: severityLabels.value[severity],
-          value: count,
-          color: SEVERITY_COLOR[severity],
-        }
-      })
-      .filter((segment) => segment.value > 0)
-    return { id: key, label: key, value: total, segments }
-  })
-  bars.sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
-  return limit ? bars.slice(0, limit) : bars
 }
 
-const findingScannerBars = computed(() =>
-  buildStackedFindingBars(findingsResource.data.value, (f) => f.scanner),
+const findingSeveritySegments = computed<DonutSegment[]>(() =>
+  severitySegments(summary.value?.bySeverity),
 )
 
-const topComponentBars = computed(() =>
-  buildStackedFindingBars(findingsResource.data.value, (f) => f.component, 5),
+const findingScannerBars = computed<HorizontalBarItem[]>(() =>
+  Object.entries(summary.value?.byScanner ?? {})
+    .map(([scanner, counts]) => {
+      const segments = severitySegments(counts)
+      return {
+        id: scanner,
+        label: scanner,
+        value: segments.reduce((total, segment) => total + segment.value, 0),
+        segments,
+      }
+    })
+    .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label)),
+)
+
+const topComponentBars = computed<HorizontalBarItem[]>(() =>
+  (summary.value?.topComponents ?? []).map((item) => ({
+    id: item.component,
+    label: item.component,
+    value: item.total,
+    segments: severitySegments(item.bySeverity),
+  })),
 )
 
 function focusFindingsTab(sort: FindingSort): void {
@@ -386,14 +402,9 @@ const completedScans = computed(
 const failedScans = computed(
   () => scans.history.filter((job) => job.status === 'FAILED').length,
 )
-const openFindings = computed(() =>
-  findingsResource.data.value.filter((item) => !item.ignored),
-)
+const openFindingsTotal = computed(() => summary.value?.totalItems ?? 0)
 const criticalHighCount = computed(
-  () =>
-    openFindings.value.filter(
-      (item) => item.severity === 'CRITICAL' || item.severity === 'HIGH',
-    ).length,
+  () => (summary.value?.bySeverity?.CRITICAL ?? 0) + (summary.value?.bySeverity?.HIGH ?? 0),
 )
 const hasFinishedScans = computed(() =>
   scans.history.some((job) => job.status === 'COMPLETED' || job.status === 'FAILED'),
@@ -411,6 +422,7 @@ const {
     if (imageId.value) {
       void scans.loadHistory(imageId.value)
       void findingsResource.execute(imageId.value)
+      void loadSummary(imageId.value)
     }
   },
   errorFallback: () => t('common.errorPrefix'),
@@ -433,6 +445,7 @@ watch(
         void scans.loadHistory(id)
       }
       void findingsResource.execute(id, buildFindingParams())
+      void loadSummary(id)
     }
   },
   { immediate: true },
@@ -462,6 +475,7 @@ async function clearHistory(): Promise<void> {
     closeScanDetail()
     await scans.clearHistory(imageId.value)
     await findingsResource.execute(imageId.value)
+    void loadSummary(imageId.value)
     toast.success(t('images.historyCleared'))
   } catch (cause) {
     toast.error(cause instanceof Error ? cause.message : t('common.errorPrefix'))
@@ -539,7 +553,7 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
             class="mt-1 h-8 w-16"
           />
           <p v-else class="mt-1 font-mono text-2xl font-semibold tabular-nums">
-            {{ openFindings.length }}
+            {{ n(openFindingsTotal, 'integer') }}
           </p>
         </CardContent>
       </Card>
@@ -555,14 +569,14 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
             class="mt-1 font-mono text-2xl font-semibold tabular-nums"
             :class="criticalHighCount > 0 ? 'text-severity-critical' : 'text-foreground'"
           >
-            {{ criticalHighCount }}
+            {{ n(criticalHighCount, 'integer') }}
           </p>
         </CardContent>
       </Card>
     </div>
 
     <section
-      v-if="findingsResource.data.value.length"
+      v-if="summary && summary.totalItems > 0"
       class="grid gap-4 lg:grid-cols-3"
     >
       <Card>
@@ -572,8 +586,8 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
         <CardContent>
           <DonutChart
             :segments="findingSeveritySegments"
-            :center-value="n(findingsPagination.totalItems.value, 'integer')"
-            :center-label="t('dashboard.totalFindings')"
+            :center-value="n(summary?.totalItems ?? 0, 'integer')"
+            :center-label="t('images.chartOpenFindings')"
             :aria-label="t('images.chartBySeverity')"
             @select="focusFindingsTab('severity')"
           />

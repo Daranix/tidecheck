@@ -92,15 +92,16 @@ public class ScanResource {
         if (imageId != null && Image.findById(imageId) == null) {
             return notFound("image").build();
         }
-        int pageSize = limit == null ? ScanJobService.DEFAULT_HISTORY_LIMIT : limit;
-        List<ScanJob> jobs = jobService.history(
-                imageId, pageSize, query.sortBy(), query.sortDir());
-        Map<UUID, String> imageReferences = jobService.imageReferencesFor(jobs);
-        List<JobView> views = jobs.stream()
+        Integer requestedSize = query.size() != null
+                ? query.size()
+                : (limit == null ? null : limit);
+        PageView<ScanJob> page = jobService.historyPage(
+                imageId, query.page(), requestedSize, query.sortBy(), query.sortDir());
+        Map<UUID, String> imageReferences = jobService.imageReferencesFor(page.items());
+        List<JobView> views = page.items().stream()
                 .map(job -> mapper.toJobView(job, imageReferences.get(job.imageId)))
                 .toList();
-        Integer effectiveSize = query.size() != null ? query.size() : limit;
-        return Response.ok(PageView.slice(views, query.page(), effectiveSize)).build();
+        return Response.ok(PageView.of(views, page.totalItems(), page.page(), page.size())).build();
     }
 
     @POST

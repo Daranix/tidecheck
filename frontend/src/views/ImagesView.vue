@@ -21,6 +21,7 @@ import ImportArchiveSheet from '@/components/images/ImportArchiveSheet.vue'
 import TriggerScanSheet from '@/components/images/TriggerScanSheet.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ScanSummaryBar from '@/components/scans/ScanSummaryBar.vue'
+import { isInFlight, matchesScanBucket } from '@/components/scans/scanBuckets'
 import ConfirmDeleteDialog from '@/components/shared/ConfirmDeleteDialog.vue'
 import DataTableContainer from '@/components/shared/DataTableContainer.vue'
 import JobStatusBadge from '@/components/shared/JobStatusBadge.vue'
@@ -65,7 +66,7 @@ import { useListQuery } from '@/composables/useListQuery'
 import { usePagination } from '@/composables/usePagination'
 import { useTidecheckI18n } from '@/i18n'
 import { sortImages, type ImageSort } from '@/lib/imageSort'
-import { matchesScanFilter, type ScanFilter } from '@/lib/scanFilters'
+import type { ScanFilter } from '@/lib/scanFilters'
 import { focusFirstInvalidField, toZodTypedSchema } from '@/lib/zod-schema'
 import { SUPPORTED_ARCHITECTURES, type ImageArchitecture } from '@/schemas/constants'
 import { createRegisterImageSchema } from '@/schemas/images'
@@ -79,7 +80,6 @@ const IMAGE_SORTS: readonly ImageSort[] = [
   'source',
   'arch',
   'digest',
-  'size',
   'created',
 ]
 
@@ -148,6 +148,15 @@ const overviewByImageId = computed(() => {
   return map
 })
 
+/**
+ * While a job is in flight the aggregate still contains the previous scan's findings,
+ * so the row must say so instead of presenting them as the running scan's own counts.
+ */
+function showsPreviousCounts(imageId: string): boolean {
+  const overview = overviewByImageId.value.get(imageId)
+  return !!overview && isInFlight(overview) && (overview.openFindings ?? 0) > 0
+}
+
 const filteredImages = computed(() => {
   const list =
     scanFilter.value === 'all'
@@ -161,7 +170,7 @@ const filteredImages = computed(() => {
             scanCount: 0,
             lastJob: null,
           }
-          return matchesScanFilter(overview, scanFilter.value)
+          return matchesScanBucket(overview, scanFilter.value)
         })
   return sortImages(list, overviewByImageId.value, sortBy.value, sortDir.value)
 })
@@ -217,12 +226,6 @@ const register = handleSubmit(
     focusFirstInvalidField(formRef.value, errors)
   },
 )
-
-function formatSize(bytes: number | null): string {
-  if (bytes === null || bytes <= 0) return t('common.noValue')
-  const mb = bytes / (1024 * 1024)
-  return mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`
-}
 
 function shortDigest(digest: string | null): string {
   if (!digest) return t('common.noValue')
@@ -514,12 +517,6 @@ async function confirmDelete(): Promise<void> {
                 @sort="toggleSort('digest')"
               />
               <SortableTableHead
-                :label="t('images.size')"
-                :active="sortBy === 'size'"
-                :direction="sortDir"
-                @sort="toggleSort('size')"
-              />
-              <SortableTableHead
                 :label="t('images.created')"
                 :active="sortBy === 'created'"
                 :direction="sortDir"
@@ -558,7 +555,7 @@ async function confirmDelete(): Promise<void> {
                 </span>
               </TableCell>
               <TableCell>
-                <div class="flex items-center gap-1.5 font-mono text-xs tabular-nums">
+                <div class="flex flex-wrap items-center gap-1.5 font-mono text-xs tabular-nums">
                   <Badge
                     :variant="(overviewByImageId.get(image.id)?.openFindings ?? 0) > 0 ? 'outline' : 'secondary'"
                   >
@@ -587,6 +584,13 @@ async function confirmDelete(): Promise<void> {
                       }}
                     </TooltipContent>
                   </Tooltip>
+                  <Badge
+                    v-if="showsPreviousCounts(image.id)"
+                    variant="secondary"
+                    class="uppercase tracking-wide"
+                  >
+                    {{ t('images.previousScanCounts') }}
+                  </Badge>
                 </div>
               </TableCell>
               <TableCell>
@@ -614,9 +618,6 @@ async function confirmDelete(): Promise<void> {
                   </Button>
                 </div>
                 <span v-else class="text-muted-foreground">{{ t('common.noValue') }}</span>
-              </TableCell>
-              <TableCell class="font-mono text-xs text-muted-foreground tabular-nums">
-                {{ formatSize(image.sizeBytes) }}
               </TableCell>
               <TableCell class="text-xs">
                 <TimestampCell :value="image.createdAt" mode="relative" />

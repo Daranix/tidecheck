@@ -53,8 +53,25 @@ public class GrypeAdapter extends AbstractJsonScanner {
                     Severity.from(text(vulnerability, "severity")),
                     java.util.Optional.ofNullable(text(artifact, "name")).orElse("unknown"),
                     text(artifact, "version"),
+                    firstFixVersion(vulnerability),
                     text(vulnerability, "description")));
         }
         return findings;
+    }
+
+    /** Grype reports the candidate fix versions as a list; the first reported one is used. */
+    private static String firstFixVersion(JsonNode vulnerability) {
+        JsonNode fix = vulnerability == null ? null : vulnerability.get("fix");
+        JsonNode versions = fix == null ? null : fix.get("versions");
+        if (versions == null || !versions.isArray()) {
+            return null;
+        }
+        for (JsonNode version : versions) {
+            String candidate = version.isTextual() ? blankToNull(version.asText()) : null;
+            if (candidate != null) {
+                return candidate;
+            }
+        }
+        return null;
     }
 }

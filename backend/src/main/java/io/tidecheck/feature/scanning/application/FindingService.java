@@ -38,6 +38,7 @@ public class FindingService {
             finding.severity = Finding.Severity.valueOf(item.severity().name());
             finding.component = item.component();
             finding.version = item.version();
+            finding.fixedVersion = item.fixedVersion();
             finding.persist();
         }
     }

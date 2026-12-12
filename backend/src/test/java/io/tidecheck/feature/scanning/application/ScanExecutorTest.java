@@ -4,8 +4,11 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -17,6 +20,7 @@ import io.tidecheck.domain.Image;
 import io.tidecheck.domain.ScanJob;
 import io.tidecheck.feature.image.application.ImageService;
 import io.tidecheck.feature.scanning.domain.NormalizedFinding;
+import io.tidecheck.feature.scanning.domain.ScanOutcome;
 import io.tidecheck.feature.scanning.domain.ScanReport;
 import io.tidecheck.feature.scanning.domain.ScanTarget;
 import io.tidecheck.feature.scanning.ports.out.Scanner;
@@ -37,24 +41,30 @@ class ScanExecutorTest {
     private final ObjectMapper mapper = new ObjectMapper();
     private ScannerRegistry registry;
     private ScanJobService jobService;
-    private FindingService findingService;
+    private FindingsWriter findingsWriter;
     private ImageService imageService;
+    private ScanLogService logService;
+    private ScanSettingsService scanSettings;
     private ScanExecutor executor;
 
     @BeforeEach
     void setUp() {
         registry = mock(ScannerRegistry.class);
         jobService = mock(ScanJobService.class);
-        findingService = mock(FindingService.class);
+        findingsWriter = mock(FindingsWriter.class);
         imageService = mock(ImageService.class);
+        logService = mock(ScanLogService.class);
+        scanSettings = mock(ScanSettingsService.class);
+        when(scanSettings.effectiveConcurrency()).thenReturn(5);
         executor = new ScanExecutor(
                 registry,
                 jobService,
-                findingService,
+                findingsWriter,
                 imageService,
-                mock(ScanLogService.class),
+                logService,
                 mapper,
-                mock(io.tidecheck.crypto.CredentialCipher.class));
+                mock(io.tidecheck.crypto.CredentialCipher.class),
+                scanSettings);
     }
 
     @Test
@@ -68,14 +78,14 @@ class ScanExecutorTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<NormalizedFinding>> findings = ArgumentCaptor.forClass(List.class);
-        verify(findingService).persist(eq(JOB_ID), findings.capture());
+        verify(findingsWriter).persist(eq(JOB_ID), findings.capture());
         assertEquals(1, findings.getValue().size());
         assertEquals("CVE-1", findings.getValue().getFirst().vulnId());
 
         ArgumentCaptor<byte[]> raw = ArgumentCaptor.forClass(byte[].class);
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<String>> warnings = ArgumentCaptor.forClass(List.class);
-        verify(jobService).finish(eq(JOB_ID), raw.capture(), eq(true), warnings.capture(), eq(true));
+        verify(jobService).finish(eq(JOB_ID), raw.capture(), eq(new ScanOutcome(1, 1)), warnings.capture());
         JsonNode artifacts = mapper.readTree(raw.getValue());
         assertTrue(artifacts.has("trivy"));
         assertTrue(artifacts.get("grype").get("error").asText().contains("boom"));
@@ -92,8 +102,8 @@ class ScanExecutorTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<String>> warnings = ArgumentCaptor.forClass(List.class);
-        verify(jobService).finish(eq(JOB_ID), org.mockito.ArgumentMatchers.any(byte[].class), eq(false),
-                warnings.capture(), eq(false));
+        verify(jobService).finish(eq(JOB_ID), org.mockito.ArgumentMatchers.any(byte[].class),
+                eq(new ScanOutcome(0, 1)), warnings.capture());
         assertTrue(warnings.getValue().stream().anyMatch(warning -> warning.contains("grype")));
     }
 
@@ -109,16 +119,23 @@ class ScanExecutorTest {
         ArgumentCaptor<byte[]> raw = ArgumentCaptor.forClass(byte[].class);
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<String>> warnings = ArgumentCaptor.forClass(List.class);
-        verify(jobService).finish(eq(JOB_ID), raw.capture(), eq(false), warnings.capture(), eq(false));
+        verify(jobService).finish(eq(JOB_ID), raw.capture(), eq(new ScanOutcome(0, 1)), warnings.capture());
 
         String diagnostic = warnings.getValue().getFirst();
         assertTrue(diagnostic.startsWith("grype: "));
         assertFalse(diagnostic.contains("\u001B"));
         assertTrue(diagnostic.length() <= ScanDiagnostics.MAX_CAUSE_LENGTH);
-        assertTrue(diagnostic.endsWith("…"));
+        assertTrue(diagnostic.endsWith(ScanDiagnostics.TRUNCATION_MARK));
 
         JsonNode artifacts = mapper.readTree(raw.getValue());
         assertEquals(diagnostic, artifacts.get("grype").get("error").asText());
+
+        // The full cause stays available in the scan log even though the stored summary is capped.
+        ArgumentCaptor<String> logged = ArgumentCaptor.forClass(String.class);
+        verify(logService, org.mockito.Mockito.atLeastOnce()).append(eq(JOB_ID), logged.capture());
+        assertTrue(logged.getAllValues().stream()
+                .anyMatch(line -> line.startsWith("ERROR: grype: ")
+                        && line.length() > ScanDiagnostics.MAX_CAUSE_LENGTH));
     }
 
     @Test
@@ -129,9 +146,9 @@ class ScanExecutorTest {
 
         executor.processQueuedJobs();
 
-        verify(jobService).finish(eq(JOB_ID), org.mockito.ArgumentMatchers.any(byte[].class), eq(false),
-                org.mockito.ArgumentMatchers.anyList(), eq(false));
-        verify(findingService).persist(eq(JOB_ID), org.mockito.ArgumentMatchers.anyList());
+        verify(jobService).finish(eq(JOB_ID), org.mockito.ArgumentMatchers.any(byte[].class),
+                eq(new ScanOutcome(0, 1)), org.mockito.ArgumentMatchers.anyList());
+        verify(findingsWriter).persist(eq(JOB_ID), org.mockito.ArgumentMatchers.anyList());
     }
 
     @Test
@@ -141,9 +158,9 @@ class ScanExecutorTest {
 
         executor.processQueuedJobs();
 
-        verify(findingService, never()).persist(eq(JOB_ID), anyList());
-        verify(jobService).finish(eq(JOB_ID), org.mockito.ArgumentMatchers.any(byte[].class), eq(false),
-                eq(List.of("image not found")), eq(false));
+        verify(findingsWriter, never()).persist(eq(JOB_ID), anyList());
+        verify(jobService).finish(eq(JOB_ID), org.mockito.ArgumentMatchers.any(byte[].class),
+                eq(ScanOutcome.none()), eq(List.of("image not found")));
     }
 
     @Test
@@ -156,7 +173,40 @@ class ScanExecutorTest {
         executor.processQueuedJobs();
 
         verify(jobService).finish(eq(JOB_ID), org.mockito.ArgumentMatchers.any(byte[].class),
-                eq(true), org.mockito.ArgumentMatchers.anyList(), eq(false));
+                eq(new ScanOutcome(2, 0)), org.mockito.ArgumentMatchers.anyList());
+    }
+
+    @Test
+    void persistenceFailureMarksJobFailedWithTheScannerResultCount() {
+        when(imageService.findEntity(IMAGE_ID)).thenReturn(Optional.of(image()));
+        when(jobService.claimQueued(5)).thenReturn(List.of(job(List.of("trivy"))), List.of());
+        when(registry.get("trivy")).thenReturn(Optional.of(scannerWithFindings("trivy", 2)));
+        doThrow(new IllegalStateException("database is locked"))
+                .when(findingsWriter).persist(eq(JOB_ID), anyList());
+
+        executor.processQueuedJobs();
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<String>> warnings = ArgumentCaptor.forClass(List.class);
+        verify(jobService).finish(eq(JOB_ID), any(byte[].class), eq(ScanOutcome.none()), warnings.capture());
+        String message = warnings.getValue().getFirst();
+        assertTrue(message.contains("2 finding"), message);
+        assertTrue(message.contains("database is locked"), message);
+    }
+
+    @Test
+    void persistenceFailureStillFinishesTheJobWhenErrorLoggingFails() {
+        when(imageService.findEntity(IMAGE_ID)).thenReturn(Optional.of(image()));
+        when(jobService.claimQueued(5)).thenReturn(List.of(job(List.of("trivy"))), List.of());
+        when(registry.get("trivy")).thenReturn(Optional.of(scannerWithFindings("trivy", 1)));
+        doThrow(new IllegalStateException("database is locked"))
+                .when(findingsWriter).persist(eq(JOB_ID), anyList());
+        doThrow(new IllegalStateException("log disk full"))
+                .when(logService).append(eq(JOB_ID), startsWith("ERROR:"));
+
+        executor.processQueuedJobs();
+
+        verify(jobService).finish(eq(JOB_ID), any(byte[].class), eq(ScanOutcome.none()), anyList());
     }
 
     @Test
@@ -165,8 +215,21 @@ class ScanExecutorTest {
 
         assertEquals(0, executor.processQueuedJobs());
 
-        verify(findingService, never()).persist(org.mockito.ArgumentMatchers.any(), anyList());
+        verify(findingsWriter, never()).persist(org.mockito.ArgumentMatchers.any(), anyList());
         verify(imageService, never()).findEntity(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void reReadsTheConcurrencySettingOnEverySchedulingCycle() {
+        when(imageService.findEntity(IMAGE_ID)).thenReturn(Optional.empty());
+        when(scanSettings.effectiveConcurrency()).thenReturn(3, 1);
+        when(jobService.claimQueued(3)).thenReturn(List.of(job(List.of("trivy"))));
+        when(jobService.claimQueued(1)).thenReturn(List.of());
+
+        assertEquals(1, executor.processQueuedJobs());
+
+        verify(jobService).claimQueued(3);
+        verify(jobService).claimQueued(1);
     }
 
     private static ScanJob job(List<String> scanners) {
@@ -187,7 +250,7 @@ class ScanExecutorTest {
 
     private static Scanner successfulScanner() {
         NormalizedFinding finding = new NormalizedFinding(
-                "trivy", "CVE-1", Severity.HIGH, "openssl", "1.0", "issue");
+                "trivy", "CVE-1", Severity.HIGH, "openssl", "1.0", null, "issue");
         ScanReport report = new ScanReport(
                 "trivy", "{\"Results\":[]}".getBytes(StandardCharsets.UTF_8), List.of(finding), List.of());
         return scanner("trivy", report);
@@ -209,6 +272,16 @@ class ScanExecutorTest {
                 throw new IllegalStateException(message);
             }
         };
+    }
+
+    private static Scanner scannerWithFindings(String name, int count) {
+        List<NormalizedFinding> findings = java.util.stream.IntStream.range(0, count)
+                .mapToObj(index -> new NormalizedFinding(
+                        name, "CVE-" + index, Severity.HIGH, "openssl", "1.0", null, "issue"))
+                .toList();
+        ScanReport report = new ScanReport(
+                name, "{}".getBytes(StandardCharsets.UTF_8), findings, List.of());
+        return scanner(name, report);
     }
 
     private static Scanner scanner(String name, ScanReport report) {

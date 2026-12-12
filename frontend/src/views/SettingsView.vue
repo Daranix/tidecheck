@@ -10,6 +10,7 @@ import ApiKeysSettingsCard from '@/components/settings/ApiKeysSettingsCard.vue'
 import AppearanceSettingsCard from '@/components/settings/AppearanceSettingsCard.vue'
 import BrandingSettingsCard from '@/components/settings/BrandingSettingsCard.vue'
 import GeneralSettingsCard from '@/components/settings/GeneralSettingsCard.vue'
+import ScanConcurrencyCard from '@/components/settings/ScanConcurrencyCard.vue'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
@@ -144,6 +145,7 @@ onMounted(() => {
       <TabsContent value="general" class="mt-0">
         <div class="grid gap-6">
           <GeneralSettingsCard />
+          <ScanConcurrencyCard />
           <AppearanceSettingsCard />
           <AboutSettingsCard />
         </div>

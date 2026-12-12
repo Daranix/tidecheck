@@ -49,6 +49,7 @@ const catalog = shallowRef<RegistryCatalogView | null>(null)
 const selected = ref<Set<string>>(new Set())
 const expandedImages = ref<Set<string>>(new Set())
 const tagsByImage = ref<Record<string, string[]>>({})
+const tagsTruncated = ref<Record<string, boolean>>({})
 const loadingTags = ref<Set<string>>(new Set())
 const architecture = shallowRef<ImageArchitecture>('amd64')
 
@@ -113,6 +114,7 @@ watch(
       selected.value = new Set()
       expandedImages.value = new Set()
       tagsByImage.value = {}
+      tagsTruncated.value = {}
       loadingTags.value = new Set()
       error.value = null
     }
@@ -168,8 +170,9 @@ async function toggleExpand(baseImage: string): Promise<void> {
     loadingTags.value = nextLoading
     try {
       const fetched = await registries.fetchImageTags(registry.id, baseImage)
-      if (fetched.length > 0) {
-        tagsByImage.value = { ...tagsByImage.value, [baseImage]: fetched }
+      if (fetched.tags.length > 0) {
+        tagsByImage.value = { ...tagsByImage.value, [baseImage]: fetched.tags }
+        tagsTruncated.value = { ...tagsTruncated.value, [baseImage]: fetched.truncated }
       }
     } finally {
       const done = new Set(loadingTags.value)
@@ -251,7 +254,17 @@ async function registerSelected(): Promise<void> {
         <TableSkeleton v-if="loading" :rows="6" :columns="2" />
 
         <template v-else-if="catalog">
-          <p class="mb-3 text-xs text-muted-foreground">{{ catalog.message }}</p>
+          <p class="mb-3 flex items-center gap-2 text-xs text-muted-foreground">
+            {{ catalog.message }}
+            <Badge
+              v-if="catalog.truncated"
+              variant="outline"
+              class="font-mono text-[10px]"
+              :title="t('registries.discoverTruncated')"
+            >
+              {{ baseImages.length }}+
+            </Badge>
+          </p>
 
           <div v-if="baseImages.length" class="flex flex-col gap-3">
             <div class="flex flex-wrap items-center justify-between gap-2 border border-border bg-card px-3 py-2">
@@ -300,7 +313,7 @@ async function registerSelected(): Promise<void> {
                     {{ baseImage }}
                   </span>
                   <Badge variant="outline" class="font-mono text-[10px]">
-                    {{ tagsFor(baseImage).length }}
+                    {{ tagsFor(baseImage).length }}{{ tagsTruncated[baseImage] ? '+' : '' }}
                   </Badge>
                 </button>
                 <div v-if="expandedImages.has(baseImage)" class="border-t border-border bg-muted/20 px-6 py-2">
