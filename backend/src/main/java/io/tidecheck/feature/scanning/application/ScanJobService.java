@@ -67,7 +67,7 @@ public class ScanJobService {
     public ScanJobService(
             WorkerIdentity workerIdentity,
             Event<ScanQueued> scanQueued,
-            @ConfigProperty(name = "tidecheck.scan.stale-timeout", defaultValue = "PT2H")
+            @ConfigProperty(name = "tidecheck.scan.stale-timeout", defaultValue = "PT30M")
             Duration staleTimeout,
             SqliteBusyRetry retry) {
         this(workerIdentity, scanQueued, staleTimeout, retry, QUARKUS_NEW_TRANSACTION);
