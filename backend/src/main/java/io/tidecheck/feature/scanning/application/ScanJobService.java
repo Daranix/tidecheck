@@ -1,6 +1,7 @@
 package io.tidecheck.feature.scanning.application;
 
 import io.tidecheck.api.PageView;
+import io.tidecheck.datasource.SqliteBusyRetry;
 import io.tidecheck.domain.UuidValues;
 import java.util.UUID;
 import io.tidecheck.feature.scheduling.application.WorkerIdentity;
@@ -23,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
@@ -37,24 +39,67 @@ public class ScanJobService {
     public static final Set<String> SUPPORTED_SCANNERS = Set.of("trivy", "grype", "syft", "dockle");
     private static final Duration DEFAULT_STALE_TIMEOUT = Duration.ofHours(2);
 
+    /**
+     * Runs one write attempt inside a brand new transaction. A busy attempt is rolled back, so
+     * the retry must never reuse its transaction; this is the same boundary
+     * {@link FindingsWriter} relies on for findings.
+     */
+    @FunctionalInterface
+    interface NewTransaction {
+        <T> T call(Supplier<T> work);
+    }
+
+    private static final NewTransaction QUARKUS_NEW_TRANSACTION = new NewTransaction() {
+        @Override
+        public <T> T call(Supplier<T> work) {
+            return QuarkusTransaction.requiringNew().call(work::get);
+        }
+    };
+
     private final WorkerIdentity workerIdentity;
     private final Event<ScanQueued> scanQueued;
     /** RUNNING jobs older than this are considered stuck; non-positive disables the sweep. */
     private final Duration staleTimeout;
+    private final SqliteBusyRetry retry;
+    private final NewTransaction transactions;
 
     @Inject
     public ScanJobService(
             WorkerIdentity workerIdentity,
             Event<ScanQueued> scanQueued,
             @ConfigProperty(name = "tidecheck.scan.stale-timeout", defaultValue = "PT2H")
-            Duration staleTimeout) {
+            Duration staleTimeout,
+            SqliteBusyRetry retry) {
+        this(workerIdentity, scanQueued, staleTimeout, retry, QUARKUS_NEW_TRANSACTION);
+    }
+
+    ScanJobService(
+            WorkerIdentity workerIdentity,
+            Event<ScanQueued> scanQueued,
+            Duration staleTimeout,
+            SqliteBusyRetry retry,
+            NewTransaction transactions) {
         this.workerIdentity = workerIdentity;
         this.scanQueued = scanQueued;
         this.staleTimeout = staleTimeout == null ? DEFAULT_STALE_TIMEOUT : staleTimeout;
+        this.retry = retry;
+        this.transactions = transactions;
     }
 
-    @Transactional
+    /**
+     * Runs a scan_jobs write, retrying SQLite contention with the same bounded backoff as
+     * findings. Every attempt opens a fresh transaction, so a rolled-back busy write is never
+     * reused and the job is never left half-written; the last busy failure is propagated.
+     */
+    <T> T writeWithRetry(Supplier<T> attempt) {
+        return retry.call(() -> transactions.call(attempt));
+    }
+
     public ScanJob enqueue(UUID imageId, List<String> scanners, String triggeredBy, UUID scheduleId) {
+        return writeWithRetry(() -> enqueueInTransaction(imageId, scanners, triggeredBy, scheduleId));
+    }
+
+    ScanJob enqueueInTransaction(UUID imageId, List<String> scanners, String triggeredBy, UUID scheduleId) {
         if (imageId == null) {
             throw new IllegalArgumentException("Valid imageId is required");
         }
@@ -106,8 +151,11 @@ public class ScanJobService {
         return imageId == null ? ScanJob.count() : ScanJob.count("imageId", imageId);
     }
 
-    @Transactional
     public List<ScanJob> claimQueued(int limit) {
+        return writeWithRetry(() -> claimQueuedInTransaction(limit));
+    }
+
+    List<ScanJob> claimQueuedInTransaction(int limit) {
         List<ScanJob> jobs = ScanJob.find(
                         "status = ?1", Sort.by("id"),
                         ScanJob.Status.QUEUED)
@@ -126,8 +174,14 @@ public class ScanJobService {
         return jobs;
     }
 
-    @Transactional
     public void finish(UUID jobId, byte[] rawReport, ScanOutcome outcome, List<String> warnings) {
+        writeWithRetry(() -> {
+            finishInTransaction(jobId, rawReport, outcome, warnings);
+            return null;
+        });
+    }
+
+    void finishInTransaction(UUID jobId, byte[] rawReport, ScanOutcome outcome, List<String> warnings) {
         ScanJob job = ScanJob.findById(jobId);
         if (job == null) {
             return;
