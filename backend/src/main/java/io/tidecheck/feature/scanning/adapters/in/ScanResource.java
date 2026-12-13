@@ -150,7 +150,7 @@ public class ScanResource {
             return notFound("scan job").build();
         }
         LogChunk chunk = logService.readFrom(id, offset);
-        boolean finished = job.status == ScanJob.Status.COMPLETED || job.status == ScanJob.Status.FAILED;
+        boolean finished = job.status != null && job.status.isFinished();
         return Response.ok(new ScanLogsView(id, job.status, chunk.offset(), chunk.content(), finished)).build();
     }
 

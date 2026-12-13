@@ -52,6 +52,7 @@ class ScanExecutorTest {
     private ImageService imageService;
     private ScanLogService logService;
     private ScanSettingsService scanSettings;
+    private ScanRunRegistry runs;
     private ScanExecutor executor;
 
     @BeforeEach
@@ -62,6 +63,7 @@ class ScanExecutorTest {
         imageService = mock(ImageService.class);
         logService = mock(ScanLogService.class);
         scanSettings = mock(ScanSettingsService.class);
+        runs = new ScanRunRegistry();
         when(scanSettings.effectiveConcurrency()).thenReturn(5);
         executor = new ScanExecutor(
                 registry,
@@ -71,7 +73,9 @@ class ScanExecutorTest {
                 logService,
                 mapper,
                 mock(io.tidecheck.crypto.CredentialCipher.class),
-                scanSettings);
+                scanSettings,
+                runs,
+                java.time.Duration.ofMillis(10));
     }
 
     @AfterEach
@@ -260,6 +264,7 @@ class ScanExecutorTest {
     @Test
     void claimsAnotherJobWhileAHungJobStillOccupiesItsSlot() throws Exception {
         CountDownLatch releaseFirst = new CountDownLatch(1);
+        CountDownLatch firstStarted = new CountDownLatch(1);
         CountDownLatch secondRan = new CountDownLatch(1);
         AtomicBoolean firstRunning = new AtomicBoolean();
         AtomicBoolean secondRanWhileFirstRunning = new AtomicBoolean();
@@ -272,10 +277,10 @@ class ScanExecutorTest {
                 List.of(job(secondId, List.of("second"))),
                 List.of());
         when(registry.get("first"))
-                .thenReturn(Optional.of(blockingScanner("first", releaseFirst, firstRunning)));
+                .thenReturn(Optional.of(blockingScanner("first", releaseFirst, firstRunning, firstStarted)));
         when(registry.get("second"))
                 .thenReturn(Optional.of(recordingScanner("second", secondRan, secondRanWhileFirstRunning,
-                        firstRunning)));
+                        firstRunning, firstStarted)));
 
         try {
             executor.processQueuedJobs();
@@ -338,6 +343,72 @@ class ScanExecutorTest {
         }
     }
 
+    @Test
+    void cancelledJobNeverPersistsFindingsNorFinishes() throws Exception {
+        CountDownLatch started = new CountDownLatch(1);
+        when(imageService.findEntity(IMAGE_ID)).thenReturn(Optional.of(image()));
+        when(jobService.claimQueued(anyInt())).thenReturn(List.of(job(List.of("trivy"))), List.of());
+        when(jobService.statusOf(JOB_ID)).thenReturn(ScanJob.Status.CANCELLED);
+        when(registry.get("trivy")).thenReturn(Optional.of(interruptibleScanner("trivy", started)));
+
+        executor.processQueuedJobs();
+
+        assertTrue(started.await(2, TimeUnit.SECONDS));
+        verify(jobService, timeout(2000)).discardFindings(JOB_ID);
+        verify(findingsWriter, never()).persist(eq(JOB_ID), anyList());
+        verify(jobService, never()).finish(eq(JOB_ID), any(byte[].class), any(), anyList());
+    }
+
+    @Test
+    void cancelledJobSkipsTheRemainingScanners() {
+        when(imageService.findEntity(IMAGE_ID)).thenReturn(Optional.of(image()));
+        when(jobService.claimQueued(anyInt()))
+                .thenReturn(List.of(job(List.of("first", "second"))), List.of());
+        when(registry.get("first")).thenReturn(Optional.of(selfCancellingScanner("first")));
+        when(registry.get("second")).thenReturn(Optional.of(successfulScanner()));
+
+        executor.processQueuedJobs();
+
+        verify(registry, timeout(2000)).get("first");
+        verify(registry, never()).get("second");
+        verify(findingsWriter, never()).persist(eq(JOB_ID), anyList());
+    }
+
+    private Scanner selfCancellingScanner(String name) {
+        return new Scanner() {
+            @Override
+            public String name() {
+                return name;
+            }
+
+            @Override
+            public ScanReport scan(ScanTarget target) {
+                runs.cancel(JOB_ID);
+                return new ScanReport(name, "{}".getBytes(StandardCharsets.UTF_8), List.of(), List.of());
+            }
+        };
+    }
+
+    private static Scanner interruptibleScanner(String name, CountDownLatch started) {
+        return new Scanner() {
+            @Override
+            public String name() {
+                return name;
+            }
+
+            @Override
+            public ScanReport scan(ScanTarget target) {
+                started.countDown();
+                try {
+                    Thread.sleep(10_000);
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                }
+                return new ScanReport(name, "{}".getBytes(StandardCharsets.UTF_8), List.of(), List.of());
+            }
+        };
+    }
+
     private static ScanJob job(List<String> scanners) {
         return job(JOB_ID, scanners);
     }
@@ -355,6 +426,11 @@ class ScanExecutorTest {
     }
 
     private static Scanner blockingScanner(String name, CountDownLatch release, AtomicBoolean running) {
+        return blockingScanner(name, release, running, new CountDownLatch(1));
+    }
+
+    private static Scanner blockingScanner(
+            String name, CountDownLatch release, AtomicBoolean running, CountDownLatch started) {
         return new Scanner() {
             @Override
             public String name() {
@@ -364,6 +440,7 @@ class ScanExecutorTest {
             @Override
             public ScanReport scan(ScanTarget target) {
                 running.set(true);
+                started.countDown();
                 try {
                     release.await(2, TimeUnit.SECONDS);
                 } catch (InterruptedException exception) {
@@ -377,7 +454,8 @@ class ScanExecutorTest {
     }
 
     private static Scanner recordingScanner(
-            String name, CountDownLatch ran, AtomicBoolean ranWhileFirstRunning, AtomicBoolean firstRunning) {
+            String name, CountDownLatch ran, AtomicBoolean ranWhileFirstRunning, AtomicBoolean firstRunning,
+            CountDownLatch firstStarted) {
         return new Scanner() {
             @Override
             public String name() {
@@ -386,6 +464,11 @@ class ScanExecutorTest {
 
             @Override
             public ScanReport scan(ScanTarget target) {
+                try {
+                    firstStarted.await(2, TimeUnit.SECONDS);
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                }
                 ranWhileFirstRunning.set(firstRunning.get());
                 ran.countDown();
                 return new ScanReport(name, "{}".getBytes(StandardCharsets.UTF_8), List.of(), List.of());

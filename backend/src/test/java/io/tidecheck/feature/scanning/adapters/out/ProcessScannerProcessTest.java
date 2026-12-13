@@ -49,6 +49,20 @@ class ProcessScannerProcessTest {
         assertTrue(ex.getMessage().contains("timed out"));
     }
 
+    @Test
+    void anInterruptedCallerDoesNotStartTheProcess() throws Exception {
+        ProcessScannerProcess runner = new ProcessScannerProcess(Duration.ofSeconds(10));
+        Thread.currentThread().interrupt();
+        try {
+            IllegalStateException ex = assertThrows(IllegalStateException.class, () -> runner.run(
+                    javaExecutable(),
+                    List.of("-cp", testClassesPath(), HelperProcess.class.getName(), "hang")));
+            assertTrue(ex.getMessage().contains("cancelled"), ex.getMessage());
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
     private static String javaExecutable() {
         return ProcessHandle.current().info().command().orElse("java");
     }

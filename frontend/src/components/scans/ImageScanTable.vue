@@ -4,7 +4,7 @@ import { useMediaQuery } from '@vueuse/core'
 import { computed, shallowRef } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { ImageScanOverviewView, JobView } from '@/api/types'
-import { matchesScanBucket } from '@/components/scans/scanBuckets'
+import { matchesScanBucket, isCancelled } from '@/components/scans/scanBuckets'
 import DataTableContainer from '@/components/shared/DataTableContainer.vue'
 import JobStatusBadge from '@/components/shared/JobStatusBadge.vue'
 import ScanDiagnostics from '@/components/shared/ScanDiagnostics.vue'
@@ -212,7 +212,14 @@ function isFailed(item: ImageScanOverviewView): boolean {
                 <span class="label-micro">{{ sourceLabel(item) }}</span>
               </TableCell>
               <TableCell>
-                <JobStatusBadge v-if="item.lastJob" :status="item.lastJob.status" :partial="item.lastJob.partial" />
+                <Badge v-if="item.lastJob && isCancelled(item)" variant="outline">
+                  {{ t('jobStatus.CANCELLED') }}
+                </Badge>
+                <JobStatusBadge
+                  v-else-if="item.lastJob"
+                  :status="item.lastJob.status"
+                  :partial="item.lastJob.partial"
+                />
                 <span v-else class="label-micro">{{ t('scans.neverScanned') }}</span>
               </TableCell>
               <TableCell class="text-right font-mono text-xs tabular-nums text-muted-foreground">
@@ -281,7 +288,14 @@ function isFailed(item: ImageScanOverviewView): boolean {
               </template>
             </span>
           </div>
-          <JobStatusBadge v-if="item.lastJob" :status="item.lastJob.status" :partial="item.lastJob.partial" />
+          <Badge v-if="item.lastJob && isCancelled(item)" variant="outline">
+            {{ t('jobStatus.CANCELLED') }}
+          </Badge>
+          <JobStatusBadge
+            v-else-if="item.lastJob"
+            :status="item.lastJob.status"
+            :partial="item.lastJob.partial"
+          />
           <span v-else class="label-micro shrink-0">{{ t('scans.neverScanned') }}</span>
         </div>
 

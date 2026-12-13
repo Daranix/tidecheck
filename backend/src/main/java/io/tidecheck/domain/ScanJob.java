@@ -49,6 +49,16 @@ public class ScanJob extends IdentityEntity {
     public Instant finishedAt;
 
     public enum Status {
-        QUEUED, RUNNING, COMPLETED, FAILED
+        QUEUED, RUNNING, COMPLETED, FAILED, CANCELLED;
+
+        /** QUEUED or RUNNING: the job still owns the image's single active scan slot. */
+        public boolean isActive() {
+            return this == QUEUED || this == RUNNING;
+        }
+
+        /** Terminal: COMPLETED, FAILED or CANCELLED. */
+        public boolean isFinished() {
+            return !isActive();
+        }
     }
 }

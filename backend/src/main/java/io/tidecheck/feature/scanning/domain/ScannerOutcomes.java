@@ -33,7 +33,9 @@ public final class ScannerOutcomes {
 
     private static ScanJob.Status outcomeOf(
             String scanner, ScanJob.Status jobStatus, JsonNode artifacts) {
-        if (jobStatus == ScanJob.Status.QUEUED || jobStatus == ScanJob.Status.RUNNING) {
+        if (jobStatus == ScanJob.Status.QUEUED
+                || jobStatus == ScanJob.Status.RUNNING
+                || jobStatus == ScanJob.Status.CANCELLED) {
             return jobStatus;
         }
         JsonNode entry = artifacts == null ? null : artifacts.get(scanner);

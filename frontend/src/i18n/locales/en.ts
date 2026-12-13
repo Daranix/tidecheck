@@ -571,6 +571,7 @@ const en = {
     summaryNeverScanned: 'Never scanned',
     summaryRunning: 'Running',
     summaryPartial: 'Partial',
+    summaryCancelled: 'Cancelled',
     filterEmpty: 'No images match this filter.',
     openHistory: 'Open scan history for {reference}',
     startScan: 'Start a new scan for {reference}',
@@ -804,6 +805,7 @@ const en = {
     RUNNING: 'Running',
     COMPLETED: 'Completed',
     FAILED: 'Failed',
+    CANCELLED: 'Cancelled',
     PARTIAL: 'Partial',
   },
   aiChat: {
