@@ -20,6 +20,7 @@ export function useDomainLabels() {
     RUNNING: t('jobStatus.RUNNING'),
     COMPLETED: t('jobStatus.COMPLETED'),
     FAILED: t('jobStatus.FAILED'),
+    CANCELLED: t('jobStatus.CANCELLED'),
   }))
 
   return { severityLabels, jobStatusLabels }

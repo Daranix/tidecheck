@@ -311,14 +311,19 @@ public class ScanJobService {
     void finishInTransaction(UUID jobId, byte[] rawReport, ScanOutcome outcome, List<String> warnings) {
         Finish finish = finishOf(ScanJob.findById(jobId), rawReport, outcome, warnings, Instant.now());
         if (finish == null) {
+            // A superseded job is terminal: drop whatever its worker wrote before noticing.
+            Finding.delete("scanJobId", jobId);
             return;
         }
         // Conditional on the status read above: a supersede committed in between stays final.
-        ScanJob.update(
+        int updated = ScanJob.update(
                 "status = ?1, partial = ?2, rawReport = ?3, errorMessage = ?4, finishedAt = ?5"
                         + " where id = ?6 and status <> ?7",
                 finish.status(), finish.partial(), finish.rawReport(), finish.errorMessage(),
                 finish.finishedAt(), jobId, ScanJob.Status.CANCELLED);
+        if (updated == 0) {
+            Finding.delete("scanJobId", jobId);
+        }
     }
 
     /** Reads a job's status for an owner watching a run that another instance may cancel. */
@@ -378,17 +383,20 @@ public class ScanJobService {
         if (stale.isEmpty()) {
             return 0;
         }
+        int marked = 0;
         for (ScanJob job : stale) {
             boolean timedOut = isTimedOut(job, now, timeout);
-            job.status = ScanJob.Status.FAILED;
-            job.errorMessage = timedOut
+            String note = timedOut
                     ? timedOutNote(timeout)
                     : ScanDiagnostics.sanitize(
                             "interrupted: application restarted before the scan finished");
-            job.finishedAt = now;
+            // Guarded update: a supersede that committed after the read above stays final.
+            marked += ScanJob.update(
+                    "status = ?1, errorMessage = ?2, finishedAt = ?3 where id = ?4 and status = ?5",
+                    ScanJob.Status.FAILED, note, now, job.id, ScanJob.Status.RUNNING);
         }
-        LOG.warnf("Marked %d stale scan job(s) as FAILED", stale.size());
-        return stale.size();
+        LOG.warnf("Marked %d stale scan job(s) as FAILED", marked);
+        return marked;
     }
 
     /** Effective stale RUNNING timeout; non-positive disables timeout recovery. */
