@@ -35,10 +35,11 @@ const filterableBuckets = computed<Bucket<ScanFilter>[]>(() => [
   { value: 'never', label: t('scans.summaryNeverScanned'), count: counts.value.never },
 ])
 
-/** In-flight states are shown for coherence with the total, not as filters. */
-const statusBuckets = computed<Bucket<'running' | 'partial'>[]>(() => [
+/** In-flight and terminal states are shown for coherence with the total, not as filters. */
+const statusBuckets = computed<Bucket<'running' | 'partial' | 'cancelled'>[]>(() => [
   { value: 'running', label: t('scans.summaryRunning'), count: counts.value.running },
   { value: 'partial', label: t('scans.summaryPartial'), count: counts.value.partial },
+  { value: 'cancelled', label: t('scans.summaryCancelled'), count: counts.value.cancelled },
 ])
 
 function select(next: ScanFilter): void {
@@ -50,7 +51,7 @@ function select(next: ScanFilter): void {
   <div
     role="group"
     :aria-label="t('scans.imagesTitle')"
-    class="grid grid-cols-2 divide-x divide-y divide-border border border-border bg-card sm:grid-cols-3 lg:grid-cols-6"
+    class="grid grid-cols-2 divide-x divide-y divide-border border border-border bg-card sm:grid-cols-3 lg:grid-cols-7"
   >
     <button
       v-for="bucket in filterableBuckets"

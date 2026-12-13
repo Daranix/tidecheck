@@ -34,7 +34,9 @@ function makeItem(id: string, status: JobStatus | null, partial = false): ImageS
 }
 
 describe('ScanSummaryBar', () => {
-  it('renders running and partial buckets so every chip adds up to the total', () => {
+  it('renders running, partial and cancelled buckets so every chip adds up to the total', () => {
+    // Until frontend/src/api/types.ts lists CANCELLED, the test widens the wire value.
+    const cancelledStatus = 'CANCELLED' as unknown as JobStatus
     const items = [
       ...Array.from({ length: 8 }, (_, index) => makeItem(`ok-${index}`, 'COMPLETED')),
       makeItem('running-a', 'RUNNING'),
@@ -42,6 +44,7 @@ describe('ScanSummaryBar', () => {
       makeItem('partial', 'COMPLETED', true),
       makeItem('queued', 'QUEUED'),
       makeItem('failed', 'FAILED'),
+      makeItem('cancelled', cancelledStatus),
       makeItem('never', null),
     ]
 
@@ -52,9 +55,10 @@ describe('ScanSummaryBar', () => {
 
     const text = wrapper.text()
     expect(text).toContain('All images')
-    expect(text).toContain('14')
+    expect(text).toContain('15')
     expect(text).toContain('Running')
     expect(text).toContain('Partial')
+    expect(text).toContain('Cancelled')
     expect(text).toContain('Success')
     expect(text).toContain('Failing')
     expect(text).toContain('Never scanned')

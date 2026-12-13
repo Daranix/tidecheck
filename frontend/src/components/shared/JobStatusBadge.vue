@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AlertTriangle, CheckCircle2, Clock, Loader2, XCircle } from '@lucide/vue'
+import { AlertTriangle, Ban, CheckCircle2, Clock, Loader2, XCircle } from '@lucide/vue'
 import { computed, type Component } from 'vue'
 import type { JobStatus } from '@/api/types'
 import { Badge } from '@/components/ui/badge'
@@ -33,6 +33,10 @@ const STATUS_CONFIG: Record<JobStatus, { icon: Component; classes: string; spin?
   FAILED: {
     icon: XCircle,
     classes: 'border-severity-critical/30 bg-severity-critical-bg text-severity-critical',
+  },
+  CANCELLED: {
+    icon: Ban,
+    classes: 'border-border bg-muted text-muted-foreground',
   },
 }
 

@@ -1,6 +1,7 @@
 package io.tidecheck.feature.scanning.application;
 
 import io.tidecheck.api.PageView;
+import io.tidecheck.datasource.SqliteBusyRetry;
 import io.tidecheck.domain.UuidValues;
 import java.util.UUID;
 import io.tidecheck.feature.scheduling.application.WorkerIdentity;
@@ -18,11 +19,13 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
@@ -37,24 +40,113 @@ public class ScanJobService {
     public static final Set<String> SUPPORTED_SCANNERS = Set.of("trivy", "grype", "syft", "dockle");
     private static final Duration DEFAULT_STALE_TIMEOUT = Duration.ofHours(2);
 
+    /** Statuses that own the image's single active scan slot (partial unique index). */
+    public static final List<ScanJob.Status> ACTIVE_STATUSES =
+            List.of(ScanJob.Status.QUEUED, ScanJob.Status.RUNNING);
+
+    /** Recorded on a job cancelled because a newer scan was launched for the same image. */
+    public static final String SUPERSEDED_NOTE =
+            "superseded: a newer scan was launched for this image";
+
+    /**
+     * Runs one write attempt inside a brand new transaction. A busy attempt is rolled back, so
+     * the retry must never reuse its transaction; this is the same boundary
+     * {@link FindingsWriter} relies on for findings.
+     */
+    @FunctionalInterface
+    interface NewTransaction {
+        <T> T call(Supplier<T> work);
+    }
+
+    private static final NewTransaction QUARKUS_NEW_TRANSACTION = new NewTransaction() {
+        @Override
+        public <T> T call(Supplier<T> work) {
+            return QuarkusTransaction.requiringNew().call(work::get);
+        }
+    };
+
     private final WorkerIdentity workerIdentity;
     private final Event<ScanQueued> scanQueued;
     /** RUNNING jobs older than this are considered stuck; non-positive disables the sweep. */
     private final Duration staleTimeout;
+    private final SqliteBusyRetry retry;
+    private final NewTransaction transactions;
+    /** This instance's in-memory runs, cancelled locally when their job is superseded. */
+    private final ScanRunRegistry runs;
 
     @Inject
     public ScanJobService(
             WorkerIdentity workerIdentity,
             Event<ScanQueued> scanQueued,
-            @ConfigProperty(name = "tidecheck.scan.stale-timeout", defaultValue = "PT2H")
-            Duration staleTimeout) {
+            @ConfigProperty(name = "tidecheck.scan.stale-timeout", defaultValue = "PT30M")
+            Duration staleTimeout,
+            SqliteBusyRetry retry,
+            ScanRunRegistry runs) {
+        this(workerIdentity, scanQueued, staleTimeout, retry, QUARKUS_NEW_TRANSACTION, runs);
+    }
+
+    ScanJobService(
+            WorkerIdentity workerIdentity,
+            Event<ScanQueued> scanQueued,
+            Duration staleTimeout,
+            SqliteBusyRetry retry,
+            NewTransaction transactions) {
+        this(workerIdentity, scanQueued, staleTimeout, retry, transactions, new ScanRunRegistry());
+    }
+
+    ScanJobService(
+            WorkerIdentity workerIdentity,
+            Event<ScanQueued> scanQueued,
+            Duration staleTimeout,
+            SqliteBusyRetry retry,
+            NewTransaction transactions,
+            ScanRunRegistry runs) {
         this.workerIdentity = workerIdentity;
         this.scanQueued = scanQueued;
         this.staleTimeout = staleTimeout == null ? DEFAULT_STALE_TIMEOUT : staleTimeout;
+        this.retry = retry;
+        this.transactions = transactions;
+        this.runs = runs == null ? new ScanRunRegistry() : runs;
     }
 
-    @Transactional
+    /**
+     * Runs a scan_jobs write, retrying SQLite contention with the same bounded backoff as
+     * findings. Every attempt opens a fresh transaction, so a rolled-back busy write is never
+     * reused and the job is never left half-written; the last busy failure is propagated.
+     */
+    <T> T writeWithRetry(Supplier<T> attempt) {
+        return retry.call(() -> transactions.call(attempt));
+    }
+
+    /**
+     * Enqueues a scan, superseding the image's previous active scan in the same transaction.
+     *
+     * <p>The database enforces at most one QUEUED/RUNNING job per image with a partial unique
+     * index. When a concurrent re-launch wins that slot first, this call retries once in a
+     * fresh transaction so the latest request still ends up with exactly one active scan
+     * instead of failing.
+     */
     public ScanJob enqueue(UUID imageId, List<String> scanners, String triggeredBy, UUID scheduleId) {
+        Enqueued enqueued;
+        try {
+            enqueued = writeWithRetry(() -> enqueueInTransaction(imageId, scanners, triggeredBy, scheduleId));
+        } catch (RuntimeException failure) {
+            if (!isActiveScanConflict(failure)) {
+                throw failure;
+            }
+            enqueued = writeWithRetry(() -> enqueueInTransaction(imageId, scanners, triggeredBy, scheduleId));
+        }
+        for (UUID supersededId : enqueued.superseded()) {
+            runs.cancel(supersededId);
+        }
+        return enqueued.job();
+    }
+
+    /** A new job plus the active jobs it superseded, cancelled after the transaction commits. */
+    record Enqueued(ScanJob job, List<UUID> superseded) {
+    }
+
+    Enqueued enqueueInTransaction(UUID imageId, List<String> scanners, String triggeredBy, UUID scheduleId) {
         if (imageId == null) {
             throw new IllegalArgumentException("Valid imageId is required");
         }
@@ -62,6 +154,8 @@ public class ScanJobService {
             throw new IllegalArgumentException("Image not found: " + imageId);
         }
         List<String> normalized = normalizeScanners(scanners);
+        // Cancel before inserting: the partial unique index allows one active job per image.
+        List<UUID> superseded = cancelActiveJobsInTransaction(imageId);
         ScanJob job = new ScanJob();
         job.imageId = imageId;
         job.scheduleId = scheduleId;
@@ -71,7 +165,49 @@ public class ScanJobService {
         if (scanQueued != null) {
             scanQueued.fire(new ScanQueued(job.id));
         }
-        return job;
+        return new Enqueued(job, superseded);
+    }
+
+    /**
+     * Atomically cancels the image's active jobs and drops their incomplete findings. The
+     * conditional update makes a job cancelled exactly once, so two concurrent re-launches
+     * never cancel each other's new job: each only transitions jobs observed before its insert.
+     */
+    private List<UUID> cancelActiveJobsInTransaction(UUID imageId) {
+        List<ScanJob> active = ScanJob.find(
+                        "imageId = ?1 and status in ?2", Sort.by("id"), imageId, ACTIVE_STATUSES)
+                .list();
+        List<UUID> superseded = new ArrayList<>();
+        Instant now = Instant.now();
+        for (ScanJob previous : active) {
+            int updated = ScanJob.update(
+                    "status = ?1, finishedAt = ?2, errorMessage = ?3 where id = ?4 and status in ?5",
+                    ScanJob.Status.CANCELLED, now, SUPERSEDED_NOTE, previous.id, ACTIVE_STATUSES);
+            if (updated == 1) {
+                Finding.delete("scanJobId", previous.id);
+                superseded.add(previous.id);
+            }
+        }
+        return superseded;
+    }
+
+    /** True when the failure is the single-active-scan unique index on either dialect. */
+    static boolean isActiveScanConflict(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof java.sql.SQLException sql && "23505".equals(sql.getSQLState())) {
+                return true;
+            }
+            String message = cause.getMessage();
+            if (message != null
+                    && (message.contains("scan_jobs_one_active_per_image_idx")
+                            || message.contains("UNIQUE constraint failed: scan_jobs.image_id"))) {
+                return true;
+            }
+            if (cause.getCause() == cause) {
+                break;
+            }
+        }
+        return false;
     }
 
     public static List<String> normalizeScanners(List<String> scanners) {
@@ -106,38 +242,104 @@ public class ScanJobService {
         return imageId == null ? ScanJob.count() : ScanJob.count("imageId", imageId);
     }
 
-    @Transactional
     public List<ScanJob> claimQueued(int limit) {
-        List<ScanJob> jobs = ScanJob.find(
+        return writeWithRetry(() -> claimQueuedInTransaction(limit));
+    }
+
+    /**
+     * Claims up to {@code limit} queued jobs with a conditional update per row, so two nodes
+     * draining at different times can never claim the same job: only the transaction whose
+     * update still sees {@code QUEUED} wins it.
+     */
+    List<ScanJob> claimQueuedInTransaction(int limit) {
+        List<ScanJob> candidates = ScanJob.find(
                         "status = ?1", Sort.by("id"),
                         ScanJob.Status.QUEUED)
                 .page(0, limit)
                 .list();
-        if (jobs.isEmpty()) {
-            return jobs;
+        if (candidates.isEmpty()) {
+            return List.of();
         }
         String workerId = workerIdentity.current();
         Instant now = Instant.now();
-        for (ScanJob job : jobs) {
-            job.status = ScanJob.Status.RUNNING;
-            job.startedAt = now;
-            job.workerId = workerId;
+        List<ScanJob> claimed = new ArrayList<>();
+        for (ScanJob job : candidates) {
+            int updated = ScanJob.update(
+                    "status = ?1, startedAt = ?2, workerId = ?3 where id = ?4 and status = ?5",
+                    ScanJob.Status.RUNNING, now, workerId, job.id, ScanJob.Status.QUEUED);
+            if (updated == 1) {
+                // The bulk update bypasses this entity; detach before exposing the claimed state
+                // so a later flush can never overwrite a concurrent cancel.
+                ScanJob.getEntityManager().detach(job);
+                job.status = ScanJob.Status.RUNNING;
+                job.startedAt = now;
+                job.workerId = workerId;
+                claimed.add(job);
+            }
         }
-        return jobs;
+        return claimed;
     }
 
-    @Transactional
     public void finish(UUID jobId, byte[] rawReport, ScanOutcome outcome, List<String> warnings) {
-        ScanJob job = ScanJob.findById(jobId);
-        if (job == null) {
-            return;
+        writeWithRetry(() -> {
+            finishInTransaction(jobId, rawReport, outcome, warnings);
+            return null;
+        });
+    }
+
+    /** Values a worker writes when it finishes; null when the job is already CANCELLED. */
+    record Finish(ScanJob.Status status, boolean partial, byte[] rawReport, String errorMessage,
+            Instant finishedAt) {
+    }
+
+    static Finish finishOf(
+            ScanJob job, byte[] rawReport, ScanOutcome outcome, List<String> warnings,
+            Instant finishedAt) {
+        if (job == null || job.status == ScanJob.Status.CANCELLED) {
+            // A superseded job is terminal: its worker must never resurrect it.
+            return null;
         }
         ScanOutcome resolved = outcome == null ? ScanOutcome.none() : outcome;
-        job.rawReport = rawReport;
-        job.status = resolved.status();
-        job.partial = resolved.partial();
-        job.errorMessage = ScanDiagnostics.join(warnings);
-        job.finishedAt = Instant.now();
+        return new Finish(
+                resolved.status(),
+                resolved.partial(),
+                rawReport,
+                ScanDiagnostics.join(warnings),
+                finishedAt);
+    }
+
+    void finishInTransaction(UUID jobId, byte[] rawReport, ScanOutcome outcome, List<String> warnings) {
+        Finish finish = finishOf(ScanJob.findById(jobId), rawReport, outcome, warnings, Instant.now());
+        if (finish == null) {
+            // A superseded job is terminal: drop whatever its worker wrote before noticing.
+            Finding.delete("scanJobId", jobId);
+            return;
+        }
+        // Conditional on the status read above: a supersede committed in between stays final.
+        int updated = ScanJob.update(
+                "status = ?1, partial = ?2, rawReport = ?3, errorMessage = ?4, finishedAt = ?5"
+                        + " where id = ?6 and status <> ?7",
+                finish.status(), finish.partial(), finish.rawReport(), finish.errorMessage(),
+                finish.finishedAt(), jobId, ScanJob.Status.CANCELLED);
+        if (updated == 0) {
+            Finding.delete("scanJobId", jobId);
+        }
+    }
+
+    /** Reads a job's status for an owner watching a run that another instance may cancel. */
+    public ScanJob.Status statusOf(UUID jobId) {
+        return QuarkusTransaction.requiringNew().call(() -> {
+            ScanJob job = ScanJob.findById(jobId);
+            return job == null ? null : job.status;
+        });
+    }
+
+    /** Drops the incomplete findings of a cancelled job. */
+    public void discardFindings(UUID jobId) {
+        writeWithRetry(() -> {
+            Finding.delete("scanJobId", jobId);
+            return null;
+        });
     }
 
     /**
@@ -181,17 +383,20 @@ public class ScanJobService {
         if (stale.isEmpty()) {
             return 0;
         }
+        int marked = 0;
         for (ScanJob job : stale) {
             boolean timedOut = isTimedOut(job, now, timeout);
-            job.status = ScanJob.Status.FAILED;
-            job.errorMessage = timedOut
+            String note = timedOut
                     ? timedOutNote(timeout)
                     : ScanDiagnostics.sanitize(
                             "interrupted: application restarted before the scan finished");
-            job.finishedAt = now;
+            // Guarded update: a supersede that committed after the read above stays final.
+            marked += ScanJob.update(
+                    "status = ?1, errorMessage = ?2, finishedAt = ?3 where id = ?4 and status = ?5",
+                    ScanJob.Status.FAILED, note, now, job.id, ScanJob.Status.RUNNING);
         }
-        LOG.warnf("Marked %d stale scan job(s) as FAILED", stale.size());
-        return stale.size();
+        LOG.warnf("Marked %d stale scan job(s) as FAILED", marked);
+        return marked;
     }
 
     /** Effective stale RUNNING timeout; non-positive disables timeout recovery. */
@@ -319,10 +524,11 @@ public class ScanJobService {
         return ScanJob.find("imageId", sort, imageId).page(pageIndex, pageSize).list();
     }
 
-    /** Removes all finished (COMPLETED/FAILED) scan jobs and their findings for an image. */
+    /** Removes all finished (COMPLETED/FAILED/CANCELLED) scan jobs and their findings for an image. */
     @Transactional
     public List<UUID> clearFinishedForImage(UUID imageId) {
-        List<ScanJob.Status> finishedStatuses = List.of(ScanJob.Status.COMPLETED, ScanJob.Status.FAILED);
+        List<ScanJob.Status> finishedStatuses = List.of(
+                ScanJob.Status.COMPLETED, ScanJob.Status.FAILED, ScanJob.Status.CANCELLED);
         List<UUID> jobIds = ScanJob.<ScanJob>list("imageId = ?1 and status in ?2", imageId, finishedStatuses)
                 .stream()
                 .map(job -> job.id)

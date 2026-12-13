@@ -41,12 +41,15 @@ function makeItem(
 }
 
 describe('scanBuckets', () => {
+  // Until frontend/src/api/types.ts lists CANCELLED, tests widen the wire value locally.
+  const CANCELLED = 'CANCELLED' as unknown as JobStatus
   const never = makeItem(null)
   const running = makeItem('RUNNING')
   const queued = makeItem('QUEUED')
   const partial = makeItem('COMPLETED', {}, true)
   const failing = makeItem('FAILED')
   const healthy = makeItem('COMPLETED')
+  const cancelled = makeItem(CANCELLED)
 
   it('assigns every image to exactly one bucket', () => {
     expect(scanBucketOf(never)).toBe('never')
@@ -55,22 +58,29 @@ describe('scanBuckets', () => {
     expect(scanBucketOf(partial)).toBe('partial')
     expect(scanBucketOf(failing)).toBe('failing')
     expect(scanBucketOf(healthy)).toBe('success')
+    expect(scanBucketOf(cancelled)).toBe('cancelled')
   })
 
   it('counts all buckets so they sum to the total', () => {
-    const items = [never, running, queued, partial, failing, healthy]
+    const items = [never, running, queued, partial, failing, healthy, cancelled]
     const counts = countScanBuckets(items)
 
     expect(counts).toEqual({
-      total: 6,
+      total: 7,
       success: 1,
       failing: 1,
       never: 1,
       running: 2,
       partial: 1,
+      cancelled: 1,
     })
     expect(
-      counts.success + counts.failing + counts.never + counts.running + counts.partial,
+      counts.success +
+        counts.failing +
+        counts.never +
+        counts.running +
+        counts.partial +
+        counts.cancelled,
     ).toBe(counts.total)
     expect(countScanBuckets([])).toEqual({
       total: 0,
@@ -79,6 +89,7 @@ describe('scanBuckets', () => {
       never: 0,
       running: 0,
       partial: 0,
+      cancelled: 0,
     })
   })
 
@@ -99,5 +110,6 @@ describe('scanBuckets', () => {
     expect(isInFlight(partial)).toBe(false)
     expect(isInFlight(healthy)).toBe(false)
     expect(isInFlight(never)).toBe(false)
+    expect(isInFlight(cancelled)).toBe(false)
   })
 })

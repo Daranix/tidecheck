@@ -62,11 +62,12 @@ const SEVERITY_COLOR: Record<Severity, string> = {
   UNKNOWN: 'var(--severity-unknown)',
 }
 
-const JOB_STATUS_ORDER: readonly JobStatus[] = ['COMPLETED', 'FAILED', 'RUNNING', 'QUEUED']
+const JOB_STATUS_ORDER: readonly JobStatus[] = ['COMPLETED', 'FAILED', 'CANCELLED', 'RUNNING', 'QUEUED']
 
 const JOB_STATUS_COLOR: Record<JobStatus, string> = {
   COMPLETED: 'var(--status-success)',
   FAILED: 'var(--severity-critical)',
+  CANCELLED: 'var(--muted-foreground)',
   RUNNING: 'var(--status-running)',
   QUEUED: 'var(--status-warning)',
 }

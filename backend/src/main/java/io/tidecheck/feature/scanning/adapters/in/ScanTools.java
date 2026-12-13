@@ -295,8 +295,7 @@ public class ScanTools extends AbstractMcpTools {
             }
             LogChunk chunk = logService.read(resolved.id(), resolvedOffset, tail, level);
             ScanLogLevel minimum = ScanLogLevel.parse(level);
-            boolean finished = resolved.status() == ScanJob.Status.COMPLETED
-                    || resolved.status() == ScanJob.Status.FAILED;
+            boolean finished = resolved.status() != null && resolved.status().isFinished();
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("jobId", resolved.id());
             result.put("imageId", resolved.imageId());
@@ -449,8 +448,7 @@ public class ScanTools extends AbstractMcpTools {
         List<Map<String, Object>> logs = new ArrayList<>();
         for (JobView job : jobs) {
             LogChunk chunk = logService.readFrom(job.id(), 0L);
-            boolean finished = job.status() == ScanJob.Status.COMPLETED
-                    || job.status() == ScanJob.Status.FAILED;
+            boolean finished = job.status() != null && job.status().isFinished();
             Map<String, Object> entry = new LinkedHashMap<>();
             entry.put("jobId", job.id());
             entry.put("imageId", job.imageId());
@@ -485,8 +483,7 @@ public class ScanTools extends AbstractMcpTools {
 
     private static boolean allFinished(List<JobView> jobs) {
         return !jobs.isEmpty() && jobs.stream()
-                .allMatch(job -> job.status() == ScanJob.Status.COMPLETED
-                        || job.status() == ScanJob.Status.FAILED);
+                .allMatch(job -> job.status() != null && job.status().isFinished());
     }
 
     private static String formatProgressMessage(List<JobView> jobs) {
