@@ -26,6 +26,7 @@ import {
 } from '@/components/ui/table'
 import { useTidecheckI18n } from '@/i18n'
 import { formatCompactDuration } from '@/lib/date'
+import { isCancelledStatus } from '@/components/scans/scanBuckets'
 import { sortJobs, type JobSort, type SortDirection } from '@/lib/imageSort'
 import { useScansStore } from '@/stores/scans'
 
@@ -168,7 +169,10 @@ function duration(job: { startedAt: string | null; createdAt: string; finishedAt
                   {{ job.id }}
                 </TableCell>
                 <TableCell>
-                  <JobStatusBadge :status="job.status" :partial="job.partial" />
+                  <Badge v-if="isCancelledStatus(job.status)" variant="outline">
+                    {{ t('jobStatus.CANCELLED') }}
+                  </Badge>
+                  <JobStatusBadge v-else :status="job.status" :partial="job.partial" />
                 </TableCell>
                 <TableCell>
                   <div class="flex flex-wrap gap-1">

@@ -17,7 +17,14 @@ public final class ScannerProcessLock {
 
     public <T> T runSerially(String key, Supplier<T> action) {
         ReentrantLock lock = locks.computeIfAbsent(key == null ? "" : key, ignored -> new ReentrantLock());
-        lock.lock();
+        try {
+            // Interruptible so a cancelled scan never starts its scanner once the lock frees.
+            lock.lockInterruptibly();
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(
+                    "Interrupted while waiting for the scanner process lock: " + key, exception);
+        }
         try {
             return action.get();
         } finally {

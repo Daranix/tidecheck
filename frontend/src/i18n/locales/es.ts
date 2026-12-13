@@ -573,6 +573,7 @@ const es = {
     summaryNeverScanned: 'Sin scans',
     summaryRunning: 'En ejecución',
     summaryPartial: 'Parciales',
+    summaryCancelled: 'Cancelados',
     filterEmpty: 'Ninguna imagen coincide con este filtro.',
     openHistory: 'Abrir el historial de scans de {reference}',
     startScan: 'Iniciar un scan nuevo de {reference}',
@@ -806,6 +807,7 @@ const es = {
     RUNNING: 'En ejecución',
     COMPLETED: 'Completado',
     FAILED: 'Fallido',
+    CANCELLED: 'Cancelado',
     PARTIAL: 'Parcial',
   },
   aiChat: {

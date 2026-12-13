@@ -21,7 +21,7 @@ import ImportArchiveSheet from '@/components/images/ImportArchiveSheet.vue'
 import TriggerScanSheet from '@/components/images/TriggerScanSheet.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ScanSummaryBar from '@/components/scans/ScanSummaryBar.vue'
-import { isInFlight, matchesScanBucket } from '@/components/scans/scanBuckets'
+import { isInFlight, isCancelledStatus, matchesScanBucket } from '@/components/scans/scanBuckets'
 import ConfirmDeleteDialog from '@/components/shared/ConfirmDeleteDialog.vue'
 import DataTableContainer from '@/components/shared/DataTableContainer.vue'
 import JobStatusBadge from '@/components/shared/JobStatusBadge.vue'
@@ -545,8 +545,14 @@ async function confirmDelete(): Promise<void> {
                 </RouterLink>
               </TableCell>
               <TableCell>
+                <Badge
+                  v-if="isCancelledStatus(overviewByImageId.get(image.id)?.lastJob?.status)"
+                  variant="outline"
+                >
+                  {{ t('jobStatus.CANCELLED') }}
+                </Badge>
                 <JobStatusBadge
-                  v-if="overviewByImageId.get(image.id)?.lastJob"
+                  v-else-if="overviewByImageId.get(image.id)?.lastJob"
                   :status="overviewByImageId.get(image.id)!.lastJob!.status"
                   :partial="overviewByImageId.get(image.id)!.lastJob!.partial"
                 />

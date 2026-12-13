@@ -108,7 +108,7 @@ class ScanJobWriteRetryTest {
     void enqueueIsRetriedWhenTheWriteIsBusy() {
         ScanJobService spied = spy(service);
         ScanJob job = new ScanJob();
-        doThrow(busy()).doReturn(job)
+        doThrow(busy()).doReturn(new ScanJobService.Enqueued(job, List.of()))
                 .when(spied).enqueueInTransaction(IMAGE_ID, SCANNERS, "user", null);
 
         assertSame(job, spied.enqueue(IMAGE_ID, SCANNERS, "user", null));
@@ -139,6 +139,36 @@ class ScanJobWriteRetryTest {
         spied.finish(JOB_ID, raw, outcome, warnings);
 
         verify(spied, times(2)).finishInTransaction(JOB_ID, raw, outcome, warnings);
+    }
+
+    @Test
+    void enqueueRetriesOnceWhenAConcurrentRelaunchWonTheActiveSlot() {
+        ScanJobService spied = spy(service);
+        ScanJob job = new ScanJob();
+        doThrow(activeConflict()).doReturn(new ScanJobService.Enqueued(job, List.of()))
+                .when(spied).enqueueInTransaction(IMAGE_ID, SCANNERS, "user", null);
+
+        assertSame(job, spied.enqueue(IMAGE_ID, SCANNERS, "user", null));
+
+        verify(spied, times(2)).enqueueInTransaction(IMAGE_ID, SCANNERS, "user", null);
+    }
+
+    @Test
+    void enqueueDoesNotRetryAnOrdinaryFailure() {
+        ScanJobService spied = spy(service);
+        doThrow(new IllegalStateException("boom"))
+                .when(spied).enqueueInTransaction(IMAGE_ID, SCANNERS, "user", null);
+
+        assertThrows(IllegalStateException.class,
+                () -> spied.enqueue(IMAGE_ID, SCANNERS, "user", null));
+
+        verify(spied, times(1)).enqueueInTransaction(IMAGE_ID, SCANNERS, "user", null);
+    }
+
+    private static RuntimeException activeConflict() {
+        return new RuntimeException(
+                "could not execute statement",
+                new SQLException("duplicate key value violates unique constraint", "23505"));
     }
 
     private static RuntimeException busy() {

@@ -54,6 +54,10 @@ public class ProcessScannerProcess implements ScannerProcess {
             Map<String, String> environment,
             Path workingDirectory,
             Duration processTimeout) {
+        if (Thread.currentThread().isInterrupted()) {
+            // The owning scan was cancelled: never queue a scanner for a superseded job.
+            throw new IllegalStateException("Scanner cancelled: " + executable);
+        }
         // Scanners such as trivy share one cache directory; serialize them so concurrent
         // scans never collide on its lock while unrelated executables stay parallel.
         return processLock.runSerially(executable, () ->
@@ -66,6 +70,10 @@ public class ProcessScannerProcess implements ScannerProcess {
             Map<String, String> environment,
             Path workingDirectory,
             Duration processTimeout) {
+        if (Thread.currentThread().isInterrupted()) {
+            // The owning scan was cancelled: never start a scanner for a superseded job.
+            throw new IllegalStateException("Scanner cancelled: " + executable);
+        }
         List<String> command = new ArrayList<>();
         command.add(executable);
         command.addAll(arguments);

@@ -66,6 +66,43 @@ class ScannerProcessLockTest {
         b.join(2_000);
     }
 
+    @Test
+    void interruptedWaiterNeverRunsTheAction() throws Exception {
+        ScannerProcessLock lock = new ScannerProcessLock();
+        CountDownLatch held = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        Thread holder = new Thread(() -> lock.runSerially("trivy", () -> {
+            held.countDown();
+            await(release);
+            return null;
+        }));
+        holder.start();
+        assertTrue(held.await(2, TimeUnit.SECONDS));
+
+        AtomicBoolean ran = new AtomicBoolean(false);
+        java.util.concurrent.atomic.AtomicReference<Throwable> failure = new java.util.concurrent.atomic.AtomicReference<>();
+        Thread waiter = new Thread(() -> {
+            try {
+                lock.runSerially("trivy", () -> {
+                    ran.set(true);
+                    return null;
+                });
+            } catch (RuntimeException exception) {
+                failure.set(exception);
+            }
+        });
+        waiter.start();
+        Thread.sleep(100);
+        waiter.interrupt();
+        waiter.join(2_000);
+
+        release.countDown();
+        holder.join(2_000);
+
+        assertFalse(ran.get(), "a cancelled waiter must not start its scanner after the lock frees");
+        assertTrue(failure.get() instanceof IllegalStateException, String.valueOf(failure.get()));
+    }
+
     private static void await(CountDownLatch latch) {
         try {
             latch.await(5, TimeUnit.SECONDS);
