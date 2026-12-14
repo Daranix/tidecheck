@@ -18,7 +18,7 @@ public abstract class AbstractMcpTools {
     protected McpToolSupport support;
 
     protected ToolResponse execute(
-            McpConnection connection, ApiScope scope, Supplier<Map<String, Object>> work) {
+            McpConnection connection, ApiScope scope, Supplier<?> work) {
         support.require(connection, scope);
         try {
             return ToolResponse.structuredSuccess(work.get());
@@ -31,7 +31,7 @@ public abstract class AbstractMcpTools {
             McpConnection connection,
             ApiScope scope,
             Progress progress,
-            Function<Consumer<ProgressEvent>, Map<String, Object>> work) {
+            Function<Consumer<ProgressEvent>, ?> work) {
         support.require(connection, scope);
         try {
             return ToolResponse.structuredSuccess(work.apply(support.progress(progress)));

@@ -374,4 +374,45 @@ describe('useSettingsStore & SettingsView', () => {
     expect(schedGrype?.getAttribute('data-state')).toBe('unchecked')
     expect(schedDockle?.getAttribute('data-state')).toBe('checked')
   })
+
+  it('fills SubQ Savant endpoint and modelId with one click from the AI preset', async () => {
+    const i18n = createTestI18n('en')
+    const router = await makeSettingsRouter('/settings/ai')
+    const auth = useAuthStore()
+    auth.username = 'admin'
+    auth.role = 'ADMIN'
+    auth.initialized = true
+
+    mockedApiFetch.mockImplementation(async (path: string) => {
+      if (path === '/settings') {
+        return {
+          ...configuredSettings,
+          ai: {
+            mode: 'none',
+            endpoint: '',
+            endpointHost: null,
+            modelId: '',
+            apiKeyConfigured: false,
+            reasoningEffort: 'medium',
+            requireConfirmation: false,
+          },
+          capabilities: { aiChat: false, findingExplanation: false },
+        }
+      }
+      return configuredSettings
+    })
+
+    const wrapper = mount(SettingsView, {
+      global: { plugins: [i18n, router] },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('#settings-ai-endpoint').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="preset-subq-savant"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get<HTMLInputElement>('#settings-ai-endpoint').element.value).toBe('https://api.subq.ai/v1')
+    expect(wrapper.get<HTMLInputElement>('#settings-ai-model').element.value).toBe('subq-savant-latest')
+  })
 })

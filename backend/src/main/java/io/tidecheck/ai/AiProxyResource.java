@@ -1,10 +1,12 @@
 package io.tidecheck.ai;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.smallrye.common.annotation.Blocking;
+import io.tidecheck.ai.dto.ChatCompletionChunk;
+import io.tidecheck.ai.dto.ChatCompletionMessagePayload;
+import io.tidecheck.ai.dto.ChatCompletionResponse;
+import io.tidecheck.ai.dto.ProxyChatCompletionRequest;
+import io.tidecheck.api.ErrorResponse;
 import io.tidecheck.feature.settings.domain.AiProviderMode;
 import io.tidecheck.feature.settings.application.SettingsService;
 import io.tidecheck.feature.settings.domain.AiProviderSettingsView;
@@ -24,8 +26,10 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.Map;
+import java.util.ArrayList;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
@@ -40,11 +44,14 @@ import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 @RequiredArgsConstructor(onConstructor_ = @Inject)
 public class AiProxyResource {
 
-    static final int MAX_BODY_BYTES = 1_048_576;
+    static final int MAX_BODY_BYTES = 16_777_216;
 
     private final SettingsService settingsService;
     private final UpstreamAiClient upstreamAiClient;
     private final ObjectMapper objectMapper;
+
+    @ConfigProperty(name = "tidecheck.ai.max-body-bytes", defaultValue = "16777216")
+    private final int maxBodyBytes;
 
     @POST
     @Blocking
@@ -67,9 +74,9 @@ public class AiProxyResource {
 
         byte[] rawBody;
         try {
-            rawBody = readLimited(bodyStream, MAX_BODY_BYTES);
+            rawBody = readLimited(bodyStream, effectiveMaxBodyBytes());
         } catch (BodyTooLargeException exception) {
-            return errorResponse(Response.Status.BAD_REQUEST, "request body exceeds 1 MiB limit");
+            return errorResponse(Response.Status.BAD_REQUEST, "request body exceeds limit");
         } catch (IOException exception) {
             return errorResponse(Response.Status.BAD_REQUEST, "unable to read request body");
         }
@@ -80,13 +87,14 @@ public class AiProxyResource {
 
         String forwardedBody;
         try {
-            JsonNode parsed = objectMapper.readTree(rawBody);
-            if (!(parsed instanceof ObjectNode objectNode)) {
+            ProxyChatCompletionRequest parsed =
+                    objectMapper.readValue(rawBody, ProxyChatCompletionRequest.class);
+            if (parsed == null) {
                 return errorResponse(Response.Status.BAD_REQUEST, "request body must be a JSON object");
             }
-            objectNode.put("model", ai.modelId());
-            objectNode.put("stream", true);
-            forwardedBody = objectMapper.writeValueAsString(objectNode);
+            parsed.setModel(ai.modelId());
+            parsed.setStream(true);
+            forwardedBody = objectMapper.writeValueAsString(parsed);
         } catch (IOException exception) {
             return errorResponse(Response.Status.BAD_REQUEST, "invalid JSON request body");
         }
@@ -179,58 +187,35 @@ public class AiProxyResource {
             OutputStream out,
             ObjectMapper objectMapper,
             String pinnedModel) throws IOException {
-        JsonNode root = objectMapper.readTree(jsonBody);
-        if (root == null || !root.isObject() || !root.path("choices").isArray()) {
+        ChatCompletionResponse root = objectMapper.readValue(jsonBody, ChatCompletionResponse.class);
+        if (root == null || root.choices() == null) {
             out.write("data: [DONE]\n\n".getBytes(StandardCharsets.UTF_8));
             out.flush();
             return;
         }
 
-        String id = root.path("id").asText("chatcmpl-proxy");
-        long created = root.path("created").asLong(Instant.now().getEpochSecond());
-        String model = root.path("model").asText(pinnedModel);
+        String id = root.id() != null ? root.id() : "chatcmpl-proxy";
+        long created = root.created() != null ? root.created() : Instant.now().getEpochSecond();
+        String model = root.model() != null ? root.model() : pinnedModel;
 
-        ArrayNode deltaChoices = objectMapper.createArrayNode();
-        ArrayNode finishChoices = objectMapper.createArrayNode();
+        List<ChatCompletionChunk.Choice> deltaChoices = new ArrayList<>(root.choices().size());
+        List<ChatCompletionChunk.Choice> finishChoices = new ArrayList<>(root.choices().size());
 
-        for (JsonNode choice : root.path("choices")) {
-            int index = choice.path("index").asInt(0);
+        for (ChatCompletionResponse.Choice choice : root.choices()) {
+            ChatCompletionMessagePayload deltaPayload = choice.message() != null
+                    ? choice.message()
+                    : ChatCompletionMessagePayload.empty();
+            deltaChoices.add(new ChatCompletionChunk.Choice(choice.index(), deltaPayload, null));
 
-            ObjectNode deltaChoice = objectMapper.createObjectNode();
-            deltaChoice.put("index", index);
-            JsonNode messageNode = choice.get("message");
-            deltaChoice.set("delta", messageNode != null && messageNode.isObject()
-                    ? messageNode.deepCopy()
-                    : objectMapper.createObjectNode());
-            deltaChoice.putNull("finish_reason");
-            deltaChoices.add(deltaChoice);
-
-            ObjectNode finishChoice = objectMapper.createObjectNode();
-            finishChoice.put("index", index);
-            finishChoice.set("delta", objectMapper.createObjectNode());
-            JsonNode finishReason = choice.get("finish_reason");
-            finishChoice.put("finish_reason", finishReason != null && finishReason.isTextual()
-                    ? finishReason.asText()
-                    : "stop");
-            finishChoices.add(finishChoice);
+            String finishReason = choice.finishReason() != null ? choice.finishReason() : "stop";
+            finishChoices.add(new ChatCompletionChunk.Choice(
+                    choice.index(), ChatCompletionMessagePayload.empty(), finishReason));
         }
 
-        ObjectNode deltaChunk = objectMapper.createObjectNode();
-        deltaChunk.put("id", id);
-        deltaChunk.put("object", "chat.completion.chunk");
-        deltaChunk.put("created", created);
-        deltaChunk.put("model", model);
-        deltaChunk.set("choices", deltaChoices);
-
-        ObjectNode finishChunk = objectMapper.createObjectNode();
-        finishChunk.put("id", id);
-        finishChunk.put("object", "chat.completion.chunk");
-        finishChunk.put("created", created);
-        finishChunk.put("model", model);
-        finishChunk.set("choices", finishChoices);
-        if (root.has("usage") && root.get("usage").isObject()) {
-            finishChunk.set("usage", root.get("usage").deepCopy());
-        }
+        ChatCompletionChunk deltaChunk = new ChatCompletionChunk(
+                id, "chat.completion.chunk", created, model, List.copyOf(deltaChoices), null);
+        ChatCompletionChunk finishChunk = new ChatCompletionChunk(
+                id, "chat.completion.chunk", created, model, List.copyOf(finishChoices), root.usage());
 
         out.write(("data: " + objectMapper.writeValueAsString(deltaChunk) + "\n\n")
                 .getBytes(StandardCharsets.UTF_8));
@@ -238,6 +223,10 @@ public class AiProxyResource {
                 .getBytes(StandardCharsets.UTF_8));
         out.write("data: [DONE]\n\n".getBytes(StandardCharsets.UTF_8));
         out.flush();
+    }
+
+    private int effectiveMaxBodyBytes() {
+        return maxBodyBytes <= 0 ? MAX_BODY_BYTES : maxBodyBytes;
     }
 
     private static byte[] readLimited(InputStream stream, int maxBytes) throws IOException {
@@ -261,7 +250,7 @@ public class AiProxyResource {
     private static Response errorResponse(Response.Status status, String message) {
         return Response.status(status)
                 .type(MediaType.APPLICATION_JSON_TYPE)
-                .entity(Map.of("error", message))
+                .entity(ErrorResponse.of(message))
                 .build();
     }
 

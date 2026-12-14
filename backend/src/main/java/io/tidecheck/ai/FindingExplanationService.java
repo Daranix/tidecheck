@@ -4,8 +4,10 @@ import java.util.UUID;
 import io.tidecheck.feature.scanning.domain.Severity;
 import io.tidecheck.feature.scanning.ports.out.Scanner;
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.tidecheck.ai.dto.ChatCompletionRequest;
+import io.tidecheck.ai.dto.ChatCompletionResponse;
+import io.tidecheck.ai.dto.ChatMessage;
 import io.tidecheck.domain.Finding;
 import io.tidecheck.domain.Image;
 import io.tidecheck.domain.ScanJob;
@@ -22,9 +24,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -117,12 +117,12 @@ public class FindingExplanationService {
     }
 
     private String buildCompletionPayload(String modelId, String userPrompt) {
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("model", modelId);
-        payload.put("stream", true);
-        payload.put("messages", List.of(
-                Map.of("role", "system", "content", SYSTEM_PROMPT),
-                Map.of("role", "user", "content", userPrompt)));
+        ChatCompletionRequest payload = new ChatCompletionRequest(
+                modelId,
+                true,
+                List.of(
+                        new ChatMessage("system", SYSTEM_PROMPT),
+                        new ChatMessage("user", userPrompt)));
         try {
             return objectMapper.writeValueAsString(payload);
         } catch (JsonProcessingException exception) {
@@ -156,17 +156,13 @@ public class FindingExplanationService {
 
     private String extractDelta(String jsonPayload) {
         try {
-            JsonNode root = objectMapper.readTree(jsonPayload);
-            JsonNode firstChoice = root.path("choices").path(0);
-            JsonNode deltaContent = firstChoice.path("delta").get("content");
-            if (deltaContent != null && deltaContent.isTextual()) {
-                return deltaContent.asText();
+            ChatCompletionResponse root =
+                    objectMapper.readValue(jsonPayload, ChatCompletionResponse.class);
+            if (root == null) {
+                return null;
             }
-            JsonNode messageContent = firstChoice.path("message").get("content");
-            if (messageContent != null && messageContent.isTextual()) {
-                return messageContent.asText();
-            }
-            return null;
+            String deltaContent = root.firstDeltaContent();
+            return deltaContent != null ? deltaContent : root.firstMessageContent();
         } catch (JsonProcessingException ignored) {
             return null;
         }

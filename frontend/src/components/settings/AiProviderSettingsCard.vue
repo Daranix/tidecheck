@@ -6,11 +6,12 @@ import {
   Eye,
   EyeOff,
   PlugZap,
+  Sparkles,
   XCircle,
 } from '@lucide/vue'
 import type { AcceptableValue } from 'reka-ui'
 import { Field as VeeField, useForm } from 'vee-validate'
-import { computed, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import { ApiError } from '@/api/client'
 import type { AiProviderMode, AiProviderTestResultView, ReasoningEffort } from '@/api/types'
@@ -57,6 +58,8 @@ import { useSettingsStore } from '@/stores/settings'
 
 const PROVIDER_MODES: readonly AiProviderMode[] = ['none', 'openai-compatible']
 const EFFORTS: readonly ReasoningEffort[] = ['low', 'medium', 'high']
+const SUBQ_SAVANT_ENDPOINT = 'https://api.subq.ai/v1'
+const SUBQ_SAVANT_MODEL_ID = 'subq-savant-latest'
 
 const MODE_LABEL_KEYS: Record<AiProviderMode, 'none' | 'openaiCompatible'> = {
   none: 'none',
@@ -123,6 +126,15 @@ function onModeChange(value: AcceptableValue): void {
     setFieldValue('mode', value, true)
     testResult.value = null
   }
+}
+
+async function applySubqSavantPreset(): Promise<void> {
+  if (readOnly.value) return
+  setFieldValue('mode', 'openai-compatible', true)
+  await nextTick()
+  setFieldValue('endpoint', SUBQ_SAVANT_ENDPOINT, false)
+  setFieldValue('modelId', SUBQ_SAVANT_MODEL_ID, false)
+  testResult.value = null
 }
 
 function onEffortChange(value: AcceptableValue): void {
@@ -253,6 +265,22 @@ const submit = handleSubmit(
               <FieldError v-if="errors.length" :errors="errors" />
             </Field>
           </VeeField>
+
+          <div v-if="!readOnly" class="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid="preset-subq-savant"
+              @click="applySubqSavantPreset"
+            >
+              <Sparkles data-icon="inline-start" aria-hidden="true" />
+              {{ t('settings.ai.presetSubqSavant') }}
+            </Button>
+            <span class="text-xs text-muted-foreground">
+              {{ t('settings.ai.presetSubqSavantHint') }}
+            </span>
+          </div>
 
           <template v-if="isOpenAiCompatible">
             <VeeField

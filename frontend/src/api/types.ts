@@ -324,6 +324,75 @@ export interface CodeAnalysisFileContent {
   findings: CodeAnalysisFindingView[]
 }
 
+export type RepoAuditFocus = 'SECURITY_AUDIT' | 'AUTH_FLOWS' | 'REMEDIATION_PATCHES'
+
+export interface RepoAuditContextMeta {
+  repositoryName: string
+  branch: string
+  commit: string
+  totalFiles: number
+  includedFiles: number
+  skippedFiles: number
+  totalLines: number
+  totalChars: number
+  estimatedTokens: number
+  truncated: boolean
+  semgrepFindingCount: number
+  linkedImageReference: string | null
+  linkedImageFindingCount: number
+  linkedImagePackageCount: number
+  modelId: string
+  focus: RepoAuditFocus
+  chunks: number
+  ragUsed: boolean
+}
+
+export interface RepoAuditUsage {
+  prompt_tokens?: number
+  completion_tokens?: number
+  total_tokens?: number
+}
+
+export type RepoAuditPhase = 'checkout' | 'streaming'
+
+export interface RepoAuditRequestInput {
+  imageId: string | null
+  focus: RepoAuditFocus
+  customInstructions: string | null
+}
+
+export interface RepoAuditStatusEvent {
+  type: 'status'
+  phase: RepoAuditPhase
+}
+
+export interface RepoAuditContextEvent {
+  type: 'context'
+  meta: RepoAuditContextMeta
+}
+
+export interface RepoAuditDeltaEvent {
+  type: 'delta'
+  text: string
+}
+
+export interface RepoAuditDoneEvent {
+  type: 'done'
+  usage: RepoAuditUsage | null
+}
+
+export interface RepoAuditErrorEvent {
+  type: 'error'
+  error: string
+}
+
+export type RepoAuditStreamEvent =
+  | RepoAuditStatusEvent
+  | RepoAuditContextEvent
+  | RepoAuditDeltaEvent
+  | RepoAuditDoneEvent
+  | RepoAuditErrorEvent
+
 export interface RegistryCatalogView {
   images: string[]
   message: string

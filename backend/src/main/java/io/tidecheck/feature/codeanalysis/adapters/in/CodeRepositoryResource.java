@@ -1,6 +1,11 @@
 package io.tidecheck.feature.codeanalysis.adapters.in;
 
+import io.smallrye.common.annotation.Blocking;
+import io.tidecheck.ai.AiNotConfiguredException;
+import io.tidecheck.feature.codeanalysis.application.RepoAiAuditService;
+import io.tidecheck.feature.codeanalysis.domain.CodeRepositoryNotFoundException;
 import io.tidecheck.feature.codeanalysis.domain.GitConnectivity;
+import io.tidecheck.feature.codeanalysis.domain.RepoAuditRequest;
 import io.tidecheck.feature.codeanalysis.domain.GitConnectivityRequest;
 import io.tidecheck.feature.codeanalysis.domain.OldAnalysesView;
 import io.tidecheck.feature.codeanalysis.domain.CodeAnalysisFileView;
@@ -30,8 +35,9 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.StreamingOutput;
 import java.util.List;
-import java.util.Map;
+
 import lombok.RequiredArgsConstructor;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
@@ -47,6 +53,7 @@ public class CodeRepositoryResource {
 
     private final CodeRepositoryService codeRepositoryService;
     private final CodeAnalysisService codeAnalysisService;
+    private final RepoAiAuditService repoAiAuditService;
 
     public record CodeAnalysisHistoryView(
             List<CodeAnalysisJobView> items,
@@ -202,9 +209,45 @@ public class CodeRepositoryResource {
                 : Response.ok(file).build();
     }
 
+    @POST
+    @Path("/{id}/ai-audit")
+    @Blocking
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.SERVER_SENT_EVENTS)
+    @Operation(summary = "Stream a single-request whole-repository AI deep audit")
+    @APIResponse(responseCode = "200", description = "SSE stream of context metadata and audit Markdown deltas", content = @Content(mediaType = MediaType.SERVER_SENT_EVENTS))
+    @APIResponse(responseCode = "400", description = "Invalid audit parameters", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ErrorResponse.class)))
+    @APIResponse(responseCode = "404", description = "Code repository or linked image not found", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ErrorResponse.class)))
+    @APIResponse(responseCode = "409", description = "AI provider is not configured", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ErrorResponse.class)))
+    public Response aiAudit(@PathParam("id") UUID id, RepoAuditRequest request) {
+        try {
+            StreamingOutput output = repoAiAuditService.prepareAudit(id, request);
+            return Response.ok(output, MediaType.SERVER_SENT_EVENTS)
+                    .header("Cache-Control", "no-cache")
+                    .header("Connection", "keep-alive")
+                    .header("X-Accel-Buffering", "no")
+                    .build();
+        } catch (CodeRepositoryNotFoundException exception) {
+            return Response.status(Response.Status.NOT_FOUND)
+                    .type(MediaType.APPLICATION_JSON_TYPE)
+                    .entity(ErrorResponse.of(exception.getMessage()))
+                    .build();
+        } catch (AiNotConfiguredException exception) {
+            return Response.status(Response.Status.CONFLICT)
+                    .type(MediaType.APPLICATION_JSON_TYPE)
+                    .entity(ErrorResponse.of("ai provider is not configured"))
+                    .build();
+        } catch (IllegalArgumentException exception) {
+            return Response.status(Response.Status.BAD_REQUEST)
+                    .type(MediaType.APPLICATION_JSON_TYPE)
+                    .entity(ErrorResponse.of(exception.getMessage()))
+                    .build();
+        }
+    }
+
     private static Response.ResponseBuilder notFound(String entity) {
         return Response.status(Response.Status.NOT_FOUND)
                 .type(MediaType.APPLICATION_JSON_TYPE)
-                .entity(Map.of("error", entity + " not found"));
+                .entity(ErrorResponse.of(entity + " not found"));
     }
 }

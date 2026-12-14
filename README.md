@@ -31,15 +31,23 @@ everything through a REST API, a Streamable HTTP **MCP** server, and a Vue SPA.
 
 This repository is an entry for [The Contextmaxxing Competition](https://subq.ai/contextmax) run by Subquadratic.
 
-**How SubQ Savant is used**
+### Optional by design, built for 4M-token repository context
 
-- **Development harness:** Tidecheck is built with SubQ Savant in OpenCode, which reads across the whole Quarkus + Vue codebase, plans each change and writes it across many files per task.
-- **Runtime AI provider:** the optional OpenAI-compatible provider (`Settings → AI Provider`) backs the in-app AI Chat and per-finding explanations. Point its base URL at the SubQ API endpoint from the SubQ console and both features run on Savant.
-- **MCP surface for agents:** the Streamable HTTP MCP server exposes 23 tools over images, scans, findings, logs, SBOM inventory and triage, so an external agent such as Savant can drive the entire security workflow.
+Tidecheck's core security console (Trivy, Grype, Syft, Dockle, Semgrep, PDF reports, scheduling, and the 25-tool MCP server) runs **100% offline with AI disabled (`mode = none`) by default** and has **no vendor lock-in** — any OpenAI-compatible endpoint works. When enabled, Tidecheck puts SubQ Savant's 4-million-token context window to work in **one single request with 0 chunks and 0 RAG**:
 
-**Why this needs long context**
+- **Whole-Repo AI Deep Audit (`POST /api/code-repositories/{id}/ai-audit` & `AI Deep Audit` tab):** checks out the target Git repository, skips lockfiles/minified noise, prioritizes Semgrep-flagged files, optionally joins a linked container image's Syft SBOM and active CVEs, and streams the entire codebase into **one request** to Savant (`16 MiB` proxy body limit, `PT10M` streaming timeout, `12M`-char default context budget). Live telemetry displays exact `1 request · 0 chunks · 0 RAG` counters, files sent, and prompt tokens.
+- **1-click SubQ Savant preset (`Settings → AI Provider`):** click **Use SubQ Savant (4M context)** to pre-fill `https://api.subq.ai/v1` and `subq-savant-latest`, paste a SubQ API key, and keep full freedom to switch endpoints or disable AI at any time.
+- **25-tool Streamable HTTP MCP server (`/api/mcp`):** includes `list_code_repositories` and `get_code_repository_context` alongside container scan, log, SBOM inventory, and triage tools so external Savant agents can inspect full repositories and image CVEs in one call.
 
-One image can hold tens of thousands of normalized findings plus the raw Trivy, Grype, Syft and Dockle reports, scan terminal logs and a package inventory. Tidecheck aggregates counts in SQL but hands the agent the complete filtered set, the full log tail and the inventory. Savant can compare two scans, follow one component across every finding, or explain a CVE with every scanner's description, all in one request. A short-context model with retrieval would only ever see fragments of that sweep.
+### How SubQ Savant in OpenCode built Tidecheck (transparent history)
+
+Tidecheck started as an initial MVP scaffold on **Nov 18, 2026** (57 commits). From **Dec 2, 2026** onward, the codebase evolved across **194+ commits touching 607 files (+34,710 / -11,550 lines)** using `subq-savant-latest` in OpenCode across **36 sessions (4,010 turns)** — including **731 single-request turns over 1M tokens** (peaking at **1.62M tokens in one context window**, ~190.2M fresh input tokens and ~1.77B cache reads). Those whole-codebase passes drove the hexagonal vertical-slice refactor, branded HTML-to-PDF reports, 25-tool MCP observability, SQL counter integrity, and non-blocking scan executor resilience.
+
+### Try it with SubQ Savant in 3 steps
+
+1. Start Tidecheck (`docker compose up -d` or `make dev`) and open `Settings → AI Provider`.
+2. Click **Use SubQ Savant (4M context)**, paste your SubQ API key, and save (all core features continue working offline if you leave AI disabled).
+3. Register any Git repository under **Code Repositories** (including Tidecheck itself) and open the **AI Deep Audit** tab to stream a single-request cross-file security audit and diff patch plan.
 
 ## ✨ Highlights
 
@@ -48,8 +56,8 @@ One image can hold tens of thousands of normalized findings plus the raw Trivy, 
 | 🛡️ **Multi-scanner** | Trivy, Grype, Syft and Dockle in one normalized finding model |
 | 🐳 **Registry-aware** | Docker Hub, GHCR, GitLab, Gitea/Forgejo, generic OCI, Nexus3, ACR and GAR |
 | 🔐 **Scoped access** | JWT access/refresh cookies, PAT-style API keys with scopes, `@RequiresRole` / `@RequiresScope` gates |
-| 🤖 **MCP server** | 23 declarative tools for external agents and the in-app AI Chat |
-| 🧠 **AI assistance** | Optional OpenAI-compatible provider for chat and per-finding explanations |
+| 🤖 **MCP server** | 25 declarative tools for external agents and the in-app AI Chat |
+| 🧠 **AI assistance** | Optional OpenAI-compatible provider for chat, per-finding explanations, and whole-repo deep audits |
 | 🗓️ **Scheduling** | UTC cron scans with a clustered Quartz store |
 | 📦 **Two deliveries** | One nginx + Quarkus container, or a standalone binary with the SPA embedded |
 | 🧱 **Hexagonal slices** | `feature/<context>/{domain,application,ports,adapters}` enforced by ArchUnit |

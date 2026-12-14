@@ -9,6 +9,7 @@ import {
   Languages,
   Pencil,
   ShieldAlert,
+  Sparkles,
   Trash2,
 } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
@@ -24,6 +25,7 @@ import type {
 } from '@/api/types'
 import CodeFileSource from '@/components/codeRepositories/CodeFileSource.vue'
 import CodeFileTree from '@/components/codeRepositories/CodeFileTree.vue'
+import CodeRepositoryAiAuditPanel from '@/components/codeRepositories/CodeRepositoryAiAuditPanel.vue'
 import CodeRepositoryFormSheet from '@/components/codeRepositories/CodeRepositoryFormSheet.vue'
 import ConfirmDeleteDialog from '@/components/shared/ConfirmDeleteDialog.vue'
 import JobStatusBadge from '@/components/shared/JobStatusBadge.vue'
@@ -61,6 +63,7 @@ import type { FileTreeFile } from '@/lib/fileTree'
 import { cn } from '@/lib/utils'
 import { useSplitResize } from '@/composables/useSplitResize'
 import { useCodeRepositoriesStore } from '@/stores/codeRepositories'
+import { useSettingsStore } from '@/stores/settings'
 
 const HISTORY_PAGE_SIZE = 100
 const POLL_INTERVAL = 3000
@@ -68,6 +71,7 @@ const POLL_INTERVAL = 3000
 const route = useRoute()
 const router = useRouter()
 const codeRepositories = useCodeRepositoriesStore()
+const settings = useSettingsStore()
 const { t } = useTidecheckI18n()
 
 const codeRepositoryId = computed(() => String(route.params.id))
@@ -272,6 +276,9 @@ async function clearOldScans(): Promise<void> {
 }
 
 onMounted(async () => {
+  if (!settings.loaded) {
+    void settings.ensureLoaded()
+  }
   if (!repository.value) {
     void codeRepositories.load()
   }
@@ -583,6 +590,14 @@ onBeforeUnmount(() => {
               {{ t('codeRepositories.analysesTitle') }}
               <span class="tabular-nums text-muted-foreground">{{ history.length }}</span>
             </TabsTrigger>
+            <TabsTrigger
+              v-if="settings.findingExplanationAvailable"
+              value="ai-audit"
+              data-testid="detail-tab-ai-audit"
+            >
+              <Sparkles class="size-4" aria-hidden="true" />
+              {{ t('codeRepositories.aiAudit.tab') }}
+            </TabsTrigger>
           </TabsList>
         </CardHeader>
         <CardContent class="flex flex-col gap-3">
@@ -797,6 +812,14 @@ onBeforeUnmount(() => {
                 </TableRow>
               </TableBody>
             </Table>
+          </TabsContent>
+
+          <TabsContent
+            v-if="settings.findingExplanationAvailable"
+            value="ai-audit"
+            data-testid="code-ai-audit"
+          >
+            <CodeRepositoryAiAuditPanel :code-repository-id="codeRepositoryId" />
           </TabsContent>
         </CardContent>
       </Tabs>
