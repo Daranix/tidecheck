@@ -60,7 +60,10 @@ COPY --link --chown=10001:10001 --from=scanner-download /opt/tidecheck/scanners 
 COPY --link --from=frontend-build /workspace/dist /usr/share/nginx/html
 COPY --link docker/nginx.conf /etc/nginx/nginx.conf
 COPY --link --chmod=755 docker/entrypoint.sh /opt/tidecheck/entrypoint.sh
-RUN nginx -t && rm -f /tmp/nginx.pid
+# nginx -t runs as root and creates the *_temp_path dirs in /tmp with mode 0700;
+# remove them so the unprivileged runtime user creates them with its own UID.
+RUN nginx -t \
+    && rm -rf /tmp/nginx.pid /tmp/client_body /tmp/proxy /tmp/fastcgi /tmp/uwsgi /tmp/scgi
 ENV PATH="/opt/tidecheck/scanners/${TARGETARCH}:/opt/semgrep/bin:${PATH}" \
     TIDECHECK_IMAGE_FETCHER=skopeo \
     QUARKUS_HTTP_HOST=127.0.0.1 \
